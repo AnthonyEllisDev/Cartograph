@@ -323,6 +323,25 @@ TERRAINS = {
         crowns=[(34, 86, 40), (52, 108, 42), (70, 120, 46), (40, 96, 62)],
         fronds=(96, 136, 58), crowns_n=460, palms=16,
         grain=[(120, (14, 34, 22), 0.20, 0.5, 1.6)]),
+    # The keep: a chequered hall floor, the inlaid clay tiles of a chapel,
+    # and the water of a bathhouse with its tiled bottom showing through.
+    # Added 2026-12-09 (art version 12), with coats of arms for regions.
+    "chequer": dict(
+        group="floor", label="Chequered Stone", pattern="chequer",
+        stops=[(206, 198, 180), (226, 220, 204), (240, 236, 224)],
+        dark=[(58, 56, 58), (72, 70, 72), (88, 86, 88)],
+        grout=(120, 112, 100), squares=8,
+        grain=[(140, (150, 142, 128), 0.10, 0.4, 1.2), (40, (30, 28, 30), 0.10, 0.4, 1.0)]),
+    "encaustic": dict(
+        group="floor", label="Encaustic Tiles", pattern="encaustic",
+        stops=[(126, 52, 34), (150, 68, 44), (170, 86, 56)],
+        inlay=(222, 182, 102), grout=(70, 46, 34), tiles=4,
+        grain=[(160, (104, 42, 28), 0.12, 0.4, 1.2), (50, (196, 150, 110), 0.10, 0.5, 1.4)]),
+    "bath-water": dict(
+        group="water", label="Bath Water", pattern="bathwater",
+        stops=[(118, 182, 188), (146, 204, 206), (176, 222, 220)],
+        tile=(208, 226, 222), grout=(96, 150, 156), tiles=8,
+        grain=[(30, (236, 250, 248), 0.10, 0.6, 1.6)]),
 }
 
 
@@ -1512,6 +1531,140 @@ def _jungle(spec, size, rng):
     return px
 
 
+def _chequer(spec, size, rng):
+    """A great hall's floor: squares of pale limestone and dark slate set
+    alternately, each stone its own shade, bevelled where the light from the
+    top left catches it, and the odd one cracked. An even number of squares
+    each way keeps the alternation unbroken across the seam."""
+    n = spec["squares"]
+    step = size / n
+    mottle = fbm(size, 8, 4, rng)
+    stone = {}
+    for gy in range(n):
+        for gx in range(n):
+            pale = (gx + gy) % 2 == 0
+            stops = spec["stops"] if pale else spec["dark"]
+            stone[(gx, gy)] = (stops, rng.uniform(-0.06, 0.06))
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        gy = int(y / step) % n
+        fy = y - gy * step
+        for x in range(size):
+            gx = int(x / step) % n
+            fx = x - gx * step
+            i = y * size + x
+            if fx < 1.2 or fy < 1.2:
+                _put(px, i, spec["grout"])
+                continue
+            stops, k = stone[(gx, gy)]
+            v = clamp(0.5 + (mottle[i] - 0.5) * 1.8)
+            lo, mid, hi = stops
+            c = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+            c = _shade(c, k)
+            if fx < 3.2 or fy < 3.2:
+                c = _shade(c, 0.12)
+            elif fx > step - 2.4 or fy > step - 2.4:
+                c = _shade(c, -0.16)
+            _put(px, i, c)
+    # Cracks: a short wandering line kept inside one stone.
+    for _ in range(max(2, n // 3)):
+        gx, gy = rng.randrange(n), rng.randrange(n)
+        x, y = (gx + rng.uniform(0.2, 0.8)) * step, (gy + rng.uniform(0.2, 0.8)) * step
+        ang = rng.uniform(0, math.pi * 2)
+        for _ in range(rng.randint(3, 5)):
+            ln = rng.uniform(4, 9) * step / 32
+            nx = min(max(x + math.cos(ang) * ln, gx * step + 4), (gx + 1) * step - 4)
+            ny = min(max(y + math.sin(ang) * ln, gy * step + 4), (gy + 1) * step - 4)
+            _line(px, size, x, y, nx, ny, (40, 36, 34), 0.55)
+            x, y = nx, ny
+            ang += rng.uniform(-0.8, 0.8)
+    return px
+
+
+def _encaustic(spec, size, rng):
+    """The inlaid clay tiles of a medieval chapel: red ground with a pale
+    slip pattern set into it, four tiles to a design. Each tile carries a
+    quarter of two rings round the corner the four share and a quarter of a
+    quatrefoil on the opposite corner, so the eye reads circles and rosettes
+    across the joints the way it does on a real floor. Feet have worn the slip thin in patches."""
+    n = spec["tiles"]
+    step = size / n
+    wear = fbm(size, 6, 4, rng)
+    mottle = fbm(size, 10, 3, rng)
+    lo, mid, hi = spec["stops"]
+    inlay = spec["inlay"]
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        ty = int(y / step) % n
+        v = (y - ty * step) / step
+        for x in range(size):
+            tx = int(x / step) % n
+            u = (x - tx * step) / step
+            i = y * size + x
+            if u * step < 1.4 or v * step < 1.4:
+                _put(px, i, spec["grout"])
+                continue
+            m = clamp(0.5 + (mottle[i] - 0.5) * 1.6)
+            c = mix_rgb(lo, mid, m * 2.0) if m < 0.5 else mix_rgb(mid, hi, (m - 0.5) * 2.0)
+            # The shared corner: whichever of this tile's corners meets the
+            # other three tiles of its group of four.
+            cx = 1.0 if tx % 2 == 0 else 0.0
+            cy = 1.0 if ty % 2 == 0 else 0.0
+            d = math.hypot(u - cx, v - cy)
+            on = 0.56 < d < 0.68 or 0.2 < d < 0.25
+            # A quatrefoil on the far corner, a quarter of it to a tile, so
+            # it too is only whole where four tiles meet.
+            fx, fy = 1.0 - cx, 1.0 - cy
+            if math.hypot(u - fx, v - fy) < 0.07:
+                on = True
+            for ox, oy in ((0.15, 0), (-0.15, 0), (0, 0.15), (0, -0.15)):
+                if math.hypot(u - fx - ox, v - fy - oy) < 0.1:
+                    on = True
+            if on:
+                worn = clamp((wear[i] - 0.4) * 3.5)
+                c = mix_rgb(c, inlay, 0.92 * (1.0 - worn * 0.85))
+            _put(px, i, c)
+    return px
+
+
+def _bathwater(spec, size, rng):
+    """A bathhouse pool: pale tiles on the bottom, seen through a hand's depth
+    of green-blue water that bends their joints, with the bright net of light
+    a rippled surface throws on the floor of a pool. The net is the ridges of
+    a wrapped noise field, which is what keeps it seamless."""
+    n = spec["tiles"]
+    step = size / n
+    dx = fbm(size, 4, 3, rng)
+    dy = fbm(size, 4, 3, rng)
+    net = warp(fbm(size, 5, 4, rng), size, fbm(size, 6, 3, rng), fbm(size, 6, 3, rng), size * 0.1)
+    depth = fbm(size, 3, 3, rng)
+    lo, mid, hi = spec["stops"]
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        for x in range(size):
+            i = y * size + x
+            # Refraction: the tile grid is read from a point pushed about by
+            # two slow fields, so the joints waver as they would under water.
+            # Half a tile in, so no joint lies along the texture's own edge,
+            # where it would hide a seam rather than show one.
+            sx = (x + step / 2 + (dx[i] - 0.5) * step * 0.35) % size
+            sy = (y + step / 2 + (dy[i] - 0.5) * step * 0.35) % size
+            fx, fy = sx % step, sy % step
+            joint = fx < 1.3 or fy < 1.3
+            v = clamp(0.5 + (depth[i] - 0.5) * 1.4)
+            water = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+            c = mix_rgb(spec["grout"] if joint else spec["tile"], water, 0.62)
+            # Ridges of the net: bright where the field crosses a few set
+            # levels, falling off fast on either side.
+            r = net[i] * 7.0
+            k = 1.0 - abs(2.0 * (r - math.floor(r)) - 1.0)
+            glow = k ** 6
+            if glow > 0.02:
+                c = mix_rgb(c, (238, 252, 248), min(0.75, glow * 0.9))
+            _put(px, i, c)
+    return px
+
+
 PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava": _lava,
             "brick": _brick, "carpet": _carpet, "marble": _marble,
             "ashlar": _ashlar, "straw": _straw, "ice": _ice,
@@ -1520,7 +1673,8 @@ PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava
             "riverbed": _riverbed, "mudflat": _mudflat, "reeds": _reeds,
             "thatch": _thatch, "slates": _slates, "pantiles": _pantiles,
             "herringbone": _herringbone, "hextiles": _hextiles, "cinders": _cinders,
-            "badlands": _badlands, "jungle": _jungle}
+            "badlands": _badlands, "jungle": _jungle,
+            "chequer": _chequer, "encaustic": _encaustic, "bathwater": _bathwater}
 
 
 def render(name, size, seed):

@@ -10,6 +10,7 @@ import { imageNow, pattern } from './assets.js';
 import { LAYER_KINDS, NOTE_DEFAULTS, gridLayer, gridStepPx, layerAlpha, layerGM, layerVisible } from './doc.js';
 import * as hex from './hex.js';
 import * as light from './light.js';
+import { ARMS_DEFAULTS, drawArms } from './arms.js';
 import { drawTrace } from './trace.js';
 import { clamp, makeCanvas, rng } from './util.js';
 
@@ -1033,6 +1034,21 @@ function renderRegions(layer, ctx) {
       ctx.stroke();
     }
     ctx.restore();
+  }
+
+  // Shields go on after every fill and before any name, so a long name that
+  // runs under a neighbour's shield still reads across it.
+  if (layer.showArms !== false) {
+    const height = layer.armsSize || ARMS_DEFAULTS.size;
+    for (const item of items) {
+      if (!item.arms) continue;
+      const at = item.at || regionCentroid(item.points);
+      // Above the name when there is one to sit above, on the spot otherwise.
+      const named = item.name && layer.showNames !== false;
+      const size = item.nameSize || layer.nameSize || 34;
+      const y = named ? at.y - size * 0.7 - height * 0.5 : at.y;
+      drawArms(ctx, item.arms, at.x, y, height, layer.armsShield);
+    }
   }
 
   // Names go on after every fill, or a neighbour drawn later sits over the

@@ -7,7 +7,7 @@
  * the slowest way to use software.
  */
 
-import { app, emit, markDirty, saveProject, saveSettings, scheduleAutosave } from './app.js';
+import { activeLayer, app, emit, markDirty, saveProject, saveSettings, scheduleAutosave } from './app.js';
 import { extensions } from './extensions.js';
 import { generateDialog } from './generate.js';
 import { riversDialog } from './rivers.js';
@@ -20,7 +20,7 @@ import { copySelection, cutSelection, duplicateSelection, paste } from './clipbo
 import { mirrorSelection, turnSelection } from './transform.js';
 import * as R from './render.js';
 import { TOOLS, clearSelection, selectAll, setTool } from './tools.js';
-import { addFrame, addTrace, renderAssetPicker, renderToolOptions, suggestName } from './ui.js';
+import { addFrame, addTrace, armsForAll, regionArms, renderAssetPicker, renderToolOptions, suggestName } from './ui.js';
 import { $, el, modalOpen, toast } from './util.js';
 
 let root = null;
@@ -77,6 +77,16 @@ const BUILT_IN = [
   { id: 'suggest-name', group: 'Map', title: 'Suggest a name\u2026',
     detail: 'For the label or region held, or the next one placed: towns, rivers, seas, in six styles',
     run: () => suggestName() },
+  { id: 'region-arms', group: 'Map', title: 'Coat of arms\u2026',
+    detail: 'A shield for the region held: a field, an ordinary and a charge, drawn above its name',
+    run: () => regionArms() },
+  { id: 'arms-all', group: 'Map', title: 'Arms for every region',
+    detail: 'A coat for each region on the selected regions layer that has none, no two alike',
+    run: () => {
+      const layer = activeLayer();
+      if (!layer || layer.kind !== 'regions') { toast('Select a regions layer first', 'bad'); return; }
+      armsForAll(layer);
+    } },
   { id: 'generate-dungeon', group: 'Map', title: 'Generate dungeon…',
     detail: 'Rooms, corridors, walls and doors from a seed, with the rooms numbered',
     run: () => dungeonDialog() },

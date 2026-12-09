@@ -19,6 +19,7 @@ import { mirrorSelection, turnSelection, turnStep } from './transform.js';
 import { $, el, modal, toast } from './util.js';
 import { importTrace, traceRect, traceState, traceValue } from './trace.js';
 import { kindForLabelStyle, pickName, setPendingName } from './names.js';
+import { ARMS_DEFAULTS, SHIELDS, armsDialog, blazon, randomArms } from './arms.js';
 
 /* ------------------------------------------------------------------ fields */
 
@@ -676,6 +677,20 @@ function renderLayerProps() {
     root.appendChild(field({ type: 'range', label: 'Name size', min: 12, max: 90, step: 1,
       value: layer.nameSize || 34, suffix: 'px', commit: true },
       (v) => { layer.nameSize = v; redraw(); }));
+    root.appendChild(el('h3', { text: 'Coats of arms' }));
+    root.appendChild(field({ type: 'toggle', label: 'Show arms', value: layer.showArms !== false },
+      (v) => { layer.showArms = v; redraw(); }));
+    root.appendChild(field({ type: 'select', label: 'Shield', value: layer.armsShield || ARMS_DEFAULTS.shield,
+      options: Object.entries(SHIELDS).map(([id, k]) => [id, k.label]) },
+      (v) => { layer.armsShield = v; redraw(); }));
+    root.appendChild(field({ type: 'range', label: 'Shield size', min: 24, max: 200, step: 2,
+      value: layer.armsSize || ARMS_DEFAULTS.size, suffix: 'px', commit: true },
+      (v) => { layer.armsSize = v; redraw(); }));
+    root.appendChild(el('div', { class: 'tool-actions' }, [
+      el('button', { class: 'btn', text: 'Arms for every region', 'data-action': 'arms-all',
+                     title: 'A coat of arms for each region that has none, no two alike',
+                     onclick: () => armsForAll(layer) }),
+    ]));
     root.appendChild(el('p', { class: 'empty', text: layer.ops.length
       ? `${layer.ops.length} region${layer.ops.length === 1 ? '' : 's'}, ${named} named. `
         + 'Drag a border point with the Select tool to move one, Delete to remove it.'
@@ -1420,6 +1435,74 @@ export async function suggestName() {
   renderSelection();
 }
 
+/* --------------------------------------------------------- coats of arms */
+
+/** Every blazon on the map's region layers, so a new coat is not a copy of
+ *  one already there. */
+function blazonsOnMap() {
+  const out = new Set();
+  for (const l of (app.doc ? app.doc.layers : [])) {
+    if (l.kind !== 'regions') continue;
+    for (const it of l.ops) if (it.arms) out.add(blazon(it.arms));
+  }
+  return out;
+}
+
+/** The coat-of-arms dialog for the one region Select is holding; what it
+ *  gives goes on as one step in the history, the same step as any field. */
+export async function regionArms() {
+  const set = selectedObjects();
+  const picked = set.length === 1 ? selectedObject() : null;
+  if (!picked || picked.layer.kind !== 'regions') {
+    toast('Hold a single region with the Select tool to give it arms', 'bad');
+    return;
+  }
+  const { layer, item } = picked;
+  const avoid = blazonsOnMap();
+  if (item.arms) avoid.delete(blazon(item.arms));
+  const got = await armsDialog({ arms: item.arms, shape: layer.armsShield, avoid,
+                                 title: item.name ? 'Arms of ' + item.name : 'Coat of arms' });
+  // Checked after the wait, as a name is: the region may have gone meanwhile.
+  if (!got || !layer.ops.includes(item)) return;
+  editObject(layer, item, 'arms', got.remove ? undefined : got.arms);
+  if (got.remove) delete item.arms;
+  renderSelection();
+}
+
+/**
+ * A coat for every region on the layer that has none, no two alike, as one
+ * step in the history. Regions that already have arms keep them: they may
+ * have been chosen with care, and Another in each one's dialog is a click away.
+ */
+export function armsForAll(layer) {
+  if (!layer || layer.kind !== 'regions') return;
+  if (layer.locked) { toast('That layer is locked', 'bad'); return; }
+  const bare = layer.ops.filter((it) => it.points && it.points.length >= 3 && !it.arms);
+  if (!bare.length) {
+    toast(layer.ops.length ? 'Every region here already has arms' : 'Draw a region first', 'bad');
+    return;
+  }
+  const avoid = blazonsOnMap();
+  let seed = Math.floor(Math.random() * 4294967295);
+  const given = bare.map((it) => {
+    const arms = randomArms(seed, avoid);
+    seed = (seed + 104729) >>> 0;
+    avoid.add(blazon(arms));
+    return [it, arms];
+  });
+  const put = (on) => {
+    for (const [it, arms] of given) { if (on) it.arms = JSON.parse(JSON.stringify(arms)); else delete it.arms; }
+    R.invalidate(layer);
+    renderLayers();
+    renderSelection();
+  };
+  put(true);
+  pushEntry({ label: 'Arms for ' + given.length + ' region' + (given.length === 1 ? '' : 's'),
+              bytes: 0, undo() { put(false); }, redo() { put(true); } });
+  markDirty(); scheduleAutosave();
+  toast('Arms for ' + given.length + ' region' + (given.length === 1 ? '' : 's'), 'good');
+}
+
 /* The one field per kind that cannot be emptied. */
 const REQUIRED = { labels: 'text', notes: 'title' };
 
@@ -1502,7 +1585,18 @@ export function renderSelection() {
       el('button', { class: 'btn', text: 'Suggest a name\u2026', 'data-action': 'suggest-name',
                      title: 'Names made up from word parts, in a style of your choosing',
                      onclick: () => suggestName() }),
+      // null, not false, for a label: el() skips a null child and would
+      // try to append a false one.
+      layer.kind === 'regions' ? el('button', { class: 'btn', text: 'Coat of arms\u2026',
+                     'data-action': 'region-arms',
+                     title: 'A shield drawn above the name, from a field, an ordinary and a charge',
+                     onclick: () => regionArms() }) : null,
     ]));
+    // Built as text: the blazon is made from table words, but the habit of
+    // never handing a map's contents to innerHTML is worth keeping whole.
+    if (layer.kind === 'regions' && item.arms) {
+      root.appendChild(el('p', { class: 'muted small arms-line', 'data-arms': 'held-blazon', text: blazon(item.arms) }));
+    }
   }
   root.appendChild(setButtons());
   root.appendChild(turnButtons());

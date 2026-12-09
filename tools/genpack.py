@@ -42,7 +42,9 @@ PACK_ID = "starter"
 #      workshop symbols
 #  11  2026-12-09: badlands, heather moor, jungle; eight wilds symbols for a
 #      hex crawl
-ART_VERSION = 11
+#  12  2026-12-09 (later): chequered stone, encaustic tiles, bath water; eight
+#      symbols for the keep
+ART_VERSION = 12
 
 
 def build(out_dir, seed="v1", size=256, log=print):

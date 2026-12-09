@@ -33,6 +33,7 @@
     "names": "node test/names.mjs",
     "rooms": "node test/rooms.mjs",
     "hexpaint": "node test/hexpaint.mjs",
+    "arms": "node test/arms.mjs",
     "demo": "node test/demo.mjs"
   },
   "devDependencies": {

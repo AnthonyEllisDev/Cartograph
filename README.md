@@ -70,6 +70,7 @@ web/                  the editor itself — plain ES modules, no build step
   js/dungeon.js         seeded dungeons: rooms and corridors or caverns, walls, the key
   js/rooms.js           rooms dragged out by hand: cells, the floor, the walls, doors
   js/hexpaint.js        terrain painted a whole hex at a time: reading and writing the fills
+  js/arms.js            coats of arms for regions: the tables, the generator, the drawing, the dialog
   js/clipboard.js       copy, cut, paste and duplicate
   js/prefabs.js         sets saved to put down on any map
   js/transform.js       turning and mirroring what Select holds
@@ -196,6 +197,26 @@ The fill is deliberately a tint rather than paint, so the terrain underneath
 goes on reading through it, and the border can be solid, dashed or dotted — or
 turned off, for an area with no agreed edge. A region map does not start with a
 regions layer; pick the tool and the panel offers to add one.
+
+**Coats of arms** go over the regions. Hold a region with Select and press
+*Coat of arms…* in the Selected panel: a shield is drawn above its name, and the
+dialog shows it large with its blazon underneath -- *Azure, a chevron Or between
+three towers argent* -- and a select for each part: the field, a division (per
+pale, per fess, per bend, quarterly, per chevron, per saltire), an ordinary (a
+chief, fess, pale, bend, chevron, cross, saltire, pile or bordure) and its
+tincture, and a charge (a mullet, crescent, roundel, annulet, lozenge, cross
+pattee, tower, crown, sun or tree), its tincture and how many. *How many*
+offers only the counts the ordinary has room for; one charge with a band
+ordinary sits on the band. **Another** draws a fresh coat; **Remove** takes the
+arms off. *Arms for every region* in the regions layer's panel gives a coat to
+each region that has none, no two alike on the map, as one step in the history.
+The generator keeps the rule of tincture -- metal is not set on metal nor colour
+on colour -- so a charge can be told from its field at the size of a map symbol.
+The layer's panel also turns the shields off, sets their size, and picks one
+shield shape for the whole map: heater, round-based, square, round or lozenge.
+A coat of arms is a handful of words in the map file, drawn in code like the
+rest of the art, so it costs a few dozen bytes, opens and exports the same
+anywhere, and is as much yours as the map is.
 
 **Names** come with the dialogs that ask for them. The Label and Region dialogs
 offer twelve suggestions under the text box -- click one to put it in the box,
@@ -721,6 +742,14 @@ a barrow, a temple (standing or fallen), an obelisk, a monster's lair, a mesa,
 an oasis, a crater and a wayside inn, three variants of each and drawn at the
 scale of the mountains and the ruins.
 
+For the inside of a castle there is a **chequered stone** hall floor and the
+inlaid red **encaustic tiles** of a chapel among the floors, and **bath water**
+over a tiled pool among the water, and under *keep* in the stamp picker a
+throne on its dais, a pew, a lectern (some with a brass eagle), a bathtub
+(coopered or copper), an armour stand with a shield in a heraldic colour, a
+font, a writing desk and a hearth (lit or cold), three variants of each and
+drawn to the battle-map scale.
+
 ## Adding your own art
 
 See [ASSETS.md](ASSETS.md). Short version: drop a folder of PNGs into
@@ -800,7 +829,19 @@ settings surviving a restart, presets round-tripping, the history panel winding
 a map back and replaying it to exactly the same pixels, the scale bar, and the
 extension host loading all three examples and rendering a custom layer kind.
 
-There are narrower scripts beside it, 1,280 assertions in all: `hexpaint.mjs`
+There are narrower scripts beside it, 1,328 assertions in all: `arms.mjs`
+(coats of arms: the same seed giving the same coat, 400 seeds keeping the rule
+of tincture with no bare field and at least 300 different coats, a coat already
+on the map not drawn again, the blazon of six coats word for word, anything in
+a file that is not a coat replaced from the tables; then on a map, Arms for
+every region as one step with undo and redo and nothing pushed the second time,
+the shield drawn above the name, Show arms and the shield shape, the dialog
+opening on the region's coat, a chevron offering only one or three charges, the
+blazon following the selects, Use these, Another, Cancel and Remove as one step
+each, a held label offering no arms, the palette, a locked layer refused, a
+coat the program never wrote drawn without an error, and the round trip pixel for pixel; then the chequered,
+encaustic and bath-water textures tiling and flooring rooms and the eight keep
+symbols placed with the real tools), `hexpaint.mjs`
 (Hex paint: a click filling one hex out to its six corners and not its
 neighbour, painting it again pushing nothing, a quick drag filling every hex on
 its line, a second texture taking a hex over, the one-ring brush, undo and

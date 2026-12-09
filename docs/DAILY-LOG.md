@@ -5,6 +5,110 @@ starts, so it knows what has already been done and does not do it twice.
 
 ---
 
+## 2026-12-09 (later) -- coats of arms for the regions, the keep art, and a false that was not a node
+
+A second run on the same day. Anthony had committed the morning's work ("update
+12/9"), and his working copy matched `origin/main` byte for byte across all 103
+tracked source files (every one staged and compared; sizes matched for the rest
+of the 1,278 files on his disk). A feature day.
+
+**Baseline: green.** Every suite passed before anything was changed, against a
+pristine clone on port 7871 while today's work went into a second clone on
+7872: 1,280 of 1,280 across the thirty-four suites, plus `battle` and `demo` --
+the same counts as this morning.
+
+**Review.** `node --check` on every module, extension and test, `py_compile` on
+every Python file, the non-ASCII scan (comments and docstrings only), the
+`layer.visible`/`layer.opacity` grep in `render.js` (none) and `markDirty()`
+without `scheduleAutosave()` in the new code (none). The tree had been reviewed
+end to end a few hours earlier and had not changed since, so the reading went
+to the code today's feature touches: `renderRegions`, the Selected panel,
+`editObject` and the region layer panel. One real defect was found, in today's
+own code before it shipped, by the first full round rather than by reading:
+
+- *A held label broke the Selected panel.* The Coat of arms button was written
+  `layer.kind === 'regions' && el(...)`, which is `false` for a label, and `el()`
+  skips only a `null` child, so holding any label threw on `appendChild(false)`.
+  `labels.mjs` caught it (its "no console errors" check); `arms.mjs` only ever
+  held regions. It is now `? el(...) : null`, and `arms.mjs` holds a label and
+  checks the panel draws without an error (on the old line the suite dies on
+  exactly that TypeError).
+
+**The feature: coats of arms.** Research: Azgaar's Fantasy Map Generator gives
+every state, province and town a generated coat of arms (its Armoria system,
+with a blazon for each), while Wonderdraft and Inkarnate users buy heraldry
+asset packs from third parties -- art whose licence has to be taken on trust,
+which constraint 5 rules out. Cartograph's regions had a name and a tint and
+nothing that said whose they were. Weighed and passed over: square-cell paint
+(the Room tool already floors square cells), a hex coastline mode, river names,
+`registerExporter`, and elevation, which is still a design rather than a day.
+
+- **Coat of arms…** in the Selected panel for a held region (and in the
+  palette): a dialog with a large preview, the blazon underneath (*Azure, a
+  chevron Or between three towers argent*), a select for each part -- field,
+  division (7), second tincture, ordinary (10) and its tincture, charge (10), its
+  tincture and how many -- and Another, Remove, Cancel, Use these. One step in
+  the history through `editObject`, as every other field. *How many* offers only
+  the counts the ordinary has slots for; one charge on a band ordinary sits on
+  the band ("on a fess argent a tower sable").
+- **Arms for every region** in the regions layer's panel (and the palette): a
+  coat for each region with none, no two alike on the map, one undo entry.
+  Regions that already have arms keep them. The layer also has *Show arms*,
+  *Shield* (heater, round-based, square, round, lozenge: one shape for the map)
+  and *Shield size*, stored as `showArms`, `armsShield`, `armsSize`.
+- `web/js/arms.js`. **A coat is a few words of JSON on the region**
+  (`item.arms = {field, division, field2, ordinary, ordinaryTincture, charge,
+  chargeTincture, count}`), drawn in code by `drawArms` in `renderRegions` after
+  the fills and before the names. Every reader goes through `normaliseArms`,
+  which replaces anything not in the tables -- a tincture becomes a fill colour,
+  and only the table may supply one. The generator (`randomArms(seed, avoid)`)
+  keeps the rule of tincture and never gives a bare field. Regions redraw whole
+  on every change, so no box, stroke or mask path is touched; the render
+  invariants are not in play. No extension API change; `API_VERSION` stays 1.
+- The shield is drawn with one shadow from the bare shape, the parts clipped to
+  it, a light from the top left, and charges outlined by stroking at twice the
+  width under the fill, so a tree's overlapping crowns read as one canopy (the
+  first draft outlined every circle). A contact sheet of every charge, ordinary,
+  division and shield shape was looked at.
+
+Limits, said here and not in the README: a copied or duplicated region carries
+its coat, so two regions can share one that way (a copy is a copy); arms go on
+regions only, not on settlement labels -- that would be the next step; there are
+no furs, lines of partition other than straight, or animal charges.
+
+**Art version 12.** Per Anthony's note of 2026-10-06, for the inside of a
+castle. Textures: `chequer` (*Chequered Stone*, floor: limestone and slate
+squares, each stone its own shade, bevelled, the odd one cracked), `encaustic`
+(*Encaustic Tiles*, floor: red clay with a pale inlay, four tiles to a design --
+quarter rings round the shared corner and a quarter quatrefoil on the far one,
+worn thin in patches; the first draft, with a border on every tile, was too
+busy) and `bath-water` (*Bath Water*, water: a tiled pool bottom seen through
+the water, the joints wavering, and a bright net of light from the ridges of a
+wrapped noise field). Stamps, new group `keep` (in `VARIED`), battle scale:
+throne, pew, lectern, bathtub, armour stand, font, writing desk, hearth. New
+constants `GILT GILT_LIGHT VELVET TINCTURE METAL STONE_LIGHT BATH_WATER COPPER
+COPPER_LIGHT PAGE` and helper `_book`, none of which shadows anything. Old and
+new bakes at the same seed: all 348 old files byte-identical; a version-11 pack
+rebakes to 375 assets on launch. The bath water's tile joints at first lay along
+the texture's own edge, and the seam check measured 1.05 against its ceiling of
+1; the joints were moved half a tile in rather than the ceiling raised, and it
+measures 0.13. The hearth's fire had a pale ellipse at its heart that read as a
+plate; it is three small hot embers now.
+
+**Tests.** New suite `arms.mjs`, 48 checks (`npm run arms`). Proved against
+broken code: with the repeat-avoidance removed, with the `arms` key left behind
+by Remove, with the lock ignored by Arms for every region, and with charges
+given any tincture (115 clashes in 400) -- each fails exactly its own check;
+with the label bug back, the suite dies on it. Rounds of all thirty-five suites
+after the change: the first was green but for `labels` (the bug above); with it
+fixed, two rounds back to back, identical and all green, 1,328 of 1,328 each
+time, plus `battle` and `demo`. Screenshots looked at: two regions with their shields above their names
+after a reload; the dialog; a contact sheet of 54 coats across every part and
+shield; the three textures tiled 2 x 2; all 24 symbol variants; and a keep
+floored with the three textures with the eight symbols stood in it.
+
+---
+
 ## 2026-12-09 -- hexes painted whole, the hex-crawl art, and a review of the new tool
 
 Anthony's working copy matched `origin/main` byte for byte across all 103

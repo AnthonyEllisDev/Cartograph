@@ -2967,6 +2967,272 @@ def inn(rng):
     return _svg(w, h, "".join(parts))
 
 
+# ---------------------------------------------------------------- the keep
+#
+# Inside a castle at battle scale, seventy pixels to five feet and seen from
+# above like the furnishings: the great hall's throne and hearth, a suit of
+# armour on its stand, the chapel's pews and font, the library's lectern and
+# writing desk, and a bathhouse tub. Added 2026-12-09 (art version 12), with
+# coats of arms for regions; the throne's cushion and the armour's shield
+# take their colours from the same heraldic tinctures.
+
+GILT = "#c9a043"
+GILT_LIGHT = "#e8c76a"
+VELVET = ["#8c2f2a", "#2f4f86", "#3c6b3a", "#6a3b78"]
+TINCTURE = ["#b0372c", "#2d5896", "#3b7838", "#6c3d7c", "#2a2622"]
+METAL = ["#dcb043", "#efeadc"]
+STONE_LIGHT = "#d3c9b6"
+BATH_WATER = "#8fc6c9"
+COPPER = "#b8703f"
+COPPER_LIGHT = "#d9955e"
+PAGE = "#f3ead2"
+
+
+def throne(rng):
+    w, h = 112, 112
+    cloth = rng.choice(VELVET)
+    body, light, dark = _wood(rng)
+    gilt = rng.random() < 0.6
+    trim = GILT if gilt else light
+    parts = [
+        # The dais: two steps of stone, the lower wider, so it reads as raised.
+        '<rect x="2" y="16" width="108" height="94" rx="3" fill="%s" stroke="%s" stroke-width="1.3"/>' % (STONE, INK),
+        '<rect x="12" y="10" width="88" height="88" rx="2" fill="%s" stroke="%s" stroke-width="1.2"/>' % (STONE_LIGHT, INK),
+        _hatch([(2, 98), (110, 98), (110, 110), (2, 110)], 2.4, math.pi / 4, INK_SOFT, 0.6, 0.35),
+        # The seat and its arms.
+        '<rect x="26" y="26" width="60" height="56" rx="3" fill="%s" stroke="%s" stroke-width="1.3"/>' % (body, INK),
+        '<rect x="22" y="30" width="10" height="52" rx="2" fill="%s" stroke="%s" stroke-width="1.1"/>' % (dark, INK),
+        '<rect x="80" y="30" width="10" height="52" rx="2" fill="%s" stroke="%s" stroke-width="1.1"/>' % (dark, INK),
+        '<rect x="34" y="34" width="44" height="42" rx="6" fill="%s" stroke="%s" stroke-width="1"/>' % (cloth, INK),
+        '<path d="M38,40 q18,8 36,0" stroke="#ffffff" stroke-width="1" opacity="0.25"/>',
+    ]
+    # The high back along the top edge, pointed or arched.
+    if rng.random() < 0.5:
+        parts.append('<path d="M20,30 L20,14 L56,4 L92,14 L92,30 Z" fill="%s" stroke="%s" stroke-width="1.3"/>' % (dark, INK))
+    else:
+        parts.append('<path d="M20,30 L20,16 Q56,-2 92,16 L92,30 Z" fill="%s" stroke="%s" stroke-width="1.3"/>' % (dark, INK))
+    parts.append('<path d="M24,26 L88,26" stroke="%s" stroke-width="1.6"/>' % trim)
+    for x in (22, 90):
+        parts.append('<circle cx="%d" cy="28" r="3.4" fill="%s" stroke="%s" stroke-width="0.8"/>' % (x, trim, INK))
+        parts.append('<circle cx="%d" cy="82" r="3" fill="%s" stroke="%s" stroke-width="0.8"/>' % (x + (4 if x < 56 else -4), trim, INK))
+    parts.append('<circle cx="56" cy="11" r="3" fill="%s" stroke="%s" stroke-width="0.8"/>' % (trim, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def pew(rng):
+    w = rng.choice((176, 210, 244))
+    h = 46
+    body, light, dark = _wood(rng)
+    parts = [
+        # The back along the top, the seat in front of it, an end board at each side.
+        '<rect x="6" y="2" width="%d" height="9" rx="2" fill="%s" stroke="%s" stroke-width="1.2"/>' % (w - 12, dark, INK),
+        '<rect x="6" y="11" width="%d" height="26" fill="%s" stroke="%s" stroke-width="1.2"/>' % (w - 12, body, INK),
+        _boards(6, 11, w - 12, 26, 3, True, dark, 0.45),
+        '<line x1="7" y1="12.5" x2="%d" y2="12.5" stroke="%s" stroke-width="1.4" opacity="0.6"/>' % (w - 7, light),
+    ]
+    for x in (0, w - 8):
+        parts.append('<path d="M%d,0 h8 v40 q-4,5 -8,0 Z" fill="%s" stroke="%s" stroke-width="1.2"/>' % (x, body, INK))
+    # A hymnal or a kneeler cushion left on the seat now and then.
+    for _ in range(rng.randint(0, 2)):
+        x = rng.uniform(22, w - 40)
+        if rng.random() < 0.5:
+            parts.append('<rect x="%.1f" y="16" width="14" height="10" rx="1" fill="%s" stroke="%s" stroke-width="0.8"/>'
+                         % (x, rng.choice(VELVET), INK))
+        else:
+            parts.append('<rect x="%.1f" y="38" width="26" height="7" rx="3" fill="%s" stroke="%s" stroke-width="0.8"/>'
+                         % (x, rng.choice(VELVET), INK))
+    return _svg(w, h, "".join(parts))
+
+
+def _book(x, y, w, h, cover, lines=True):
+    """An open book seen from above: two pages either side of the spine."""
+    out = ['<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="1.5" fill="%s" stroke="%s" stroke-width="0.9"/>'
+           % (x - 1.5, y - 1.5, w + 3, h + 3, cover, INK),
+           '<path d="M%.1f,%.1f q%.1f,-2 %.1f,0 v%.1f q-%.1f,-2 -%.1f,0 Z" fill="%s" stroke="%s" stroke-width="0.7"/>'
+           % (x, y + 1, w / 4, w / 2, h - 1, w / 4, w / 2, PAGE, INK),
+           '<path d="M%.1f,%.1f q%.1f,-2 %.1f,0 v%.1f q-%.1f,-2 -%.1f,0 Z" fill="%s" stroke="%s" stroke-width="0.7"/>'
+           % (x + w / 2, y + 1, w / 4, w / 2, h - 1, w / 4, w / 2, PAGE, INK)]
+    if lines:
+        rows = []
+        for k in range(3, int(h) - 2, 3):
+            rows.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f"/>' % (x + 2, y + k, x + w / 2 - 2, y + k))
+            rows.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f"/>' % (x + w / 2 + 2, y + k, x + w - 2, y + k))
+        out.append('<g stroke="%s" stroke-width="0.5" opacity="0.5">%s</g>' % (INK_SOFT, "".join(rows)))
+    return "".join(out)
+
+
+def lectern(rng):
+    w = h = 60
+    body, light, dark = _wood(rng)
+    eagle = rng.random() < 0.34
+    parts = ['<circle cx="30" cy="34" r="16" fill="%s" stroke="%s" stroke-width="1.2"/>' % (dark, INK),
+             '<circle cx="30" cy="34" r="9" fill="%s" stroke="%s" stroke-width="1"/>' % (body, INK)]
+    if eagle:
+        # A brass eagle with its wings spread to carry the book.
+        parts.append('<path d="M4,22 Q30,8 56,22 L50,36 Q30,28 10,36 Z" fill="%s" stroke="%s" stroke-width="1.2"/>' % (BRASS, INK))
+        parts.append('<circle cx="30" cy="16" r="4" fill="%s" stroke="%s" stroke-width="0.9"/>' % (GILT_LIGHT, INK))
+    else:
+        parts.append('<polygon points="6,14 54,14 50,40 10,40" fill="%s" stroke="%s" stroke-width="1.2"/>' % (body, INK))
+        parts.append('<line x1="9" y1="39" x2="51" y2="39" stroke="%s" stroke-width="2" opacity="0.7"/>' % light)
+    parts.append(_book(13, 17, 34, 20, rng.choice(VELVET)))
+    # A ribbon marker hanging over the lower edge.
+    parts.append('<path d="M30,36 l-1.5,9 l1.5,-2 l1.5,2 Z" fill="%s"/>' % rng.choice(VELVET))
+    return _svg(w, h, "".join(parts))
+
+
+def bathtub(rng):
+    w, h = 118, 74
+    copper = rng.random() < 0.4
+    parts = []
+    if copper:
+        parts += ['<ellipse cx="59" cy="37" rx="57" ry="35" fill="%s" stroke="%s" stroke-width="1.4"/>' % (COPPER, INK),
+                  '<ellipse cx="59" cy="37" rx="52" ry="30" stroke="%s" stroke-width="2" opacity="0.8"/>' % COPPER_LIGHT]
+    else:
+        body, light, dark = _wood(rng)
+        cid = "t%d" % rng.randrange(100000)
+        staves = "".join('<line x1="%.1f" y1="0" x2="%.1f" y2="74"/>' % (x, x) for x in range(8, 116, 9))
+        parts += ['<clipPath id="%s"><ellipse cx="59" cy="37" rx="57" ry="35"/></clipPath>' % cid,
+                  '<ellipse cx="59" cy="37" rx="57" ry="35" fill="%s"/>' % body,
+                  '<g clip-path="url(#%s)" stroke="%s" stroke-width="0.9" opacity="0.6">%s</g>' % (cid, dark, staves),
+                  '<ellipse cx="59" cy="37" rx="57" ry="35" stroke="%s" stroke-width="1.4"/>' % INK,
+                  '<ellipse cx="59" cy="37" rx="55" ry="33" stroke="%s" stroke-width="1.8"/>' % IRON]
+    parts += ['<ellipse cx="59" cy="38" rx="47" ry="26" fill="%s" stroke="%s" stroke-width="1.1"/>' % (BATH_WATER, INK),
+              '<path d="M28,30 q10,-6 22,-2 M64,46 q12,4 22,-2" stroke="#e8f6f4" stroke-width="1.3" opacity="0.8"/>']
+    # Steam, or a towel over the rim, or a stool beside it.
+    extra = rng.random()
+    if extra < 0.4:
+        parts.append('<path d="M86,10 q-6,14 4,28 l10,-4 q-8,-12 -2,-26 Z" fill="%s" stroke="%s" stroke-width="0.9"/>'
+                     % (rng.choice(("#efe6d2", "#d8c4a0")), INK))
+    elif extra < 0.7:
+        parts.append('<path d="M40,36 q4,-5 0,-10 M52,40 q4,-5 0,-10 M64,36 q4,-5 0,-10" stroke="#ffffff" stroke-width="1.4" opacity="0.55"/>')
+    return _svg(w, h, "".join(parts))
+
+
+def armour_stand(rng):
+    w, h = 72, 72
+    steel = STEEL_LIGHT
+    parts = [
+        # The cross-bar it hangs from, and the round base behind.
+        '<circle cx="36" cy="36" r="30" fill="%s" stroke="%s" stroke-width="1.1" opacity="0.9"/>' % (WOOD_DARK, INK),
+        '<rect x="6" y="31" width="60" height="6" rx="2" fill="%s" stroke="%s" stroke-width="1"/>' % (WOOD, INK),
+        # Pauldrons either side of the breastplate.
+        '<ellipse cx="18" cy="36" rx="12" ry="14" fill="%s" stroke="%s" stroke-width="1.2"/>' % (STEEL, INK),
+        '<ellipse cx="54" cy="36" rx="12" ry="14" fill="%s" stroke="%s" stroke-width="1.2"/>' % (STEEL, INK),
+        '<path d="M10,30 q8,-6 16,0 M46,30 q8,-6 16,0" stroke="%s" stroke-width="1" opacity="0.8"/>' % steel,
+        '<rect x="22" y="24" width="28" height="30" rx="8" fill="%s" stroke="%s" stroke-width="1.2"/>' % (steel, INK),
+        # The helm on top, its visor slit facing the front.
+        '<circle cx="36" cy="34" r="11" fill="%s" stroke="%s" stroke-width="1.3"/>' % (STEEL, INK),
+        '<path d="M28,40 L44,40" stroke="%s" stroke-width="2"/>' % SOOT,
+        '<path d="M30,28 q6,-4 12,0" stroke="#ffffff" stroke-width="1.2" opacity="0.5"/>',
+    ]
+    if rng.random() < 0.6:
+        # A plume, in a heraldic colour.
+        parts.append('<path d="M36,23 q-6,-10 0,-20 q6,10 0,20 Z" fill="%s" stroke="%s" stroke-width="0.9"/>'
+                     % (rng.choice(TINCTURE), INK))
+    if rng.random() < 0.67:
+        # A heater shield leant against the stand, metal on colour.
+        sx = rng.choice((4, 46))
+        field = rng.choice(TINCTURE[:4])
+        parts.append('<path d="M%d,46 h22 v8 q0,10 -11,16 q-11,-6 -11,-16 Z" fill="%s" stroke="%s" stroke-width="1.1"/>'
+                     % (sx, field, INK))
+        if rng.random() < 0.5:
+            parts.append('<path d="M%d,52 h22" stroke="%s" stroke-width="4"/>' % (sx, rng.choice(METAL)))
+        else:
+            parts.append('<path d="M%d,46 v24" stroke="%s" stroke-width="4"/>' % (sx + 11, rng.choice(METAL)))
+        parts.append('<path d="M%d,46 h22 v8 q0,10 -11,16 q-11,-6 -11,-16 Z" stroke="%s" stroke-width="1.1"/>' % (sx, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def font(rng):
+    w = h = 84
+    c = 42
+    turn = math.pi / 8
+    def octagon(r):
+        return _pts([(c + math.cos(turn + k * math.pi / 4) * r, c + math.sin(turn + k * math.pi / 4) * r)
+                     for k in range(8)])
+    parts = [
+        '<polygon points="%s" fill="%s" stroke="%s" stroke-width="1.3"/>' % (octagon(40), STONE_DARK, INK),
+        '<polygon points="%s" fill="%s" stroke="%s" stroke-width="1.3"/>' % (octagon(30), STONE_LIGHT, INK),
+        '<polygon points="%s" fill="%s" stroke="%s" stroke-width="1.1"/>' % (octagon(23), BATH_WATER, INK),
+        '<path d="M%d,%d q8,-5 16,0" stroke="#eef8f6" stroke-width="1.3" opacity="0.8"/>' % (c - 10, c - 5),
+    ]
+    # Carving on the rim: a cross or a ring of quatrefoils on alternate faces.
+    for k in range(8):
+        if k % 2:
+            continue
+        a = turn + (k + 0.5) * math.pi / 4
+        x, y = c + math.cos(a) * 26.5, c + math.sin(a) * 26.5
+        parts.append('<circle cx="%.1f" cy="%.1f" r="1.8" stroke="%s" stroke-width="0.7" opacity="0.7"/>' % (x, y, INK_SOFT))
+    if rng.random() < 0.5:
+        # A wooden cover, half drawn back.
+        body, light, dark = _wood(rng)
+        parts.append('<path d="M%d,%d A23,23 0 0 1 %d,%d Z" fill="%s" stroke="%s" stroke-width="1.1"/>'
+                     % (c - 23, c, c + 23, c, body, INK))
+        parts.append('<circle cx="%d" cy="%d" r="3" fill="%s" stroke="%s" stroke-width="0.8"/>' % (c, c - 10, BRASS, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def writing_desk(rng):
+    w, h = 112, 70
+    body, light, dark = _wood(rng)
+    parts = [
+        '<rect x="2" y="8" width="108" height="58" rx="2" fill="%s" stroke="%s" stroke-width="1.3"/>' % (body, INK),
+        _boards(2, 8, 108, 58, 3, True, dark, 0.45),
+        # The sloped top, drawn darker along its raised back edge.
+        '<rect x="2" y="2" width="108" height="10" rx="2" fill="%s" stroke="%s" stroke-width="1.2"/>' % (dark, INK),
+        '<line x1="4" y1="13" x2="108" y2="13" stroke="%s" stroke-width="1.4" opacity="0.6"/>' % light,
+    ]
+    # A sheet of parchment, half written.
+    px = rng.uniform(26, 44)
+    parts.append('<rect x="%.1f" y="20" width="36" height="40" fill="%s" stroke="%s" stroke-width="0.8" transform="rotate(%.1f %.1f 40)"/>'
+                 % (px, PAGE, INK, rng.uniform(-8, 8), px + 18))
+    rows = "".join('<line x1="%.1f" y1="%d" x2="%.1f" y2="%d"/>' % (px + 4, y, px + 32 - rng.uniform(0, 8), y)
+                   for y in range(26, 26 + 3 * rng.randint(4, 9), 3))
+    parts.append('<g stroke="%s" stroke-width="0.6" opacity="0.6">%s</g>' % (INK_SOFT, rows))
+    # Inkwell and quill, a candle, and books stacked at the far end.
+    parts.append('<circle cx="16" cy="24" r="5" fill="%s" stroke="%s" stroke-width="0.9"/>' % (SOOT, INK))
+    parts.append('<path d="M17,23 L34,8" stroke="%s" stroke-width="1.4"/>' % PAGE)
+    parts.append('<path d="M24,17 q6,-8 10,-9 q-2,6 -8,11" fill="%s" stroke="%s" stroke-width="0.6"/>' % (PAGE, INK))
+    parts.append('<circle cx="16" cy="52" r="5" fill="%s" stroke="%s" stroke-width="0.8"/>' % (BRASS, INK))
+    parts.append('<circle cx="16" cy="52" r="2.2" fill="%s"/>' % FLAME)
+    for k in range(rng.randint(1, 3)):
+        parts.append('<rect x="%.1f" y="%.1f" width="24" height="16" rx="1" fill="%s" stroke="%s" stroke-width="0.9" transform="rotate(%.1f 94 40)"/>'
+                     % (82 + k * 0.6, 32 - k * 4, rng.choice(VELVET + [WOOD_DARK]), INK, rng.uniform(-12, 12)))
+    return _svg(w, h, "".join(parts))
+
+
+def hearth(rng):
+    w, h = 168, 84
+    parts = [
+        # The chimney breast against the wall, which runs along the top.
+        '<rect x="0" y="0" width="168" height="40" fill="%s" stroke="%s" stroke-width="1.3"/>' % (STONE, INK),
+        _hatch([(0, 0), (168, 0), (168, 40), (0, 40)], 3, math.pi / 4, INK_SOFT, 0.6, 0.3),
+        # The hearthstone in front, and the firebox cut into the breast.
+        '<rect x="14" y="34" width="140" height="48" rx="2" fill="%s" stroke="%s" stroke-width="1.2"/>' % (STONE_LIGHT, INK),
+        '<path d="M30,40 L30,8 L138,8 L138,40" fill="#2b211b" stroke="%s" stroke-width="1.3"/>' % INK,
+    ]
+    for x in range(24, 150, 22):
+        parts.append('<line x1="%d" y1="34" x2="%d" y2="82" stroke="%s" stroke-width="0.8" opacity="0.4"/>' % (x, x, INK_SOFT))
+    # Logs across the dogs, and the fire on them.
+    lit = rng.random() < 0.75
+    for k in range(rng.randint(2, 4)):
+        y = 20 + k * 5 + rng.uniform(-1, 1)
+        x0, x1 = 50 + rng.uniform(-6, 6), 118 + rng.uniform(-6, 6)
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="6"/>' % (x0, y, x1, y + rng.uniform(-3, 3), WOOD_DARK))
+    if lit:
+        for _ in range(rng.randint(9, 14)):
+            x, y = rng.uniform(52, 116), rng.uniform(16, 36)
+            parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.9"/>'
+                         % (x, y, rng.uniform(2.5, 5), rng.choice((EMBER, EMBER, FLAME, "#b2441f"))))
+        for k in range(3):
+            parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.7"/>'
+                         % (72 + k * 12 + rng.uniform(-3, 3), 26 + rng.uniform(-3, 3), rng.uniform(2.5, 3.5), FLAME_HOT))
+    for x in (46, 122):
+        parts.append('<rect x="%d" y="14" width="4" height="26" rx="1" fill="%s" stroke="%s" stroke-width="0.6"/>' % (x - 2, IRON, INK))
+        parts.append('<circle cx="%d" cy="40" r="3" fill="%s" stroke="%s" stroke-width="0.7"/>' % (x, BRASS, INK))
+    return _svg(w, h, "".join(parts))
+
+
 CATALOGUE = [
     ("mountain-peak", "Mountain", "terrain", lambda r: mountain(r, False, 1)),
     ("mountain-range", "Mountain Range", "terrain", lambda r: mountain(r, False, 3)),
@@ -3077,12 +3343,20 @@ CATALOGUE = [
     ("oasis", "Oasis", "wilds", oasis),
     ("crater", "Crater", "wilds", crater),
     ("inn", "Wayside Inn", "wilds", inn),
+    ("throne", "Throne", "keep", throne),
+    ("pew", "Pew", "keep", pew),
+    ("lectern", "Lectern", "keep", lectern),
+    ("bathtub", "Bathtub", "keep", bathtub),
+    ("armour-stand", "Armour Stand", "keep", armour_stand),
+    ("font", "Font", "keep", font),
+    ("writing-desk", "Writing Desk", "keep", writing_desk),
+    ("hearth", "Hearth", "keep", hearth),
 ]
 
 # Symbols drawn in three random variants, which the Stamp tool mixes so a
 # scatter of them does not look stencilled.
 VARIED = ("terrain", "flora", "furnishing", "underground", "fittings", "camp", "coast", "farm", "river",
-          "town", "workshop", "wilds")
+          "town", "workshop", "wilds", "keep")
 
 
 def build(seed):
