@@ -16,6 +16,7 @@ import { generateDialog } from './generate.js';
 import { dungeonDialog } from './dungeon.js';
 import { riversDialog } from './rivers.js';
 import { commitRooms, edgePoints, frame as roomFrame, nearestEdge, opEdges, paintCells, planPaint, planWalls, readCells, rectCells, roomPaintLayer } from './rooms.js';
+import { brushHexes, commitHexes, floodHexes, hexGrid, hexLayer, hexesOnMap, oldFillAt, planHexes, readHexes, unkey } from './hexpaint.js';
 import { kindForLabelStyle, nameChooser, takePendingName } from './names.js';
 import { turnSelection } from './transform.js';
 import { clamp, modal, el, toast, uid } from './util.js';
@@ -1376,6 +1377,164 @@ define({
 });
 
 define({
+  id: 'hexpaint',
+  label: 'Hex paint',
+  icon: 'hexpaint',
+  assetKind: 'terrain',
+  writesTo: ['raster'],
+  // Every hex the pointer is in is the hex it means; a pointer snapped to a
+  // centre would be the same hex, and one snapped to a corner three.
+  snaps: false,
+  wantsHover: true,
+  hint: 'Fill whole hexes with a texture: click or drag across them. Fill mode floods a run of alike hexes; Clear takes the fill off.',
+  options: () => ([
+    { key: 'mode', type: 'select', label: 'Mode', value: S('hexpaint', 'mode', 'paint'), rerender: true,
+      options: [['paint', 'Paint hexes'], ['fill', 'Fill alike hexes'], ['clear', 'Clear hexes']] },
+  ].concat(S('hexpaint', 'mode', 'paint') === 'fill' ? [] : [
+    // Rings of hexes round the one under the pointer: 0 is one hex, 1 seven.
+    { key: 'radius', type: 'range', label: 'Rings round it', min: 0, max: 3, step: 1, value: S('hexpaint', 'radius', 0) },
+  ])),
+  // `from` marks a stroke in progress and `points` holds the hexes it has
+  // covered, as 'q,r' keys: both names the 'document' listener clears.
+  state: { from: null, points: [], hover: null },
+  finish() { this.state.points = []; this.state.from = null; },
+  where() {
+    const doc = app.doc;
+    const grid = hexGrid(doc);
+    if (!grid) { toast('Hex paint works on a hex grid; on squares, use the Room or Terrain tool', 'bad'); return null; }
+    const layer = hexLayer(doc, grid, targetLayer(['raster']));
+    if (!layer) { toast('Hex paint needs a paint layer — add one with + in the Layers panel', 'bad'); return null; }
+    if (layer.locked) { toast('The hexes\' paint layer, ' + layer.name + ', is locked', 'bad'); return null; }
+    return { doc, grid, layer, onMap: hexesOnMap(doc, grid) };
+  },
+  // The banner names the layer the hexes are really on, which is not always
+  // the one selected.
+  target() {
+    const grid = app.doc && hexGrid(app.doc);
+    return grid ? hexLayer(app.doc, grid, null) : null;
+  },
+  key(ev) {
+    if (ev.key !== 'Escape' || !this.state.from) return false;
+    this.finish();
+    R.requestDraw();
+    return true;
+  },
+  /** The hexes under the brush at `pt`, as keys, if any are on the map. */
+  under(at, pt) {
+    const h = hex.at(at.grid, pt);
+    return brushHexes(h, S('hexpaint', 'mode', 'paint') === 'fill' ? 0 : S('hexpaint', 'radius', 0), at.onMap);
+  },
+  down(pt) {
+    const at = this.where();
+    if (!at) return;
+    const mode = S('hexpaint', 'mode', 'paint');
+    let tex = null;
+    if (mode !== 'clear') {
+      tex = requireAsset('terrain', at.layer);
+      if (!tex) return toast('Pick a texture first', 'bad');
+    }
+    if (mode === 'fill') {
+      const run = floodHexes(readHexes(at.grid, at.layer), at.onMap, hex.at(at.grid, pt));
+      if (run.length) this.commit(at, run, tex, 'Fill hexes');
+      return;
+    }
+    this.state.from = { at, tex, mode, start: pt, last: hex.at(at.grid, pt) };
+    this.state.points = this.under(at, pt);
+    this.state.hover = pt;
+    R.requestDraw();
+  },
+  move(pt) {
+    this.state.hover = pt;
+    const s = this.state.from;
+    if (s) {
+      // Walk the hex line from the last hex to this one, so a quick drag
+      // across the map leaves no hex out between two pointer events.
+      const h = hex.at(s.at.grid, pt);
+      const seen = new Set(this.state.points);
+      for (const step of hex.line(s.last, h)) {
+        for (const k of brushHexes(step, S('hexpaint', 'radius', 0), s.at.onMap)) {
+          if (!seen.has(k)) { seen.add(k); this.state.points.push(k); }
+        }
+      }
+      s.last = h;
+    }
+    R.requestDraw();
+  },
+  up() {
+    const s = this.state.from;
+    const keys = this.state.points;
+    this.finish();
+    R.requestDraw();
+    if (!s || !keys.length) return;
+    // The layer can have gone, or been locked, while the button was down.
+    if (!app.doc.layers.includes(s.at.layer) || s.at.layer.locked) return;
+    const changed = this.commit(s.at, keys, s.tex, s.mode === 'clear' ? 'Clear hexes' : 'Hex paint');
+    if (!changed && s.mode === 'clear' && oldFillAt(s.at.grid, s.at.layer, s.start)) {
+      toast('These hexes were painted before the grid changed and are kept as they were drawn; the eraser can take them off', 'bad');
+    }
+  },
+  commit(at, keys, tex, label) {
+    const painted = readHexes(at.grid, at.layer);
+    for (const k of keys) {
+      if (tex) painted.set(k, tex); else painted.delete(k);
+    }
+    return commitHexes(label, at.layer, planHexes(at.grid, at.layer, painted));
+  },
+  overlay(ctx) {
+    const doc = app.doc;
+    const grid = doc && hexGrid(doc);
+    const hover = this.state.hover;
+    if (!grid || !hover) return;
+    const s = this.state.from;
+    let keys = this.state.points;
+    if (!s) {
+      const onMap = (this.state.map && this.state.map.doc === doc && this.state.map.w === doc.width
+        && this.state.map.h === doc.height && this.state.map.grid === JSON.stringify([grid.size, grid.orientation, grid.offsetX, grid.offsetY]))
+        ? this.state.map.set : null;
+      const set = onMap || hexesOnMap(doc, grid);
+      if (!onMap) this.state.map = { doc, w: doc.width, h: doc.height, grid: JSON.stringify([grid.size, grid.orientation, grid.offsetX, grid.offsetY]), set };
+      keys = brushHexes(hex.at(grid, hover), S('hexpaint', 'mode', 'paint') === 'fill' ? 0 : S('hexpaint', 'radius', 0), set);
+    }
+    if (!keys.length) return;
+    const zoom = R.view.zoom;
+    const o = R.mapToScreen(0, 0);
+    ctx.save();
+    ctx.beginPath();
+    for (const k of keys) {
+      const { q, r } = unkey(k);
+      hex.corners(grid, q, r).forEach((p, i) => {
+        const sp = R.mapToScreen(p.x, p.y);
+        if (i === 0) ctx.moveTo(sp.x, sp.y); else ctx.lineTo(sp.x, sp.y);
+      });
+      ctx.closePath();
+    }
+    // While painting, the hexes show the texture they are about to get, laid
+    // on the same lattice the layer will tile it on, so the release changes
+    // nothing that was not already on screen.
+    const img = s && s.tex && imageNow(s.tex);
+    if (img) {
+      if (!this.state.pat || this.state.pat.img !== img) {
+        this.state.pat = { img, pattern: ctx.createPattern(img, 'repeat') };
+      }
+      const pat = this.state.pat.pattern;
+      pat.setTransform(new DOMMatrix([zoom, 0, 0, zoom, o.x, o.y]));
+      ctx.fillStyle = pat;
+      ctx.fill();
+    } else if (s && s.mode === 'clear') {
+      ctx.fillStyle = 'rgba(190,70,60,.28)';
+      ctx.fill();
+    } else {
+      ctx.fillStyle = 'rgba(217,164,65,.16)';
+      ctx.fill();
+    }
+    ctx.strokeStyle = s && s.mode === 'clear' ? 'rgba(210,90,80,.95)' : 'rgba(217,164,65,.95)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  },
+});
+
+define({
   id: 'measure',
   snaps: true,
   label: 'Measure',
@@ -2115,6 +2274,9 @@ export function currentTool() { return TOOLS[app.tool] || TOOLS.brush; }
 /** The layer a tool will actually write to, given what is selected. */
 export function toolTarget(tool) {
   if (!tool.writesTo || !app.doc) return null;
+  // A tool that keeps its work on one particular layer says which.
+  const own = tool.target && tool.target();
+  if (own) return own;
   const current = activeLayer();
   if (current && tool.writesTo.includes(current.kind)) return current;
   return app.doc.layers.find((l) => tool.writesTo.includes(l.kind)) || null;

@@ -2780,6 +2780,193 @@ def tanning_rack(rng):
     return _svg(w, h, "".join(parts))
 
 
+# -------------------------------------------------------------------- wilds
+#
+# Points of interest for a hex crawl, drawn at the scale of the mountains and
+# the ruins -- side on, an inch across on a region map -- so one can stand in
+# the middle of a hex and say what is there: a barrow, a temple, a lair. Added
+# 2026-12-09 (art version 11), with the Hex paint tool. Each function takes
+# only its own rng, so adding them leaves every older symbol's bytes alone.
+
+SAND = "#d9c08c"
+SAND_DARK = "#b39566"
+MESA = "#b8714a"
+MESA_LIGHT = "#d6976a"
+MESA_DARK = "#8a4c30"
+PALM_LEAF = "#5b7a3a"
+BONE = "#ece3cc"
+SHADOW = "#2a2018"
+
+
+def barrow(rng):
+    w, h = 50, 26
+    base = h - 3
+    top = rng.uniform(6, 9)
+    parts = ['<path d="M3,%d Q25,%.1f 47,%d Z" fill="%s" stroke="%s" stroke-width="1.3"/>'
+             % (base, top - 4, base, LEAF_LIGHT, INK)]
+    # The quadratic's control point is above the mound; its crown is halfway
+    # between that and the base, and the shading has to stop there.
+    crown = (base + top - 4) / 2.0
+    parts.append(_hatch([(25, crown + 1), (36, crown + 3), (44, base - 1), (25, base)], 2.6, math.pi / 2.6, INK_SOFT, 0.6, 0.4))
+    # The way in: a dark doorway framed by three stones, set into the mound.
+    if rng.random() < 0.7:
+        dx = rng.uniform(19, 25)
+        parts.append('<path d="M%.1f,%d v-7 h8 v7 Z" fill="%s"/>' % (dx, base, SHADOW))
+        parts.append('<path d="M%.1f,%d v-8 M%.1f,%d v-8 M%.1f,%d h11" stroke="%s" stroke-width="2.2"/>'
+                     % (dx - 1, base, dx + 9, base, dx - 1.5, base - 8, STONE_DARK))
+    for k in range(rng.randint(1, 3)):
+        x = rng.uniform(8, 42)
+        parts.append('<path d="M%.1f,%.1f v-3" stroke="%s" stroke-width="2" />' % (x, base - 1, STONE))
+    parts.append('<path d="M1,%d h48" stroke="%s" stroke-width="1.1" opacity="0.7"/>' % (base, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def temple(rng):
+    w, h = 48, 40
+    base = h - 3
+    cols = rng.choice((4, 5, 6))
+    broken = rng.random() < 0.4
+    parts = ['<rect x="4" y="%d" width="40" height="4" fill="%s" stroke="%s" stroke-width="1.1"/>' % (base - 4, STONE, INK),
+             '<rect x="7" y="%d" width="34" height="3" fill="%s" stroke="%s" stroke-width="1"/>' % (base - 7, FILL_LIGHT, INK)]
+    top = 14
+    span = 30.0 / (cols - 1)
+    for i in range(cols):
+        x = 9 + i * span
+        ch = top if not (broken and i == cols - 1) else top + rng.uniform(6, 11)
+        parts.append('<rect x="%.1f" y="%.1f" width="3.4" height="%.1f" fill="%s" stroke="%s" stroke-width="0.9"/>'
+                     % (x - 1.7, ch, base - 7 - ch, FILL_LIGHT, INK))
+    roof_r = 43 if not broken else 33
+    parts.append('<rect x="5" y="%d" width="%d" height="3" fill="%s" stroke="%s" stroke-width="1"/>' % (top - 3, roof_r - 5, FILL_MID, INK))
+    parts.append('<polygon points="5,%d 24,3 %d,%d" fill="%s" stroke="%s" stroke-width="1.2"/>'
+                 % (top - 3, roof_r if not broken else 31, top - 3 if not broken else 6, FILL_MID, INK))
+    parts.append(_hatch([(24, 3), (roof_r, top - 3), (24, top - 3)], 2.4, math.pi / 2.6, INK_SOFT, 0.6, 0.4))
+    if broken:
+        for k in range(3):
+            x = rng.uniform(36, 46)
+            parts.append('<rect x="%.1f" y="%d" width="4" height="2.6" fill="%s" stroke="%s" stroke-width="0.7"/>' % (x, base - 2, STONE, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def obelisk(rng):
+    w, h = 24, 50
+    base = h - 3
+    tall = rng.uniform(34, 42)
+    lean = rng.uniform(-1.5, 1.5)
+    tw, bw = 3.2, 5.6
+    body = [(12 - bw, base - 4), (12 - tw + lean, base - tall), (12 + tw + lean, base - tall), (12 + bw, base - 4)]
+    parts = ['<rect x="3" y="%d" width="18" height="4" fill="%s" stroke="%s" stroke-width="1"/>' % (base - 4, STONE_DARK, INK),
+             '<polygon points="%s" fill="%s"/>' % (_pts(body[:2] + [(12 + lean * 0.5, base - tall), (12, base - 4)]), STONE),
+             '<polygon points="%s" fill="%s"/>' % (_pts([(12, base - 4), (12 + lean * 0.5, base - tall)] + body[2:]), STONE_DARK),
+             '<polygon points="%s" stroke="%s" stroke-width="1.2"/>' % (_pts(body), INK),
+             '<polygon points="%.1f,%.1f %.1f,%.1f %.1f,%.1f" fill="%s" stroke="%s" stroke-width="1"/>'
+             % (12 - tw + lean, base - tall, 12 + lean, base - tall - 6, 12 + tw + lean, base - tall, FILL_LIGHT, INK)]
+    # Carved signs down the face, or a glow for one that is still awake.
+    glow = rng.random() < 0.35
+    for k in range(4):
+        y = base - tall + 8 + k * 6
+        col = "#7fd0e0" if glow else INK_SOFT
+        parts.append('<path d="M%.1f,%.1f h2.4 m-1.2,0 v2.4" stroke="%s" stroke-width="0.8" opacity="0.9"/>' % (10.8 + lean * 0.4, y, col))
+    return _svg(w, h, "".join(parts))
+
+
+def lair(rng):
+    w, h = 44, 32
+    base = h - 3
+    parts = ['<path d="M2,%d Q6,9 22,6 Q38,9 42,%d Z" fill="%s" stroke="%s" stroke-width="1.3"/>' % (base, base, STONE_DARK, INK),
+             _hatch([(22, 6), (42, base), (22, base)], 2.6, math.pi / 2.6, INK, 0.6, 0.35),
+             '<path d="M13,%d Q13,14 22,13 Q31,14 31,%d Z" fill="%s"/>' % (base, base, SHADOW)]
+    # Eyes in the dark, and bones left at the threshold.
+    if rng.random() < 0.6:
+        parts.append('<circle cx="19.5" cy="19" r="1.2" fill="#e8c040"/><circle cx="24.5" cy="19" r="1.2" fill="#e8c040"/>')
+    for k in range(rng.randint(2, 4)):
+        x = rng.uniform(6, 38)
+        a = rng.uniform(-0.6, 0.6)
+        dx, dy = math.cos(a) * 3.5, math.sin(a) * 3.5
+        parts.append('<path d="M%.1f,%.1f L%.1f,%.1f" stroke="%s" stroke-width="1.6"/>' % (x - dx, base + 1 - dy, x + dx, base + 1 + dy, BONE))
+    sx = rng.uniform(32, 36)
+    parts.append('<circle cx="%.1f" cy="%d" r="2.6" fill="%s" stroke="%s" stroke-width="0.6"/>' % (sx, base - 1, BONE, INK))
+    parts.append('<circle cx="%.1f" cy="%d" r="0.6" fill="%s"/><circle cx="%.1f" cy="%d" r="0.6" fill="%s"/>'
+                 % (sx - 0.9, base - 1, INK, sx + 0.9, base - 1, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def mesa(rng):
+    w, h = 60, 34
+    base = h - 3
+    top = rng.uniform(7, 11)
+    l0, r0 = rng.uniform(4, 9), rng.uniform(51, 56)
+    l1, r1 = l0 + rng.uniform(6, 10), r0 - rng.uniform(6, 10)
+    face = [(l0, base), (l1, top), (r1, top), (r0, base)]
+    parts = ['<polygon points="%s" fill="%s"/>' % (_pts([(l0, base), (l1, top), (30, top), (30, base)]), MESA_LIGHT),
+             '<polygon points="%s" fill="%s"/>' % (_pts([(30, base), (30, top), (r1, top), (r0, base)]), MESA),
+             _hatch([(30, top), (r1, top), (r0, base), (30, base)], 2.6, math.pi / 2.6, MESA_DARK, 0.7, 0.5)]
+    # Strata across the face: the thing that says mesa rather than hill.
+    for k in range(1, 4):
+        y = top + (base - top) * k / 4.0
+        parts.append('<path d="M%.1f,%.1f Q30,%.1f %.1f,%.1f" stroke="%s" stroke-width="0.8" opacity="0.7"/>'
+                     % (l0 + (l1 - l0) * (1 - k / 4.0), y, y + rng.uniform(-1, 1), r0 - (r0 - r1) * (1 - k / 4.0), y, MESA_DARK))
+    parts.append('<polygon points="%s" stroke="%s" stroke-width="1.4"/>' % (_pts(face), INK))
+    parts.append('<path d="M1,%d h58" stroke="%s" stroke-width="1.1" opacity="0.7"/>' % (base, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def oasis(rng):
+    w, h = 54, 36
+    base = h - 4
+    parts = ['<ellipse cx="27" cy="%d" rx="24" ry="5" fill="%s" stroke="%s" stroke-width="1"/>' % (base, SAND, SAND_DARK),
+             '<ellipse cx="%.1f" cy="%d" rx="11" ry="3" fill="%s" stroke="%s" stroke-width="1"/>' % (rng.uniform(25, 30), base, WATER, INK)]
+    for k in range(rng.randint(2, 3)):
+        x = [12, 41, 30][k] + rng.uniform(-2, 2)
+        lean = rng.uniform(-3, 3)
+        ty = rng.uniform(6, 11)
+        parts.append('<path d="M%.1f,%d Q%.1f,%.1f %.1f,%.1f" stroke="%s" stroke-width="1.8"/>'
+                     % (x, base - 1, x + lean * 0.3, (base + ty) / 2, x + lean, ty, TRUNK))
+        for j in range(5):
+            a = math.pi * (1.05 + 0.9 * j / 4)
+            ex, ey = x + lean + math.cos(a) * 8, ty + math.sin(a) * 4 + 4
+            parts.append('<path d="M%.1f,%.1f Q%.1f,%.1f %.1f,%.1f" stroke="%s" stroke-width="1.6"/>'
+                         % (x + lean, ty, x + lean + math.cos(a) * 5, ty + math.sin(a) * 5, ex, ey, PALM_LEAF))
+    return _svg(w, h, "".join(parts))
+
+
+def crater(rng):
+    w, h = 50, 28
+    cy = 16
+    rx, ry = rng.uniform(19, 22), rng.uniform(8, 10)
+    parts = ['<ellipse cx="25" cy="%d" rx="%.1f" ry="%.1f" fill="%s" stroke="%s" stroke-width="1.3"/>' % (cy, rx + 3, ry + 3, FILL_MID, INK),
+             '<ellipse cx="25" cy="%d" rx="%.1f" ry="%.1f" fill="%s" stroke="%s" stroke-width="1"/>' % (cy + 1, rx - 2, ry - 2, FILL_DARK, INK_SOFT),
+             _hatch([(25 - rx, cy), (25, cy - ry), (25 + rx, cy), (25, cy - 1)], 2.2, math.pi / 4, INK_SOFT, 0.6, 0.45)]
+    inside = rng.random()
+    if inside < 0.4:
+        parts.append('<ellipse cx="25" cy="%d" rx="%.1f" ry="%.1f" fill="%s" opacity="0.85"/>' % (cy + 2, rx * 0.45, ry * 0.4, WATER))
+    elif inside < 0.7:
+        parts.append('<path d="M23,%d l2,-4 l3,3 l-2,3 Z" fill="#5a6a7a" stroke="%s" stroke-width="0.8"/>' % (cy + 3, INK))
+    for k in range(6):
+        a = rng.uniform(0, math.pi * 2)
+        x, y = 25 + math.cos(a) * (rx + 6), cy + math.sin(a) * (ry + 5)
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="0.6"/>' % (x, y, rng.uniform(0.8, 1.6), STONE, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def inn(rng):
+    w, h = 46, 38
+    base = h - 3
+    parts = ['<rect x="8" y="17" width="26" height="%d" fill="%s" stroke="%s" stroke-width="1.2"/>' % (base - 17, FILL_LIGHT, INK),
+             '<polygon points="5,18 21,6 37,18" fill="%s" stroke="%s" stroke-width="1.2"/>' % (ROOF, INK),
+             '<rect x="18" y="%d" width="6" height="8" fill="%s" stroke="%s" stroke-width="0.9"/>' % (base - 8, INK_SOFT, INK)]
+    lit = rng.random() < 0.7
+    for x in (11, 27):
+        parts.append('<rect x="%d" y="21" width="4" height="4" fill="%s" stroke="%s" stroke-width="0.7"/>' % (x, "#f2d98a" if lit else INK_SOFT, INK))
+    parts.append('<rect x="27" y="7" width="3" height="6" fill="%s" stroke="%s" stroke-width="0.8"/>' % (STONE_DARK, INK))
+    if lit:
+        parts.append('<path d="M28.5,6 q-2,-3 1,-5" stroke="%s" stroke-width="0.9" opacity="0.6"/>' % INK_SOFT)
+    # The hanging sign on its bracket, the one mark that says inn and not farm.
+    parts.append('<path d="M34,20 h7 M39,20 v2" stroke="%s" stroke-width="1.1"/>' % INK)
+    parts.append('<rect x="36" y="22" width="7" height="5" fill="%s" stroke="%s" stroke-width="0.8"/>' % (rng.choice(("#b5813e", "#7a3b2e", "#3f5a7a")), INK))
+    parts.append('<path d="M2,%d h42" stroke="%s" stroke-width="1.1" opacity="0.7"/>' % (base, INK))
+    return _svg(w, h, "".join(parts))
+
+
 CATALOGUE = [
     ("mountain-peak", "Mountain", "terrain", lambda r: mountain(r, False, 1)),
     ("mountain-range", "Mountain Range", "terrain", lambda r: mountain(r, False, 3)),
@@ -2882,12 +3069,20 @@ CATALOGUE = [
     ("grindstone", "Grindstone", "workshop", grindstone),
     ("kiln", "Kiln", "workshop", kiln),
     ("tanning-rack", "Tanning Frame", "workshop", tanning_rack),
+    ("barrow", "Barrow", "wilds", barrow),
+    ("temple", "Temple", "wilds", temple),
+    ("obelisk", "Obelisk", "wilds", obelisk),
+    ("lair", "Monster Lair", "wilds", lair),
+    ("mesa", "Mesa", "wilds", mesa),
+    ("oasis", "Oasis", "wilds", oasis),
+    ("crater", "Crater", "wilds", crater),
+    ("inn", "Wayside Inn", "wilds", inn),
 ]
 
 # Symbols drawn in three random variants, which the Stamp tool mixes so a
 # scatter of them does not look stencilled.
 VARIED = ("terrain", "flora", "furnishing", "underground", "fittings", "camp", "coast", "farm", "river",
-          "town", "workshop")
+          "town", "workshop", "wilds")
 
 
 def build(seed):

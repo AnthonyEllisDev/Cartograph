@@ -1,4 +1,4 @@
-import { launch, base, ready } from './browser.mjs';
+import { launch, base, ready, newMap } from './browser.mjs';
 
 const b = await launch();
 const p = await b.newPage({ viewport: { width: 1600, height: 950 } });
@@ -7,6 +7,11 @@ p.on('pageerror', e => errs.push('PAGEERROR ' + e.message));
 p.on('console', m => { if (m.type() === 'error') errs.push('CONSOLE ' + m.text()); });
 await p.goto(base('http://127.0.0.1:7871/'), { waitUntil: 'networkidle' });
 await ready(p);
+// A region map of its own. The editor reopens the last map saved, and this
+// script drew on whatever that was: it worked while the suite before it
+// happened to leave a region or battle map behind, and stopped at the first
+// label once one left a hex crawl.
+await newMap(p, { name: 'The Sundered Coast', kind: 'region' });
 
 const M = (mx, my) => p.evaluate(([x, y]) => {
   const s = window.__cg.mapToScreen(x, y);

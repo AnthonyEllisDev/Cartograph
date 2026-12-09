@@ -301,6 +301,28 @@ TERRAINS = {
         stops=[(34, 30, 27), (54, 49, 44), (80, 73, 65)],
         ash=(132, 126, 118), clinker=130, clinker_rgb=(44, 40, 38), embers=7,
         grain=[(220, (90, 84, 78), 0.18, 0.4, 1.0)]),
+    # Ground for a hex crawl, where each hex is one kind of country and the
+    # kinds have to be told apart at a glance: eroded red badlands, a purple
+    # heather moor, and a jungle darker and denser than the broadleaf forest.
+    # Added 2026-12-09 (art version 11), with the Hex paint tool.
+    "badlands": dict(
+        group="land", label="Badlands", pattern="badlands",
+        stops=[(128, 66, 42), (170, 100, 62), (210, 150, 104)],
+        strata=[(150, 80, 50), (196, 128, 80), (176, 98, 60), (214, 162, 112), (160, 88, 56)],
+        levels=7, cliff=(70, 34, 24),
+        grain=[(170, (108, 58, 38), 0.16, 0.5, 1.8), (60, (226, 188, 140), 0.12, 0.5, 1.4)]),
+    "heath": dict(
+        group="land", label="Heather Moor",
+        stops=[(92, 84, 62), (116, 104, 76), (140, 128, 94)],
+        cells=4, octaves=5, kind="fbm", contrast=0.55,
+        canopy=(620, (74, 44, 78), (152, 92, 146), 3.0, 7.0),
+        grain=[(140, (70, 82, 52), 0.16, 0.5, 1.6), (40, (190, 176, 128), 0.12, 0.6, 1.6)]),
+    "jungle": dict(
+        group="land", label="Jungle", pattern="jungle",
+        stops=[(18, 46, 26), (30, 70, 36), (46, 94, 44)],
+        crowns=[(34, 86, 40), (52, 108, 42), (70, 120, 46), (40, 96, 62)],
+        fronds=(96, 136, 58), crowns_n=460, palms=16,
+        grain=[(120, (14, 34, 22), 0.20, 0.5, 1.6)]),
 }
 
 
@@ -1425,6 +1447,71 @@ def _cinders(spec, size, rng):
     return px
 
 
+def _badlands(spec, size, rng):
+    """Eroded country from above: the ground cut into terraces like a
+    contour map made solid, each step a stratum of its own red or ochre, with
+    a dark scarp on the shadow side wherever one terrace drops to the next.
+    The scarps are what make it read as broken land and not as sand."""
+    field = warp(fbm(size, 4, 5, rng), size, fbm(size, 8, 3, rng), fbm(size, 8, 3, rng), size * 0.06)
+    shade = fbm(size, 8, 3, rng)
+    n = spec["levels"]
+    strata = spec["strata"]
+    level = [min(n - 1, int(clamp(v) * n)) for v in field]
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        for x in range(size):
+            i = y * size + x
+            lv = level[i]
+            # Within a terrace the colour still drifts a little, so a step
+            # is a band of ground and not a flat poster colour.
+            c = _shade(strata[lv % len(strata)], (shade[i] - 0.5) * 0.3)
+            # Light from the top left: a pixel whose neighbour down and to
+            # the right sits lower is the lip of a scarp, and one whose
+            # neighbour up and to the left sits higher is in its shadow.
+            up = max(level[((y - 1) % size) * size + (x - 1) % size],
+                     level[((y - 2) % size) * size + (x - 2) % size])
+            down = level[((y + 1) % size) * size + (x + 1) % size]
+            if up > lv:
+                c = mix_rgb(c, spec["cliff"], 0.7)
+            elif down < lv:
+                c = _shade(c, 0.22)
+            _put(px, i, c)
+    return px
+
+
+def _jungle(spec, size, rng):
+    """Rainforest from above: no ground showing at all, only crowns packed
+    shoulder to shoulder in several greens, each lit on one side and sunk
+    into shadow on the other, and here and there a palm whose fronds break
+    the round shapes up -- which is what tells it from the broadleaf wood."""
+    lo, mid, hi = spec["stops"]
+    field = fbm(size, 6, 4, rng)
+    px = bytearray(size * size * 4)
+    for i in range(size * size):
+        v = clamp(0.5 + (field[i] - 0.5) * 1.6)
+        _put(px, i, mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0))
+    scale = size / 256.0
+    for _ in range(int(spec["crowns_n"] * scale * scale) + 4):
+        cx, cy = rng.random() * size, rng.random() * size
+        r = rng.uniform(7.0, 16.0) * max(0.6, scale)
+        c = rng.choice(spec["crowns"])
+        _blob(px, size, cx + r * 0.25, cy + r * 0.35, r, _shade(lo, -0.3), 0.55, 0.45)
+        _blob(px, size, cx, cy, r * 0.88, c, 0.85, 0.4)
+        _blob(px, size, cx - r * 0.3, cy - r * 0.3, r * 0.42, _shade(c, 0.25), 0.45, 0.7)
+    for _ in range(int(spec["palms"] * scale * scale) + 2):
+        cx, cy = rng.random() * size, rng.random() * size
+        n = rng.randint(6, 9)
+        turn = rng.uniform(0, math.pi * 2)
+        ln = rng.uniform(8, 12) * max(0.6, scale)
+        for k in range(n):
+            a = turn + 2 * math.pi * k / n + rng.uniform(-0.15, 0.15)
+            x1, y1 = cx + math.cos(a) * ln, cy + math.sin(a) * ln
+            _line(px, size, cx + 1, cy + 1, x1 + 1, y1 + 1, _shade(lo, -0.3), 0.5)
+            _line(px, size, cx, cy, x1, y1, spec["fronds"], 0.9)
+        _blob(px, size, cx, cy, 1.6 * max(0.7, scale), (88, 64, 36), 0.9, 0.3)
+    return px
+
+
 PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava": _lava,
             "brick": _brick, "carpet": _carpet, "marble": _marble,
             "ashlar": _ashlar, "straw": _straw, "ice": _ice,
@@ -1432,7 +1519,8 @@ PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava
             "vineyard": _vineyard, "wheat": _wheat, "earth": _earth,
             "riverbed": _riverbed, "mudflat": _mudflat, "reeds": _reeds,
             "thatch": _thatch, "slates": _slates, "pantiles": _pantiles,
-            "herringbone": _herringbone, "hextiles": _hextiles, "cinders": _cinders}
+            "herringbone": _herringbone, "hextiles": _hextiles, "cinders": _cinders,
+            "badlands": _badlands, "jungle": _jungle}
 
 
 def render(name, size, seed):

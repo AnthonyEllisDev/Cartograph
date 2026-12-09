@@ -40,7 +40,9 @@ PACK_ID = "starter"
 #   9  2026-10-13: thatch, slate and pantile roofs; eight town symbols
 #  10  2026-10-14: herringbone parquet, hexagonal tiles, smithy cinders; eight
 #      workshop symbols
-ART_VERSION = 10
+#  11  2026-12-09: badlands, heather moor, jungle; eight wilds symbols for a
+#      hex crawl
+ART_VERSION = 11
 
 
 def build(out_dir, seed="v1", size=256, log=print):

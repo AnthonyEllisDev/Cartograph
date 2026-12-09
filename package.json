@@ -32,6 +32,7 @@
     "rivers": "node test/rivers.mjs",
     "names": "node test/names.mjs",
     "rooms": "node test/rooms.mjs",
+    "hexpaint": "node test/hexpaint.mjs",
     "demo": "node test/demo.mjs"
   },
   "devDependencies": {

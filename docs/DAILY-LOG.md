@@ -5,6 +5,127 @@ starts, so it knows what has already been done and does not do it twice.
 
 ---
 
+## 2026-12-09 -- hexes painted whole, the hex-crawl art, and a review of the new tool
+
+Anthony's working copy matched `origin/main` byte for byte across all 103
+tracked files but the `.pyc`s (every one staged and compared; nothing on his
+disk was newer than the 2026-10-14 commit). A feature day. This is the first
+run since 2026-10-14.
+
+**Baseline: green.** Every suite passed before anything was changed, run
+against a pristine clone on port 7871 while today's work went into a second
+clone served on 7872: verify 82, lighting 29, hex 27, pro 25, ext 17, theme 16,
+labels 8, brushes 8, guards 66, regress 135, regions 25, notes 36, clipboard
+40, selection 43, prefabs 41, transform 52, hatch 32, print 29, players 31,
+setedit 21, art 17, caverns 25, backups 21, frames 34, cartouche 39, refs 35,
+dungeon 34, generate 27, props 37, trace 45, rivers 48, names 54, rooms 53 --
+1,232 -- plus `battle` and `demo`.
+
+**Review.** `node --check` on every module, extension and test,
+`py_compile` on every Python file, the non-ASCII scan (only docstrings and UI
+strings), a grep for any `markDirty()` without `scheduleAutosave()` (none),
+and a check of every reader of `op.rings` and of generated ops for anything
+that would misread a new kind of generated op (only `shapeMask`, which draws
+it). A second reader went through today's new tool cold and reproduced one
+real defect in it before it shipped, fixed below. One real defect in the
+existing tree, found by the final test rounds rather than by reading:
+
+- *`demo.mjs` drew on whatever map was open.* It never called `newMap`, so it
+  painted on the map the editor reopened -- the last one saved -- and worked
+  only while the suite before it happened to save a region or battle map. Once
+  `hexpaint` (which saves a hex crawl to prove the round trip) ran before it,
+  the first label never opened its dialog and the script died on a timeout.
+  Reproduced on the pristine clone by saving a hex map and running `demo`;
+  it now starts a region map of its own, and passes after a hex map.
+
+**The feature: Hex paint.** Research: Hexographer, Hex Kit, Worldographer and
+the hex-crawl plugins for Obsidian and Foundry all start a hex map by picking a
+kind of country and clicking the hexes that are that kind. Cartograph's hex
+crawl had a grid to snap to and measure across, and nothing to fill a hex with
+but a round brush that never lands on a hex's edges. Elevation was weighed
+again and is still a design rather than a day; the Room tool's next steps and
+`registerExporter` are still open.
+
+- **Hex paint** (`X`, after Room in the toolbar): click or drag to fill whole
+  hexes with the picked texture; *Rings round it* 0-3 (1, 7, 19 or 37 hexes);
+  *Fill alike hexes* floods the run joined to the clicked hex holding the same
+  texture or none; *Clear hexes*. A drag walks `hex.line` between pointer
+  events, so a quick drag misses no hex. The held drag previews the texture in
+  the overlay on the layer's own lattice. Escape cancels a drag.
+- `web/js/hexpaint.js`. **The rings are the only record**, as in the Room
+  tool: one `stroke`/`shape: 'generated'` op per texture,
+  `gen: {kind: 'hexes', grid: gridKey}`, one six-corner ring per hex (rounded
+  to hundredths), filled even-odd by the existing `shapeMask` branch -- no
+  renderer change. `readHexes` credits each ring to the hex its corners centre
+  on, if that hex's centre is inside it. Each stroke reads, changes and derives
+  the ops again where the first old one was, so brush paint over the hexes
+  stays on top. One undo entry per stroke or fill, nothing pushed for no
+  change.
+- **Fills belong to the grid they were painted on** (`gen.grid`). Resize, turn
+  or shift the grid and the old fills are left exactly as drawn; re-deriving
+  them on the new grid would move every hex and drop those that no longer line
+  up (the first draft did: ten rings left of the line). Clear on such a hex
+  says why it does nothing.
+- **Fills live on one layer** (`hexLayer`): the paint layer already holding
+  this grid's fills, else the one the tool would draw on. The tool gained a
+  `target()` that `toolTarget` asks first, so the banner names that layer.
+  This was the reviewer's finding: with a second paint layer selected, Clear
+  silently missed a hex that showed and Fill flooded 305 hexes over visible
+  ones. `toolTarget`'s `target()` hook is additive; no extension API change,
+  `API_VERSION` stays 1.
+- Square grids and a locked layer are refused with a toast. Measured by the
+  reviewer on the 44 x 30 preset: Fill on an empty map about 350 ms (almost
+  all the layer rebuild), 1,373 rings, about 111 kB of JSON; the overlay about
+  6 ms a frame with 775 hexes outlined.
+
+Limits, said in the README: an eraser stroke laid after the fills stays on top
+of a fill put back later (Clear is the way to take one off); hexes painted on an
+old grid are not moved onto a new one. Written up, not changed: the hover
+outline stays where the pointer left the canvas until it moves again (the Room
+tool has the same shape); Fill treats hexes painted on an old grid as empty.
+
+Found while testing and **not** chased: a stroke op pushed straight into
+`layer.ops` by a test, with no rebuild, and then first drawn by the hex commit,
+came out differently in its own box from every later rebuild of the same ops
+(9,593 pixels). It did not reproduce from a script doing the same thing
+outside the suite, nor with a real Terrain brush stroke, which is what the suite
+now uses. No user route writes an op that way; noted in case it is the box
+trap (section 12 of the hand-off) showing through somewhere else.
+
+**Art version 11.** Three textures and eight symbols, per Anthony's note of
+2026-10-06, for the hex crawl. Textures, all `land`: `badlands` (*Badlands*,
+a new `_badlands` pattern: an fBm field quantised into seven terraces, each a
+stratum of red or ochre, a dark scarp where a terrace drops to the next; the
+ridged and banded recipes tried first read as corduroy and as wood grain),
+`heath` (*Heather Moor*, a recipe: olive-brown ground under 620 purple
+canopy blobs; 150 small ones did not read as purple) and `jungle` (*Jungle*, a
+`_jungle` pattern: packed lit crowns in four greens with no ground showing,
+and palms whose fronds break the round shapes up, which is what tells it from
+the broadleaf forest). Stamps, new group `wilds` (in `VARIED`), side-on at the
+mountains' scale: barrow, temple (standing or fallen), obelisk (carved or
+glowing), monster lair, mesa, oasis, crater and wayside inn, with new
+constants (`SAND SAND_DARK MESA MESA_LIGHT MESA_DARK PALM_LEAF BONE SHADOW`)
+that shadow nothing. Old and new bakes at the same seed: all 321 old files
+byte-identical; a pack baked at version 10 is rebaked on launch (348 assets).
+Each texture tiled 2 x 2 and looked at, and a contact sheet of all 24 variants
+(the barrow's hatching ran above its mound; fixed).
+
+**Tests.** New suite `hexpaint.mjs`, 48 checks (`npm run hexpaint`). Checks
+proved against broken code: with the drag no longer walking the hex line,
+the line check fails; with new fills always appended, the paint-on-top check
+fails (its first draft clicked a hex off the bottom of the map, committed
+nothing and passed either way -- rewritten to require a step); with fills
+re-derived onto a new grid, both grid checks fail; and on the code before the
+review, all five checks for its fixes fail. Full rounds of all thirty-four
+suites after the change: the first was green but for `demo` (above); with
+`demo` fixed, two rounds back to back, identical and all green, 1,280 of 1,280
+each time, plus `battle` and `demo`. Screenshots looked at: a hex crawl filled
+with grassland, badlands, heather and jungle hexes with the eight wilds
+symbols standing in them and a jungle drag previewing in two hexes; each new
+texture tiled 2 x 2; and all 24 symbol variants on one sheet.
+
+---
+
 ## 2026-10-14 -- rooms by the drag, the workshop art, and two things the review found
 
 Anthony's working copy matched `origin/main` byte for byte across all 99

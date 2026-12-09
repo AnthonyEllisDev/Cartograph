@@ -69,6 +69,7 @@ web/                  the editor itself — plain ES modules, no build step
   js/rivers.js          seeded rivers run downhill over the land, the dialog
   js/dungeon.js         seeded dungeons: rooms and corridors or caverns, walls, the key
   js/rooms.js           rooms dragged out by hand: cells, the floor, the walls, doors
+  js/hexpaint.js        terrain painted a whole hex at a time: reading and writing the fills
   js/clipboard.js       copy, cut, paste and duplicate
   js/prefabs.js         sets saved to put down on any map
   js/transform.js       turning and mirroring what Select holds
@@ -414,6 +415,22 @@ are first-class rather than merely drawable:
 - **Flat-top or pointy-top**, switchable in the Grid layer's panel. Everything
   that touches the grid follows, including the coordinates extension.
 
+- **Hex paint** (X) fills whole hexes with a texture, edge to edge, the way
+  a hex crawl is usually drawn: pick grassland, forest, badlands or anything in
+  the texture picker and click a hex, or drag across a run of them. *Rings
+  round it* widens the brush from one hex to seven, nineteen or thirty-seven.
+  *Fill alike hexes* floods every hex joined to the one clicked that holds the
+  same texture (or none) -- start a map with Fill on grassland, then paint the
+  forests and the hills into it -- and *Clear hexes* takes a fill off again.
+  Each stroke or fill is one step in the history, and a held drag shows the
+  texture in the hexes before the button comes up. The fills live on one paint
+  layer, the one the banner names, so brush work laid over them stays on top
+  and the Terrain brush can still soften an edge. Two limits: a hex taken off
+  with the eraser stays erased under a fill put back later (use *Clear hexes*
+  instead), and hexes painted before the grid was resized, turned or moved are
+  kept exactly as they were drawn rather than being moved onto the new grid --
+  the tool leaves them alone, and the eraser can take them off.
+
 The hex layer's *Hex width* is measured corner to corner. The distance the scale
 counts is across the flats, which is shorter — the panel tells you both, because
 a map that quietly measures 15% long is worse than one with no scale at all.
@@ -621,6 +638,7 @@ table of colours and adding one is a few lines.
 | `G` `F` `R` | Scatter · Fill · Shape |
 | `S` `P` `T` | Stamp · Path · Label |
 | `W` `O` `M` | Wall · Room · Measure |
+| `X` | Hex paint |
 | `V` `H` | Select · Pan |
 | `[` `]` | Smaller and larger brush |
 | Space + drag | Pan from any tool |
@@ -694,6 +712,14 @@ quench tub), a workbench with its tools, a loom, a spinning wheel, a potter's
 wheel, a grindstone, a kiln (lit or cold) and a tanning frame, three variants of
 each and drawn to the battle-map scale -- the things to put in the rooms the
 Room tool draws.
+
+For a hex crawl there are three more kinds of country among the land
+textures -- red **badlands** cut into terraces, a purple **heather moor** and a
+dense **jungle** -- made to be told apart at a glance when Hex paint lays them a
+hex at a time, and under *wilds* in the stamp picker the things a hex can hold:
+a barrow, a temple (standing or fallen), an obelisk, a monster's lair, a mesa,
+an oasis, a crater and a wayside inn, three variants of each and drawn at the
+scale of the mountains and the ruins.
 
 ## Adding your own art
 
@@ -774,7 +800,17 @@ settings surviving a restart, presets round-tripping, the history panel winding
 a map back and replaying it to exactly the same pixels, the scale bar, and the
 extension host loading all three examples and rendering a custom layer kind.
 
-There are narrower scripts beside it, 1,232 assertions in all: `rooms.mjs`
+There are narrower scripts beside it, 1,280 assertions in all: `hexpaint.mjs`
+(Hex paint: a click filling one hex out to its six corners and not its
+neighbour, painting it again pushing nothing, a quick drag filling every hex on
+its line, a second texture taking a hex over, the one-ring brush, undo and
+redo, Clear, Fill flooding the empty hexes and swapping a painted run, a half
+hex at the map's corner, brush paint staying on top of the hexes, a second
+paint layer selected without splitting the fills, Escape, a locked layer and a
+square grid refused, hexes painted before the grid was resized left as drawn,
+and the round trip pixel for pixel; then the badlands, heather and jungle
+tiling and painting hexes and the eight wilds symbols placed with the real
+tools), `rooms.mjs`
 (the Room tool: a drag making one floor op and four runs of wall on the grid,
 a click making nothing, a touching room joining the first with no wall left
 between them and every edge of the outline walled once, undo and redo, a
