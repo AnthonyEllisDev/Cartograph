@@ -1077,12 +1077,104 @@ function renderRegions(layer, ctx) {
 
 function renderPaths(layer, ctx) {
   for (const item of layer.ops) {
-    const pts = pathGeometry(item);
+    let pts = pathGeometry(item);
     if (!pts) continue;
+    // Turned round at draw time rather than in the data, so a cliff's teeth,
+    // a sea route's arrows and a river's widening all follow one tick-box and
+    // the points stay as they were drawn.
+    if (item.flip) pts = pts.slice().reverse();
+    if (item.sharp) pts = sharpen(pts);
     const style = PATH_STYLES[item.style] || PATH_STYLES.river;
     style.draw(ctx, item, pts);
   }
 }
+
+/** The same points with every corner doubled. traceSpline curves through
+ *  the midpoints between clicks, and with each corner given twice both
+ *  curves either side of it collapse to straight lines meeting there -- so
+ *  a sharp path is still drawn by the one spline, by every kind. */
+function sharpen(pts) {
+  const out = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) out.push(pts[i], pts[i]);
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+
+/* -------------------------------------------------- walking along a path */
+
+/* The kinds below set things along a path -- posts, stakes, stones, teeth --
+ * so they need the curve as positions a known distance apart, not as the
+ * quadratic segments the canvas strokes. flattenSpline walks the same spline
+ * traceSpline draws, so a fence's posts sit on its rails. */
+
+function flattenSpline(pts) {
+  const out = [{ x: pts[0].x, y: pts[0].y }];
+  if (pts.length === 2) { out.push({ x: pts[1].x, y: pts[1].y }); return out; }
+  let cur = out[0];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const c = pts[i];
+    const end = { x: (pts[i].x + pts[i + 1].x) / 2, y: (pts[i].y + pts[i + 1].y) / 2 };
+    const len = Math.hypot(c.x - cur.x, c.y - cur.y) + Math.hypot(end.x - c.x, end.y - c.y);
+    const n = Math.max(2, Math.min(32, Math.ceil(len / 6)));
+    for (let k = 1; k <= n; k++) {
+      const t = k / n, u = 1 - t;
+      out.push({ x: u * u * cur.x + 2 * u * t * c.x + t * t * end.x,
+                 y: u * u * cur.y + 2 * u * t * c.y + t * t * end.y });
+    }
+    cur = end;
+  }
+  out.push({ x: pts[pts.length - 1].x, y: pts[pts.length - 1].y });
+  return out;
+}
+
+/** Points every `step` pixels along a polyline, each with the direction of
+ *  travel there (dx, dy, a unit vector) and its distance from the start. */
+function walkLine(poly, step, start = 0) {
+  const out = [];
+  let at = start, run = 0;
+  for (let i = 0; i < poly.length - 1; i++) {
+    const a = poly[i], b = poly[i + 1];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len < 1e-6) continue;
+    const dx = (b.x - a.x) / len, dy = (b.y - a.y) / len;
+    while (at <= run + len) {
+      const t = (at - run) / len;
+      out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, dx, dy, s: at });
+      at += step;
+    }
+    run += len;
+  }
+  return out;
+}
+
+function lineLength(poly) {
+  let n = 0;
+  for (let i = 0; i < poly.length - 1; i++) n += Math.hypot(poly[i + 1].x - poly[i].x, poly[i + 1].y - poly[i].y);
+  return n;
+}
+
+/* The jitter in a hedge or a wall has to be the same every time the layer is
+ * rebuilt -- a reloaded map is pixel-identical to the saved one -- so it comes
+ * from a hash of the path's id and the step, never from Math.random. */
+function jitter(item, i, salt = 0) {
+  let h = 2166136261 ^ salt;
+  const id = String(item.id || '');
+  for (let k = 0; k < id.length; k++) h = Math.imul(h ^ id.charCodeAt(k), 16777619);
+  h = Math.imul(h ^ (i + 1), 2246822519);
+  h ^= h >>> 13; h = Math.imul(h, 3266489917); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+/** A colour lightened (k > 0) or darkened (k < 0), for a lit or shaded side. */
+function tone(colour, k) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(colour || ''));
+  const v = m ? parseInt(m[1], 16) : 0x777777;
+  const ch = [(v >> 16) & 255, (v >> 8) & 255, v & 255].map((c) =>
+    Math.round(k >= 0 ? c + (255 - c) * k : c * (1 + k)));
+  return `rgb(${ch[0]},${ch[1]},${ch[2]})`;
+}
+
+const PATH_INK = '#2c2218';
 
 function traceSpline(ctx, pts) {
   ctx.beginPath();
@@ -1168,7 +1260,236 @@ export const PATH_STYLES = {
       ctx.restore();
     },
   },
+
+  /* The kinds below are drawn as things set along the line rather than as a
+   * stroke: the fences, hedges and walls that divide a battle map's fields
+   * and gardens, and the cliffs and sea lanes of a region. Dungeondraft and
+   * Wonderdraft do this with path textures bought as asset packs; these are
+   * drawn in code, so the licence is this program's. */
+
+  fence: {
+    label: 'Fence',
+    draw(ctx, item, pts) {
+      const w = item.width || 6;
+      const c = item.color || '#8a5c38';
+      const poly = flattenSpline(pts);
+      ctx.save();
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      // Two rails, seen from above as one with a lit edge, then the posts.
+      traceSpline(ctx, pts);
+      ctx.lineWidth = w * 0.55 + 2; ctx.strokeStyle = PATH_INK; ctx.stroke();
+      ctx.lineWidth = w * 0.55; ctx.strokeStyle = c; ctx.stroke();
+      ctx.lineWidth = Math.max(0.6, w * 0.14); ctx.strokeStyle = tone(c, 0.35); ctx.stroke();
+      // A post at every corner of a sharp fence, then the bays between
+      // shared out evenly; a curved one shares them along its whole length.
+      const runs = [];
+      if (item.sharp) {
+        for (let i = 0; i < pts.length - 1; i++) if (pts[i] !== pts[i + 1]) runs.push([pts[i], pts[i + 1]]);
+      } else runs.push(poly);
+      const posts = [];
+      for (const run of runs) {
+        const len = lineLength(run);
+        const bays = Math.max(1, Math.round(len / (w * 7)));
+        const at = walkLine(run, len / bays);
+        // The last post of one run is the first of the next.
+        posts.push(...(posts.length ? at.slice(1) : at));
+      }
+      for (const p of posts) {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(Math.atan2(p.dy, p.dx));
+        ctx.fillStyle = tone(c, -0.25);
+        ctx.strokeStyle = PATH_INK; ctx.lineWidth = 1;
+        ctx.fillRect(-w / 2, -w / 2, w, w);
+        ctx.strokeRect(-w / 2, -w / 2, w, w);
+        ctx.fillStyle = tone(c, 0.2);
+        ctx.fillRect(-w / 2 + 1, -w / 2 + 1, w * 0.45, w * 0.45);
+        ctx.restore();
+      }
+      ctx.restore();
+    },
+  },
+
+  hedge: {
+    label: 'Hedge',
+    draw(ctx, item, pts) {
+      const w = item.width || 24;
+      const c = item.color || '#3f6a34';
+      const poly = flattenSpline(pts);
+      ctx.save();
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      // Its shadow to the south-east, then a dark body, then the clumps of
+      // leaf that break the edge, lit on the side towards the light.
+      ctx.save();
+      ctx.translate(w * 0.14, w * 0.18);
+      traceSpline(ctx, pts);
+      ctx.lineWidth = w; ctx.strokeStyle = 'rgba(30,24,16,0.3)'; ctx.stroke();
+      ctx.restore();
+      traceSpline(ctx, pts);
+      ctx.lineWidth = w + 2; ctx.strokeStyle = PATH_INK; ctx.stroke();
+      ctx.lineWidth = w; ctx.strokeStyle = tone(c, -0.2); ctx.stroke();
+      const steps = walkLine(poly, Math.max(2, w * 0.3));
+      steps.forEach((p, i) => {
+        const nx = -p.dy, ny = p.dx;
+        const off = (jitter(item, i) - 0.5) * w * 0.5;
+        const r = w * (0.2 + jitter(item, i, 1) * 0.14);
+        const x = p.x + nx * off, y = p.y + ny * off;
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fillStyle = tone(c, (jitter(item, i, 2) - 0.5) * 0.25); ctx.fill();
+        ctx.beginPath(); ctx.arc(x - r * 0.3, y - r * 0.3, r * 0.45, 0, Math.PI * 2);
+        ctx.fillStyle = tone(c, 0.28); ctx.fill();
+      });
+      ctx.restore();
+    },
+  },
+
+  stonewall: {
+    label: 'Stone wall',
+    draw(ctx, item, pts) {
+      const w = item.width || 12;
+      const c = item.color || '#a09888';
+      const poly = flattenSpline(pts);
+      ctx.save();
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      traceSpline(ctx, pts);
+      ctx.lineWidth = w + 2.5; ctx.strokeStyle = PATH_INK; ctx.stroke();
+      ctx.lineWidth = w; ctx.strokeStyle = c; ctx.stroke();
+      // The coping stones, two courses side by side with their joints
+      // staggered: each stone a quad from one joint to the next in its own
+      // shade, so the wall reads as laid by hand and not as a railway.
+      const fine = walkLine(poly, Math.max(1, w * 0.2));
+      const h = w / 2;
+      for (const [side, salt] of [[1, 0], [-1, 7]]) {
+        let i = salt ? 2 : 0, k = 0;
+        while (i < fine.length - 1) {
+          const n = Math.max(2, Math.round((0.6 + jitter(item, k, salt) * 0.9) * 5));
+          const j = Math.min(fine.length - 1, i + n);
+          const a = fine[i], b = fine[j];
+          const ax = -a.dy * h * side, ay = a.dx * h * side;
+          const bx = -b.dy * h * side, by = b.dx * h * side;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.lineTo(b.x + bx, b.y + by);
+          ctx.lineTo(a.x + ax, a.y + ay);
+          ctx.closePath();
+          ctx.fillStyle = tone(c, (jitter(item, k, salt + 3) - 0.5) * 0.5);
+          ctx.fill();
+          ctx.lineWidth = 0.8; ctx.strokeStyle = 'rgba(44,34,24,0.5)'; ctx.stroke();
+          i = j; k++;
+        }
+      }
+      ctx.restore();
+    },
+  },
+
+  palisade: {
+    label: 'Palisade',
+    draw(ctx, item, pts) {
+      const w = item.width || 10;
+      const c = item.color || '#7a5634';
+      const poly = flattenSpline(pts);
+      ctx.save();
+      ctx.save();
+      ctx.translate(w * 0.2, w * 0.25);
+      ctx.lineCap = 'round';
+      traceSpline(ctx, pts);
+      ctx.lineWidth = w; ctx.strokeStyle = 'rgba(30,24,16,0.3)'; ctx.stroke();
+      ctx.restore();
+      // Stakes shoulder to shoulder, each a sawn top seen end-on.
+      walkLine(poly, w * 0.92).forEach((p, i) => {
+        const r = w * (0.44 + jitter(item, i) * 0.08);
+        ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = tone(c, (jitter(item, i, 1) - 0.5) * 0.3); ctx.fill();
+        ctx.lineWidth = 1; ctx.strokeStyle = PATH_INK; ctx.stroke();
+        ctx.beginPath(); ctx.arc(p.x - r * 0.25, p.y - r * 0.25, r * 0.4, 0, Math.PI * 2);
+        ctx.fillStyle = tone(c, 0.3); ctx.fill();
+      });
+      ctx.restore();
+    },
+  },
+
+  cliff: {
+    label: 'Cliff',
+    // Which side of the line it draws on matters; transform.js reads this.
+    sided: true,
+    draw(ctx, item, pts) {
+      const w = item.width || 18;
+      const c = item.color || '#3a2c1e';
+      const poly = flattenSpline(pts);
+      ctx.save();
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      // The scarp's teeth hang off the right-hand side of the direction it
+      // was drawn in -- downhill -- each a narrow wedge of its own length,
+      // the old engraver's way of drawing a drop. Run it the other way puts
+      // them on the left.
+      ctx.fillStyle = c;
+      walkLine(poly, Math.max(2, w * 0.3)).forEach((p, i) => {
+        const nx = -p.dy, ny = p.dx;
+        const len = w * (0.4 + jitter(item, i) * 0.6);
+        const half = w * 0.09;
+        ctx.beginPath();
+        ctx.moveTo(p.x - p.dx * half, p.y - p.dy * half);
+        ctx.lineTo(p.x + p.dx * half, p.y + p.dy * half);
+        ctx.lineTo(p.x + nx * len, p.y + ny * len);
+        ctx.closePath();
+        ctx.globalAlpha = 0.85;
+        ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+      traceSpline(ctx, pts);
+      ctx.lineWidth = Math.max(1.5, w * 0.13); ctx.strokeStyle = c; ctx.stroke();
+      ctx.restore();
+    },
+  },
+
+  searoute: {
+    label: 'Sea route',
+    draw(ctx, item, pts) {
+      const w = item.width || 3;
+      const c = item.color || '#7a2f2a';
+      const poly = flattenSpline(pts);
+      ctx.save();
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.setLineDash([w * 3, w * 2.6]);
+      traceSpline(ctx, pts);
+      ctx.lineWidth = w; ctx.strokeStyle = c; ctx.stroke();
+      ctx.setLineDash([]);
+      // Chevrons along it saying which way the ships sail, starting half a
+      // gap in so a short route still gets one in its middle.
+      const len = lineLength(poly);
+      const gap = Math.max(60, w * 40);
+      const marks = walkLine(poly, gap, Math.min(gap / 2, len / 2));
+      const arrow = (p) => {
+        const s = w * 2.4, nx = -p.dy, ny = p.dx;
+        ctx.beginPath();
+        ctx.moveTo(p.x - p.dx * s + nx * s, p.y - p.dy * s + ny * s);
+        ctx.lineTo(p.x, p.y);
+        ctx.lineTo(p.x - p.dx * s - nx * s, p.y - p.dy * s - ny * s);
+        ctx.lineWidth = w; ctx.strokeStyle = c; ctx.stroke();
+      };
+      marks.forEach(arrow);
+      ctx.restore();
+    },
+  },
 };
+
+/** Distance from a point to a path as drawn: its polyline, not just the
+ *  points that were clicked, so a fence can be picked up mid-bay. */
+export function pathDistance(item, pt) {
+  const pts = pathGeometry(item);
+  if (!pts) return Infinity;
+  const poly = flattenSpline(item.sharp ? sharpen(pts) : pts);
+  let best = Infinity;
+  for (let i = 0; i < poly.length - 1; i++) {
+    const a = poly[i], b = poly[i + 1];
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const l2 = dx * dx + dy * dy;
+    const t = l2 ? Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / l2)) : 0;
+    best = Math.min(best, Math.hypot(a.x + dx * t - pt.x, a.y + dy * t - pt.y));
+  }
+  return best;
+}
 
 /* Walls, doors and windows.
  *

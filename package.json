@@ -34,6 +34,7 @@
     "rooms": "node test/rooms.mjs",
     "hexpaint": "node test/hexpaint.mjs",
     "arms": "node test/arms.mjs",
+    "paths": "node test/paths.mjs",
     "demo": "node test/demo.mjs"
   },
   "devDependencies": {

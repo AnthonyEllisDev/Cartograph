@@ -44,7 +44,9 @@ PACK_ID = "starter"
 #      hex crawl
 #  12  2026-12-09 (later): chequered stone, encaustic tiles, bath water; eight
 #      symbols for the keep
-ART_VERSION = 12
+#  13  2026-12-10: garden gravel, striped lawn, quarry tiles; eight garden
+#      symbols
+ART_VERSION = 13
 
 
 def build(out_dir, seed="v1", size=256, log=print):

@@ -20,7 +20,7 @@ import { copySelection, cutSelection, duplicateSelection, paste } from './clipbo
 import { mirrorSelection, turnSelection } from './transform.js';
 import * as R from './render.js';
 import { TOOLS, clearSelection, selectAll, setTool } from './tools.js';
-import { addFrame, addTrace, armsForAll, regionArms, renderAssetPicker, renderToolOptions, suggestName } from './ui.js';
+import { addFrame, addPathsLayer, addTrace, armsForAll, regionArms, renderAssetPicker, renderToolOptions, suggestName } from './ui.js';
 import { $, el, modalOpen, toast } from './util.js';
 
 let root = null;
@@ -93,6 +93,9 @@ const BUILT_IN = [
   { id: 'add-frame', group: 'Map', title: 'Add a frame round the map',
     detail: 'Atlas bars, a double rule, ornate corners, rope or stone, on a layer of its own',
     run: () => addFrame() },
+  { id: 'add-paths', group: 'Map', title: 'Add a paths layer',
+    detail: 'For fences, hedges, stone walls and palisades on a battle map, or a second set of roads',
+    run: () => addPathsLayer() },
   { id: 'add-trace', group: 'Map', title: 'Add a trace image to draw over',
     detail: 'A sketch, scan or photo shown under your drawing, never exported',
     run: () => addTrace() },

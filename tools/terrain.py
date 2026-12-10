@@ -342,6 +342,25 @@ TERRAINS = {
         stops=[(118, 182, 188), (146, 204, 206), (176, 222, 220)],
         tile=(208, 226, 222), grout=(96, 150, 156), tiles=8,
         grain=[(30, (236, 250, 248), 0.10, 0.6, 1.6)]),
+    # The garden and the kitchen: a gravel walk, a lawn mown in stripes, and
+    # the unglazed red tiles of a scullery floor. Added 2026-12-10 (art
+    # version 13), with the fence, hedge and cliff path kinds.
+    "gravel": dict(
+        group="floor", label="Garden Gravel", pattern="gravel",
+        stops=[(150, 140, 122), (170, 160, 142), (188, 178, 160)],
+        pebbles=[(196, 188, 170), (176, 164, 140), (208, 198, 176), (150, 142, 130), (186, 168, 132)],
+        density=0.085,
+        grain=[(160, (110, 102, 90), 0.16, 0.4, 1.0)]),
+    "lawn": dict(
+        group="land", label="Striped Lawn", pattern="lawn",
+        stops=[(70, 112, 48), (88, 132, 56), (108, 150, 66)],
+        stripes=4, blades=[(60, 100, 40), (96, 142, 60), (120, 160, 74), (78, 120, 48)],
+        grain=[(16, (236, 232, 206), 0.55, 0.6, 1.1), (10, (232, 206, 84), 0.5, 0.5, 0.9)]),
+    "quarry-tiles": dict(
+        group="floor", label="Quarry Tiles", pattern="quarry",
+        tones=[(150, 70, 46), (164, 82, 52), (138, 62, 42), (176, 96, 62), (128, 58, 40), (158, 88, 58)],
+        mortar=(176, 162, 140), tiles=6,
+        grain=[(140, (110, 50, 34), 0.12, 0.4, 1.2), (40, (214, 186, 160), 0.10, 0.5, 1.3)]),
 }
 
 
@@ -1665,6 +1684,107 @@ def _bathwater(spec, size, rng):
     return px
 
 
+def _gravel(spec, size, rng):
+    """A raked garden walk: small rounded stones packed close, each with its
+    own colour, a shadow to the south-east and a glint to the north-west.
+    The stones are blobs, which wrap, so the walk runs on across the seam."""
+    field = fbm(size, 6, 3, rng)
+    lo, mid, hi = spec["stops"]
+    px = bytearray(size * size * 4)
+    for i in range(size * size):
+        v = clamp(0.5 + (field[i] - 0.5) * 1.2)
+        _put(px, i, mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0))
+    shadow = _shade(lo, -0.45)
+    for _ in range(int(size * size * spec["density"])):
+        cx, cy = rng.random() * size, rng.random() * size
+        r = rng.uniform(1.6, 3.3)
+        c = _shade(rng.choice(spec["pebbles"]), rng.uniform(-0.08, 0.08))
+        _blob(px, size, cx + 0.8, cy + 0.9, r, shadow, 0.45, 0.6)
+        _blob(px, size, cx, cy, r, c, 0.95, 0.35)
+        _blob(px, size, cx - r * 0.35, cy - r * 0.35, r * 0.35, _shade(c, 0.35), 0.6, 0.8)
+    return px
+
+
+def _lawn(spec, size, rng):
+    """A lawn mown in stripes: the mower lays the grass one way and then the
+    other, so alternate bands catch the light. A whole number of bands across
+    the tile keeps the stripes seamless, and blades of grass and the odd daisy
+    keep it from reading as paint."""
+    lo, mid, hi = spec["stops"]
+    field = fbm(size, 5, 4, rng)
+    bend = fbm(size, 3, 2, rng)
+    k = spec["stripes"]
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        for x in range(size):
+            i = y * size + x
+            # The bands are bent a little by a slow field, as a hand mower
+            # never runs quite straight.
+            t = (y + (bend[i] - 0.5) * size * 0.035) / size
+            band = math.sin(2 * math.pi * k * t)
+            lit = 0.5 + 0.5 * max(-1.0, min(1.0, band * 3.0))
+            v = clamp(0.35 + lit * 0.4 + (field[i] - 0.5) * 0.5)
+            _put(px, i, mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0))
+    for _ in range(int(size * size / 22)):
+        x, y = rng.random() * size, rng.random() * size
+        ang = rng.uniform(-0.6, 0.6) - math.pi / 2
+        ln = rng.uniform(1.5, 3.5)
+        _line(px, size, x, y, x + math.cos(ang) * ln, y + math.sin(ang) * ln,
+              rng.choice(spec["blades"]), 0.45)
+    return px
+
+
+def _quarry(spec, size, rng):
+    """Unglazed quarry tiles, the floor of a kitchen or a dairy: squares of
+    fired red clay in a dozen shades, set in wide pale mortar, their edges
+    worn round and the odd corner chipped away. Each tile is its own firing,
+    which is the whole look of the thing."""
+    n = spec["tiles"]
+    step = size / n
+    mottle = fbm(size, 10, 3, rng)
+    tone = {}
+    chip = {}
+    for gy in range(n):
+        for gx in range(n):
+            tone[(gx, gy)] = _shade(rng.choice(spec["tones"]), rng.uniform(-0.05, 0.05))
+            # A chipped corner now and then: which corner, and how big.
+            chip[(gx, gy)] = (rng.randrange(4), rng.uniform(5.0, 9.0)) if rng.random() < 0.2 else None
+    mortar = spec["mortar"]
+    joint = 2.6
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        gy = int(y / step) % n
+        fy = y - gy * step
+        for x in range(size):
+            gx = int(x / step) % n
+            fx = x - gx * step
+            i = y * size + x
+            if fx < joint or fy < joint:
+                _put(px, i, _shade(mortar, (mottle[i] - 0.5) * 0.2))
+                continue
+            ch = chip[(gx, gy)]
+            if ch:
+                corner, r = ch
+                ux = fx - joint if corner in (0, 3) else step - fx
+                uy = fy - joint if corner in (0, 1) else step - fy
+                if ux + uy < r:
+                    _put(px, i, _shade(mortar, -0.12))
+                    continue
+            c = _shade(tone[(gx, gy)], (mottle[i] - 0.5) * 0.22)
+            # Worn edges: the arris rounded off, lit on the north-west side
+            # and in shadow on the south-east.
+            if fx < joint + 1.6 or fy < joint + 1.6:
+                c = _shade(c, 0.14)
+            elif fx > step - 1.6 or fy > step - 1.6:
+                c = _shade(c, -0.18)
+            _put(px, i, c)
+    # Stains: grease by the range and water by the sink, soft and dark.
+    for _ in range(rng.randint(2, 4)):
+        _blob(px, size, rng.random() * size, rng.random() * size, rng.uniform(8, 18),
+              (92, 46, 32), 0.22, 0.9)
+    return px
+
+
 PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava": _lava,
             "brick": _brick, "carpet": _carpet, "marble": _marble,
             "ashlar": _ashlar, "straw": _straw, "ice": _ice,
@@ -1674,7 +1794,8 @@ PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava
             "thatch": _thatch, "slates": _slates, "pantiles": _pantiles,
             "herringbone": _herringbone, "hextiles": _hextiles, "cinders": _cinders,
             "badlands": _badlands, "jungle": _jungle,
-            "chequer": _chequer, "encaustic": _encaustic, "bathwater": _bathwater}
+            "chequer": _chequer, "encaustic": _encaustic, "bathwater": _bathwater,
+            "gravel": _gravel, "lawn": _lawn, "quarry": _quarry}
 
 
 def render(name, size, seed):

@@ -3233,6 +3233,262 @@ def hearth(rng):
     return _svg(w, h, "".join(parts))
 
 
+# ---------------------------------------------------------------- the garden
+#
+# A manor's garden at battle scale, seen from above like the furnishings:
+# clipped box and yew, a sundial on its plinth, a bench, a raised bed of
+# herbs, a rose arch, a bird bath, a gazebo and a cold frame. Added
+# 2026-12-10 (art version 13), with the hedge and fence path kinds, which
+# draw the garden's walls and borders.
+
+BOX = ["#3f6a34", "#355c2e", "#4a7339"]
+BOX_LIGHT = "#6f9a52"
+ROSE = ["#b8333c", "#d86a86", "#e8d4c0", "#c8506a"]
+LAVENDER = "#8a74b0"
+GLASS = "#cfe3e6"
+GLASS_LIGHT = "#f4fbfb"
+SEEDLING = "#7fae52"
+
+
+def _foliage(cx, cy, r, rng, greens, light, n=None):
+    """A clipped mass of leaves: a dark body, then small clumps over it lit
+    from the north-west, so it reads as a bush and not as a green disc."""
+    out = ['<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="1.2"/>'
+           % (cx, cy, r, greens[1], INK)]
+    for _ in range(n or int(r * 1.6)):
+        a = rng.uniform(0, math.pi * 2)
+        d = rng.uniform(0, r * 0.75)
+        x, y = cx + math.cos(a) * d, cy + math.sin(a) * d
+        k = (cx - x + cy - y) / (2 * r)
+        out.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.9"/>'
+                   % (x, y, rng.uniform(r * 0.14, r * 0.26), light if k > 0.15 else rng.choice(greens)))
+    return "".join(out)
+
+
+def topiary(rng):
+    w = h = 70
+    greens = BOX
+    shape = rng.choice(("ball", "square", "tiered"))
+    parts = ['<ellipse cx="39" cy="40" rx="27" ry="26" fill="%s" opacity="0.28"/>' % SHADOW]
+    if shape == "square":
+        # A clipped block of box, its top lit and its sides in shadow.
+        parts.append('<rect x="9" y="9" width="52" height="52" rx="5" fill="%s" stroke="%s" stroke-width="1.3"/>' % (greens[1], INK))
+        parts.append('<rect x="14" y="14" width="40" height="40" rx="4" fill="%s"/>' % greens[0])
+        for _ in range(26):
+            x, y = rng.uniform(16, 52), rng.uniform(16, 52)
+            parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.7"/>'
+                         % (x, y, rng.uniform(2, 3.5), BOX_LIGHT if x + y < 60 else rng.choice(greens)))
+    else:
+        parts.append(_foliage(35, 35, 27, rng, greens, BOX_LIGHT))
+        if shape == "tiered":
+            # A yew cut into tiers: a smaller ball on top of the first.
+            parts.append(_foliage(33, 33, 14, rng, greens, BOX_LIGHT, 14))
+            parts.append('<circle cx="31" cy="31" r="4" fill="%s" stroke="%s" stroke-width="0.8"/>' % (BOX_LIGHT, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def sundial(rng):
+    w = h = 70
+    square = rng.random() < 0.4
+    parts = ['<circle cx="38" cy="38" r="28" fill="%s" opacity="0.25"/>' % SHADOW]
+    if square:
+        parts.append('<rect x="7" y="7" width="56" height="56" rx="3" fill="%s" stroke="%s" stroke-width="1.3"/>' % (STONE, INK))
+    else:
+        parts.append('<circle cx="35" cy="35" r="29" fill="%s" stroke="%s" stroke-width="1.3"/>' % (STONE, INK))
+    parts.append('<circle cx="35" cy="35" r="22" fill="%s" stroke="%s" stroke-width="1.1"/>' % (STONE_LIGHT, INK))
+    # The dial: a brass plate, hour lines fanned from the gnomon's foot
+    # across the southern half, as a horizontal dial has them.
+    parts.append('<circle cx="35" cy="35" r="17" fill="%s" stroke="%s" stroke-width="0.9"/>' % (BRASS, INK))
+    ticks = []
+    for k in range(13):
+        a = math.pi * k / 12
+        ticks.append('<line x1="35" y1="27" x2="%.1f" y2="%.1f"/>' % (35 + math.cos(a) * 15, 27 + math.sin(a) * 22))
+    parts.append('<clipPath id="sd%d"><circle cx="35" cy="35" r="16"/></clipPath>' % rng.randrange(100000))
+    cid = parts[-1].split('"')[1]
+    parts.append('<g clip-path="url(#%s)" stroke="%s" stroke-width="0.6" opacity="0.7">%s</g>' % (cid, INK, "".join(ticks)))
+    parts.append('<circle cx="35" cy="35" r="13" stroke="%s" stroke-width="0.5" opacity="0.5"/>' % INK)
+    # The gnomon, standing north to south, and its shadow thrown east.
+    parts.append('<path d="M33.5,27 L36.5,27 L35.6,48 L34.4,48 Z" fill="%s" stroke="%s" stroke-width="0.7"/>' % (GILT_LIGHT, INK))
+    parts.append('<path d="M36,30 L%d,%d" stroke="%s" stroke-width="2" opacity="0.35"/>'
+                 % (40 + rng.randint(0, 8), 44 + rng.randint(-4, 4), INK))
+    return _svg(w, h, "".join(parts))
+
+
+def garden_bench(rng):
+    w, h = 150, 46
+    stone = rng.random() < 0.45
+    parts = ['<rect x="7" y="9" width="140" height="36" rx="3" fill="%s" opacity="0.25"/>' % SHADOW]
+    if stone:
+        # A stone slab on two carved ends.
+        parts.append('<rect x="4" y="6" width="138" height="30" rx="3" fill="%s" stroke="%s" stroke-width="1.3"/>' % (STONE_LIGHT, INK))
+        parts.append(_hatch([(4, 28), (142, 28), (142, 36), (4, 36)], 2.4, math.pi / 4, INK_SOFT, 0.6, 0.35))
+        for x in (0, 130):
+            parts.append('<path d="M%d,2 h16 v38 h-16 Z" fill="%s" stroke="%s" stroke-width="1.2"/>' % (x, STONE, INK))
+            parts.append('<circle cx="%d" cy="21" r="4" fill="%s" stroke="%s" stroke-width="0.8"/>' % (x + 8, STONE_DARK, INK))
+    else:
+        body, light, dark = _wood(rng)
+        # A slatted seat with a back along the top edge and arms at each end.
+        parts.append('<rect x="6" y="2" width="134" height="8" rx="2" fill="%s" stroke="%s" stroke-width="1.2"/>' % (dark, INK))
+        parts.append('<rect x="6" y="12" width="134" height="26" fill="%s" stroke="%s" stroke-width="1.2"/>' % (body, INK))
+        parts.append(_boards(6, 12, 134, 26, 4, True, dark, 0.7))
+        parts.append('<line x1="7" y1="13.5" x2="139" y2="13.5" stroke="%s" stroke-width="1.2" opacity="0.7"/>' % light)
+        for x in (2, 136):
+            parts.append('<rect x="%d" y="4" width="8" height="36" rx="2" fill="%s" stroke="%s" stroke-width="1.1"/>' % (x, dark, INK))
+    if rng.random() < 0.4:
+        # Something left on it: a basket of cuttings, or a book.
+        x = rng.uniform(30, 100)
+        if rng.random() < 0.5:
+            parts.append('<ellipse cx="%.1f" cy="24" rx="11" ry="8" fill="%s" stroke="%s" stroke-width="0.9"/>' % (x, WICKER, INK))
+            parts.append(_foliage(x, 24, 6, rng, BOX, BOX_LIGHT, 6))
+        else:
+            parts.append(_book(x - 8, 17, 16, 12, rng.choice(VELVET)))
+    return _svg(w, h, "".join(parts))
+
+
+def herb_bed(rng):
+    w, h = 140, 70
+    body, light, dark = _wood(rng)
+    brick = rng.random() < 0.35
+    rim = KILN_BRICK if brick else body
+    parts = [
+        '<rect x="3" y="3" width="137" height="67" rx="2" fill="%s" opacity="0.25"/>' % SHADOW,
+        '<rect x="0" y="0" width="136" height="64" rx="2" fill="%s" stroke="%s" stroke-width="1.3"/>' % (rim, INK),
+        '<rect x="6" y="6" width="124" height="52" fill="%s" stroke="%s" stroke-width="0.9"/>' % (SOIL, INK),
+    ]
+    if not brick:
+        parts.append('<line x1="1" y1="1.6" x2="135" y2="1.6" stroke="%s" stroke-width="1.2" opacity="0.7"/>' % light)
+    else:
+        bricks = []
+        for x in range(10, 136, 12):
+            bricks.append('<line x1="%d" y1="0" x2="%d" y2="6"/><line x1="%d" y1="58" x2="%d" y2="64"/>' % (x, x, x, x))
+        parts.append('<g stroke="%s" stroke-width="0.7" opacity="0.6">%s</g>' % (INK, "".join(bricks)))
+    # Rows of herbs across the bed, each its own plant: sage, thyme,
+    # lavender, chives. Lavender is what makes it read as herbs and not cabbages.
+    kinds = [("#6f8a68", "#9cb08e"), ("#4d6b3f", "#6d8a4e"), (LAVENDER, "#b6a6d4"), ("#5f8a3a", "#8fb85a")]
+    rng.shuffle(kinds)
+    for row in range(3):
+        dark_c, lit = kinds[row]
+        y = 16 + row * 16
+        for k in range(7):
+            x = 16 + k * 17 + rng.uniform(-2, 2)
+            r = rng.uniform(5, 7)
+            parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="0.6"/>' % (x, y, r, dark_c, INK_SOFT))
+            parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.8"/>' % (x - r * 0.3, y - r * 0.3, r * 0.45, lit))
+    return _svg(w, h, "".join(parts))
+
+
+def rose_arch(rng):
+    w, h = 92, 44
+    body, light, dark = _wood(rng)
+    iron = rng.random() < 0.4
+    frame = IRON if iron else dark
+    parts = ['<rect x="6" y="8" width="84" height="34" fill="%s" opacity="0.2"/>' % SHADOW]
+    # Two pairs of uprights and the hoops between them, seen from above as
+    # bars across the path; the climber covers most of it.
+    for x in (6, 78):
+        for y in (6, 32):
+            parts.append('<rect x="%d" y="%d" width="7" height="7" fill="%s" stroke="%s" stroke-width="0.9"/>' % (x, y, frame, INK))
+    for y in (9, 35):
+        parts.append('<line x1="9" y1="%d" x2="82" y2="%d" stroke="%s" stroke-width="2.6"/>' % (y, y, frame))
+    for x in range(16, 80, 10):
+        parts.append('<line x1="%d" y1="9" x2="%d" y2="36" stroke="%s" stroke-width="1.8" opacity="0.9"/>' % (x, x, frame))
+    rose = rng.choice(ROSE)
+    for _ in range(rng.randint(22, 30)):
+        x = rng.choice((rng.uniform(2, 22), rng.uniform(68, 88), rng.uniform(2, 88)))
+        y = rng.uniform(4, 40)
+        r = rng.uniform(3, 5.5)
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="0.5" opacity="0.95"/>'
+                     % (x, y, r, rng.choice(BOX), INK_SOFT))
+        if rng.random() < 0.45:
+            parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="0.4"/>'
+                         % (x + rng.uniform(-2, 2), y + rng.uniform(-2, 2), rng.uniform(1.4, 2.2), rose, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def bird_bath(rng):
+    w = h = 50
+    parts = [
+        '<circle cx="27" cy="27" r="21" fill="%s" opacity="0.25"/>' % SHADOW,
+        '<circle cx="25" cy="25" r="21" fill="%s" stroke="%s" stroke-width="1.3"/>' % (STONE, INK),
+        '<circle cx="25" cy="25" r="16" fill="%s" stroke="%s" stroke-width="1"/>' % (rng.choice((BATH_WATER, "#9cbcb6")), INK),
+        '<path d="M15,20 q6,-6 14,-5" stroke="%s" stroke-width="1.4" opacity="0.7"/>' % GLASS_LIGHT,
+        '<path d="M6,21 a19,19 0 0 1 12,-14" stroke="%s" stroke-width="1.6" opacity="0.6"/>' % STONE_LIGHT,
+    ]
+    if rng.random() < 0.6:
+        # A small bird on the rim, drinking: body, head, a beak and a tail.
+        a = rng.uniform(0, math.pi * 2)
+        x, y = 25 + math.cos(a) * 18, 25 + math.sin(a) * 18
+        c = rng.choice(("#7a5a3c", "#5a6a7a", "#9a5a3a"))
+        parts.append('<ellipse cx="%.1f" cy="%.1f" rx="4.2" ry="2.8" transform="rotate(%.0f %.1f %.1f)" fill="%s" stroke="%s" stroke-width="0.6"/>'
+                     % (x, y, math.degrees(a) + 90, x, y, c, INK))
+        hx, hy = x - math.cos(a) * 3.2, y - math.sin(a) * 3.2
+        parts.append('<circle cx="%.1f" cy="%.1f" r="2" fill="%s" stroke="%s" stroke-width="0.5"/>' % (hx, hy, c, INK))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="0.7" fill="%s"/>' % (hx - math.cos(a) * 2.2, hy - math.sin(a) * 2.2, GILT))
+    return _svg(w, h, "".join(parts))
+
+
+def gazebo(rng):
+    w = h = 210
+    c, r = 105, 98
+    sides = rng.choice((6, 8))
+    roof = rng.choice((ROOF, "#5f6a72", "#7a5a3c"))
+    turn = math.pi / sides
+    corners = [(c + math.cos(turn + 2 * math.pi * k / sides) * r, c + math.sin(turn + 2 * math.pi * k / sides) * r)
+               for k in range(sides)]
+    parts = ['<polygon points="%s" fill="%s" opacity="0.25" transform="translate(6 7)"/>' % (_pts(corners), SHADOW)]
+    # Each face of the roof a triangle to the finial, lit or shaded by which
+    # way it faces, with courses of shingles across it.
+    for k in range(sides):
+        a, b = corners[k], corners[(k + 1) % sides]
+        mid = ((a[0] + b[0]) / 2 - c, (a[1] + b[1]) / 2 - c)
+        lit = (-mid[0] - mid[1]) / (r * 1.4)
+        fill = _shade_hex(roof, 0.25 * lit)
+        tri = [a, b, (c, c)]
+        parts.append('<polygon points="%s" fill="%s" stroke="%s" stroke-width="1.2"/>' % (_pts(tri), fill, INK))
+        rows = []
+        for t in (0.2, 0.36, 0.52, 0.68, 0.84):
+            p0 = (c + (a[0] - c) * t, c + (a[1] - c) * t)
+            p1 = (c + (b[0] - c) * t, c + (b[1] - c) * t)
+            rows.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f"/>' % (p0 + p1))
+        parts.append('<g stroke="%s" stroke-width="0.7" opacity="0.45">%s</g>' % (INK, "".join(rows)))
+    parts.append('<polygon points="%s" stroke="%s" stroke-width="1.6"/>' % (_pts(corners), INK))
+    parts.append('<circle cx="%d" cy="%d" r="7" fill="%s" stroke="%s" stroke-width="1"/>' % (c, c, GILT if rng.random() < 0.5 else STONE_DARK, INK))
+    parts.append('<circle cx="%d" cy="%d" r="2.5" fill="%s"/>' % (c - 2, c - 2, GILT_LIGHT))
+    return _svg(w, h, "".join(parts))
+
+
+def cold_frame(rng):
+    w, h = 140, 70
+    body, light, dark = _wood(rng)
+    lights = rng.choice((2, 3))
+    open_one = rng.randrange(lights) if rng.random() < 0.5 else None
+    parts = [
+        '<rect x="4" y="4" width="138" height="68" fill="%s" opacity="0.25"/>' % SHADOW,
+        '<rect x="0" y="0" width="136" height="66" rx="2" fill="%s" stroke="%s" stroke-width="1.3"/>' % (body, INK),
+        '<rect x="5" y="5" width="126" height="56" fill="%s"/>' % SOIL,
+    ]
+    # Seedlings in rows under the glass.
+    for row in range(3):
+        for k in range(10):
+            x, y = 12 + k * 12.4 + rng.uniform(-1, 1), 16 + row * 17 + rng.uniform(-1, 1)
+            parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s"/>' % (x, y, rng.uniform(2, 3.4), SEEDLING))
+    span = 126 / lights
+    for k in range(lights):
+        x = 5 + k * span
+        if k == open_one:
+            # One light propped open: the frame shows, the glass does not.
+            parts.append('<rect x="%.1f" y="5" width="%.1f" height="56" fill="none" stroke="%s" stroke-width="2.4"/>' % (x + 1, span - 2, dark))
+            continue
+        parts.append('<rect x="%.1f" y="5" width="%.1f" height="56" fill="%s" opacity="0.55" stroke="%s" stroke-width="2.4"/>'
+                     % (x + 1, span - 2, GLASS, dark))
+        for y in (24, 42):
+            parts.append('<line x1="%.1f" y1="%d" x2="%.1f" y2="%d" stroke="%s" stroke-width="1"/>' % (x + 1, y, x + span - 1, y, dark))
+        parts.append('<path d="M%.1f,10 l%.1f,%.1f" stroke="%s" stroke-width="2.2" opacity="0.8"/>'
+                     % (x + 6, span * 0.45, span * 0.45, GLASS_LIGHT))
+    parts.append('<line x1="1" y1="1.6" x2="135" y2="1.6" stroke="%s" stroke-width="1.2" opacity="0.7"/>' % light)
+    return _svg(w, h, "".join(parts))
+
+
 CATALOGUE = [
     ("mountain-peak", "Mountain", "terrain", lambda r: mountain(r, False, 1)),
     ("mountain-range", "Mountain Range", "terrain", lambda r: mountain(r, False, 3)),
@@ -3351,12 +3607,20 @@ CATALOGUE = [
     ("font", "Font", "keep", font),
     ("writing-desk", "Writing Desk", "keep", writing_desk),
     ("hearth", "Hearth", "keep", hearth),
+    ("topiary", "Topiary", "garden", topiary),
+    ("sundial", "Sundial", "garden", sundial),
+    ("garden-bench", "Garden Bench", "garden", garden_bench),
+    ("herb-bed", "Herb Bed", "garden", herb_bed),
+    ("rose-arch", "Rose Arch", "garden", rose_arch),
+    ("bird-bath", "Bird Bath", "garden", bird_bath),
+    ("gazebo", "Gazebo", "garden", gazebo),
+    ("cold-frame", "Cold Frame", "garden", cold_frame),
 ]
 
 # Symbols drawn in three random variants, which the Stamp tool mixes so a
 # scatter of them does not look stencilled.
 VARIED = ("terrain", "flora", "furnishing", "underground", "fittings", "camp", "coast", "farm", "river",
-          "town", "workshop", "wilds", "keep")
+          "town", "workshop", "wilds", "keep", "garden")
 
 
 def build(seed):

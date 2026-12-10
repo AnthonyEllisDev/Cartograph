@@ -5,6 +5,128 @@ starts, so it knows what has already been done and does not do it twice.
 
 ---
 
+## 2026-12-10 -- fences, hedges and cliffs as path kinds, and the garden art
+
+Anthony's working copy matched `origin/main` byte for byte across all 107
+tracked source files (every one staged and compared; the `.pyc`s left out). A
+feature day.
+
+**Baseline: green.** Every suite passed before anything was changed, against a
+pristine clone on port 7871 while today's work went into a second clone on
+7872: 1,328 of 1,328 across the thirty-five suites, plus `battle` and `demo` --
+the same counts as yesterday's last round.
+
+**Review.** `node --check` on every module, extension and test, `py_compile`
+on every Python file, the non-ASCII scan (comments and UI strings only; the
+one new line is a UI string beside two others with the same dash) and the
+`layer.visible`/`layer.opacity` grep in `render.js` (none). The tree had been
+reviewed end to end twice the day before and was unchanged, so the reading went
+to what today's feature touches: `renderPaths` and the four path kinds, the
+Select tool's hit test, the Selected panel's path fields, `transform.js` and
+the New layer dialog. Found:
+
+- *A path could only be picked up at the points that were clicked.* The hit
+  test walked `item.points` and nothing between them, so a road of two clicks
+  a map apart could be grabbed at its two ends and nowhere along it. It now
+  measures the distance to the drawn line (`R.pathDistance`, which walks the
+  same spline the renderer strokes). This was a defect in the existing tree;
+  with fences of two posts forty feet apart it would have been a trap.
+- *A battle map had no way to get a paths layer.* The New layer dialog offered
+  paint, group, frame and trace; the paths layer comes only with region and
+  hex maps. Not a bug until today, since a battle map had nothing to draw on
+  one, but the Path tool's refusal ("This map has no paths layer") also said
+  the same thing when the layer was merely locked. Both put right below.
+- *In today's own code before it shipped:* mirroring a held cliff with the
+  Select tool turned its teeth to the uphill side, because the teeth hang off
+  the right hand of the direction of travel and a mirror swaps right for left.
+  `mirrorSelection` now turns a `sided` path kind round as it mirrors it.
+  Found by asking what else moves a path, not by a test; the test came after.
+
+**The feature: fences, hedges, stone walls, palisades, cliffs and sea routes.**
+Research: Dungeondraft's path tool is its most used feature for exactly this --
+fences, hedges and cliffs drawn as textures along a line (with an option to
+block light) -- and Wonderdraft users buy path packs for cliffs, sea routes and
+dashed borders, art whose licence has to be taken on trust. Cartograph's Path
+tool had four kinds, all strokes, and a battle map could not even have a paths
+layer. Weighed and passed over: arms on settlement labels (small, and
+yesterday's feature), a hex coastline mode, river names, `registerExporter` and
+elevation, which is still a design rather than a day; the cliff kind is the
+honest slice of elevation that fits in a line.
+
+- Six new kinds in `PATH_STYLES`, each drawn in code: **Fence** (rails, then
+  square posts at even bays, a post at every corner of a sharp fence),
+  **Hedge** (shadow, dark body, clumps of leaf lit on the north-west side),
+  **Stone wall** (two courses of coping stones with staggered joints, each its
+  own shade), **Palisade** (stake heads shoulder to shoulder), **Cliff** (a
+  line with hachure teeth on the right-hand side of the direction drawn) and
+  **Sea route** (dashed, with chevrons). Each has its own remembered width and
+  colour in the tool.
+- **Sharp corners** (`item.sharp`, written only when true): the path's
+  corners are doubled before it is drawn, which collapses the midpoint spline
+  into straight runs meeting at the clicks -- so every kind, old and new, gets
+  it from the one spline. On by default for the four field boundaries.
+- **Run it the other way** (`item.flip`) in the Selected panel reverses the
+  path at draw time, never in the data: it moves a cliff's teeth, a sea route's
+  arrows and the end a river widens towards. One step through `editObject`.
+- **+ -> Paths** in the Layers panel and *Add a paths layer* in the palette
+  (`addPathsLayer` in `ui.js`): one step, under the stamps so a gate can stand
+  on the line. The Path tool's refusal now says where to get one, or that the
+  layer is locked.
+- All the jitter along a path (clump sizes, stone lengths, tooth lengths) comes
+  from an FNV-style hash of the path's id and the step, never `Math.random`, so
+  a rebuild and a reload are pixel-identical. Path layers redraw whole on every
+  change; no box, mask or stroke invariant is involved. A remembered kind this
+  build does not know falls back to a river in the tool, as one in a file
+  already did in the renderer. No extension API change; `API_VERSION` stays 1.
+
+Limits (the first is in the README too): hedges, stone walls and palisades are
+picture only -- they cast no shadow in the lighting and do not go to a virtual
+tabletop as walls. Making them block light would mean teaching both
+`light.js` and the UVTT export about them at once (the two must agree, and
+`regress.mjs` checks that they do), which is a day of its own. The stone wall's
+corner stones overlap rather than mitre.
+
+**Art version 13.** Per Anthony's note of 2026-10-06, for a manor's garden and
+its kitchen, to go with the hedges and fences. Textures: `gravel` (*Garden
+Gravel*, floor: packed rounded stones, each with a shadow and a glint),
+`lawn` (*Striped Lawn*, land: bands mown one way and then the other, a whole
+number of them across the tile, bent a little, with blades and the odd daisy)
+and `quarry-tiles` (*Quarry Tiles*, floor: unglazed red squares in a dozen
+firings, wide pale joints, worn arrises, the odd chipped corner and a stain).
+The first gravel was too sparse and read as sand; the lawn's stripes wandered
+too much. Stamps, new group `garden` (in `VARIED`), battle scale: topiary,
+sundial, garden bench, herb bed, rose arch, bird bath, gazebo, cold frame. New
+constants `BOX BOX_LIGHT ROSE LAVENDER GLASS GLASS_LIGHT SEEDLING` and helper
+`_foliage`, none shadowing anything. Old and new bakes at the same seed: all
+375 old files byte-identical; a version-12 pack rebakes to 402 assets on
+launch. `ASSETS.md` had been saying forty-one textures and ninety-three
+symbols since version 8 or so; it now says fifty-three and a hundred and
+twenty-five and names the four groups it had missed. The README's list of test
+scripts was missing the last four suites; they are in it now.
+
+**Tests.** New suite `paths.mjs`, 41 checks (`npm run paths`). Proved against
+broken code: with the mirror's turn-round removed the mirrored-cliff check
+fails; with sharp corners ignored the sharp-corner check fails (its first draft
+sampled the corner itself, where a post stands either way, and passed on the
+broken build -- it now samples the rail just short of the corner). Rounds of all
+thirty-six suites after the change: the first green, 1,369 of 1,369, plus
+`battle` and `demo`. The second, back to back, failed four checks in
+`notes.mjs` and nothing else: the second note's title came back as its title
+and its body run together ("SaltmarketFish, rope and rumour."), and the three
+checks after it fell with it. Nothing today touches the notes, the note dialog
+or `modal()`; `notes.mjs` then passed three times on its own and a third full
+round, back to back again, was green and identical to the first, 1,369 of
+1,369. So it is written up here as a harness race under load (the suite
+cancels one dialog, waits 350 ms and fills the next by selector) rather than
+chased; if it comes back, that `place()` helper is where to look. Screenshots
+looked at: all ten path kinds on a battle map, after the round trip; a close
+crop of sharp fence, stone wall and palisade corners, a curved cliff and a sea
+route; a walled garden floored with the three textures, hedged and fenced,
+with the eight symbols stood in it; the three textures tiled 2 x 2; and a
+contact sheet of all 24 garden symbol variants.
+
+---
+
 ## 2026-12-09 (later) -- coats of arms for the regions, the keep art, and a false that was not a node
 
 A second run on the same day. Anthony had committed the morning's work ("update

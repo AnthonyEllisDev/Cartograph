@@ -104,6 +104,11 @@ test/selection.mjs    43 more, for holding several things at once
 test/prefabs.mjs      41 more, for saving a set and putting it down elsewhere
 test/transform.mjs    52 more, for turning and mirroring a set
 test/hatch.mjs        27 more, for hatching the rock around the walls
+test/names.mjs        54 more, for generated names and the town art
+test/rooms.mjs        53 more, for the Room tool and the workshop art
+test/hexpaint.mjs     48 more, for Hex paint and the hex-crawl art
+test/arms.mjs         48 more, for coats of arms and the keep art
+test/paths.mjs        41 more, for fences, hedges, cliffs and the garden art
 docs/DAILY-LOG.md     what changed, day by day
 EXTENSIONS.md         how to write your own extension
 ASSETS.md             how to add your own art
@@ -171,6 +176,29 @@ default.
 **Path** draws rivers, roads, trails and borders. Click along the route, press
 Enter to finish, Esc to cancel, Backspace to drop the last point. Rivers widen
 as they run. Each kind remembers its own width and colour.
+
+It also draws the lines a field, a garden or a coast is divided by, set along
+the route rather than stroked: a **fence** (posts and rails, a post at every
+corner), a **hedge** (clipped, lit on its north-west side, with its shadow), a
+dry-**stone wall** (two staggered courses of coping stones, each its own
+shade), a **palisade** of stakes, a **cliff** (the engraver's teeth hanging
+off the downhill side) and a **sea route** (dashed, with chevrons for the way
+the ships sail). The first four take *Sharp corners* by default, so a field
+boundary turns where you clicked rather than rounding the corner off; any kind
+can be given or spared them. A cliff's teeth, a sea route's arrows and the end
+a river widens towards all follow the direction the path was drawn in, and
+*Run it the other way* in the Selected panel turns any of them round without
+moving a point. Mirroring a cliff with the Select tool keeps it falling the
+way it did. A path can be picked up anywhere along its line, not just at the
+points that were clicked. Everything along a line is placed from the path's
+own id, so a hedge looks the same each time the map is opened.
+
+A battle map starts without a paths layer; **+** in the Layers panel ->
+*Paths* (or *Add a paths layer* in the palette) adds one under the stamps, so a
+gate or a bench can stand on the line, in one step of the history. Fences,
+hedges and walls drawn this way are picture, not walls: they do not cast
+shadows in the lighting or go to a virtual tabletop. Draw a wall over a hedge
+where it should block sight.
 
 Or let the land decide where they go: **Generate rivers…** at the top of the
 Path panel (and in the command palette) runs rivers downhill over whatever is
@@ -750,6 +778,16 @@ throne on its dais, a pew, a lectern (some with a brass eagle), a bathtub
 font, a writing desk and a hearth (lit or cold), three variants of each and
 drawn to the battle-map scale.
 
+For a manor's garden and its kitchen there is **garden gravel** and the red
+**quarry tiles** of a scullery among the floors, and a **striped lawn**, mown
+one way and then the other, among the land textures; and under *garden* in the
+stamp picker a topiary (a ball, a block or a tiered yew), a sundial, a garden
+bench (wood or stone, sometimes with a basket or a book left on it), a herb bed
+with its lavender, a rose arch, a bird bath (with a bird, now and then), a
+gazebo with a six- or eight-sided roof, and a cold frame of seedlings with a
+light propped open, three variants of each and drawn to the battle-map scale.
+Hedges, fences and stone walls to put round it are path kinds, above.
+
 ## Adding your own art
 
 See [ASSETS.md](ASSETS.md). Short version: drop a folder of PNGs into
@@ -829,7 +867,19 @@ settings surviving a restart, presets round-tripping, the history panel winding
 a map back and replaying it to exactly the same pixels, the scale bar, and the
 extension host loading all three examples and rendering a custom layer kind.
 
-There are narrower scripts beside it, 1,328 assertions in all: `arms.mjs`
+There are narrower scripts beside it, 1,369 assertions in all: `paths.mjs` (the
+path kinds: a battle map's Path tool saying where to get a paths layer, +
+adding one under the stamps as one step with undo and redo, the palette, all
+ten kinds in the Kind list, Sharp corners offered and ticked for a fence, each
+new kind drawing with its own width and colour as one step, a rebuild drawing
+the jitter identically, a cliff's teeth below a line drawn left to right, Run
+it the other way moving them above as one step and leaving the points alone,
+undo, a mirrored cliff keeping its side, a fence picked up between its ends and
+not from fifty pixels off, the kind changed in the Selected panel, a kind this
+build does not know drawn as a river from the tool and from a file, a locked
+layer called locked, the round trip pixel for pixel; then the gravel, lawn and
+quarry-tile textures tiling and flooring rooms, a fence's sharp corner, and the
+eight garden symbols placed with the real tools), `arms.mjs`
 (coats of arms: the same seed giving the same coat, 400 seeds keeping the rule
 of tincture with no bare field and at least 300 different coats, a coat already
 on the map not drawn again, the blazon of six coats word for word, anything in

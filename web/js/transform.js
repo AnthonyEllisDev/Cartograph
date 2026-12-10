@@ -28,6 +28,7 @@
 import { app, emit, markDirty, scheduleAutosave } from './app.js';
 import { gridLayer, latticePoint, snapPoint } from './doc.js';
 import { pushEntry } from './history.js';
+import { PATH_STYLES } from './render.js';
 import { isCone } from './light.js';
 import { TOOLS, invalidateAll, selectedObjects } from './tools.js';
 import { toast } from './util.js';
@@ -63,6 +64,7 @@ export function mirrorSelection(axis = 'x') {
       item.rot = angleRad(across ? -(item.rot || 0) : Math.PI - (item.rot || 0));
     },
     facing: (deg0) => angleDeg(across ? 180 - deg0 : -deg0),
+    mirrors: true,
   });
 }
 
@@ -127,6 +129,12 @@ function apply(layer, item, pivot, how) {
   if (item.x != null) Object.assign(item, settle(how.point(item, pivot)));
   if (item.points) item.points = item.points.map(turn);
   if (layer.kind === 'objects') how.stamp(item);
+  // A mirror swaps left for right, and a cliff's teeth hang off its right
+  // hand: mirrored points alone would put them on the uphill side. Turning
+  // the cliff round puts them back where its mirror image has them.
+  if (layer.kind === 'paths' && how.mirrors && PATH_STYLES[item.style] && PATH_STYLES[item.style].sided) {
+    item.flip = !item.flip;
+  }
   // Only a cone has a facing worth turning; a round light looks the same
   // whichever way its angle points, and a field left alone stays out of the
   // diff of the file. light.js decides what a cone is: a hand-edited cone of

@@ -29,10 +29,16 @@ const BLENDS = [
 const S = (tool, key, fallback) => toolSetting(tool, key, fallback);
 
 const PATH_PRESETS = {
-  river:  { width: 14, color: '#4d7fa0' },
-  road:   { width: 8,  color: '#c8ab74' },
-  trail:  { width: 4,  color: '#6b5334' },
-  border: { width: 5,  color: '#8a3b3b' },
+  river:     { width: 14, color: '#4d7fa0' },
+  road:      { width: 8,  color: '#c8ab74' },
+  trail:     { width: 4,  color: '#6b5334' },
+  border:    { width: 5,  color: '#8a3b3b' },
+  fence:     { width: 6,  color: '#8a5c38', sharp: true },
+  hedge:     { width: 24, color: '#3f6a34', sharp: true },
+  stonewall: { width: 12, color: '#a09888', sharp: true },
+  palisade:  { width: 10, color: '#7a5634', sharp: true },
+  cliff:     { width: 18, color: '#3a2c1e' },
+  searoute:  { width: 3,  color: '#7a2f2a' },
 };
 
 /* ------------------------------------------------------------ shared paint */
@@ -744,6 +750,23 @@ define({
   },
 });
 
+// A battle map starts without a paths layer, and fences and hedges are why
+// one would want it, so the refusal says where to get one -- or, when there
+// is one and it is locked, says that instead.
+function noPaths() {
+  return app.doc.layers.some((l) => l.kind === 'paths')
+    ? 'The paths layer is locked'
+    : 'This map has no paths layer to draw on -- add one with + in the Layers panel';
+}
+
+/** The kind the Path tool draws: a remembered setting naming a kind this
+ *  build does not have (an older or newer copy's) falls back to a river
+ *  rather than drawing nothing. */
+function pathStyle() {
+  const style = S('path', 'style', 'river');
+  return PATH_PRESETS[style] ? style : 'river';
+}
+
 define({
   id: 'path',
   snaps: true,
@@ -759,21 +782,24 @@ define({
   options() {
     // Colour and width are remembered per kind: a road should not inherit the
     // blue you last picked for a river.
-    const style = S('path', 'style', 'river');
+    const style = pathStyle();
     const preset = PATH_PRESETS[style];
     return [
       { key: 'style', type: 'select', label: 'Kind', value: style, rerender: true,
-        options: [['river', 'River'], ['road', 'Road'], ['trail', 'Trail'], ['border', 'Border']] },
+        options: Object.keys(PATH_PRESETS).map((id) => [id, R.PATH_STYLES[id].label]) },
       { key: 'width_' + style, type: 'range', label: 'Width', min: 1, max: 60, step: 0.5,
         value: S('path', 'width_' + style, preset.width), suffix: 'px' },
       { key: 'color_' + style, type: 'color', label: 'Colour',
         value: S('path', 'color_' + style, preset.color) },
+      // Field boundaries turn corners; rivers and cliffs do not.
+      { key: 'sharp_' + style, type: 'toggle', label: 'Sharp corners',
+        value: !!S('path', 'sharp_' + style, !!preset.sharp) },
     ];
   },
   state: { points: [] },
   down(pt, ev) {
     const layer = targetLayer(['paths']);
-    if (!layer) return toast('This map has no paths layer', 'bad');
+    if (!layer) return toast(noPaths(), 'bad');
     if (ev.detail >= 2) return this.finish();
     this.state.points.push(pt);
     R.requestDraw();
@@ -794,8 +820,8 @@ define({
     // through a route threw here rather than saying so. wall.finish has had
     // this guard all along.
     const layer = targetLayer(['paths']);
-    if (!layer) { R.requestDraw(); return toast('This map has no paths layer', 'bad'); }
-    const style = S('path', 'style', 'river');
+    if (!layer) { R.requestDraw(); return toast(noPaths(), 'bad'); }
+    const style = pathStyle();
     const preset = PATH_PRESETS[style];
     const item = {
       id: uid('p'), style,
@@ -803,6 +829,8 @@ define({
       color: S('path', 'color_' + style, preset.color),
       points: pts,
     };
+    // Only when set, so a curved path is written exactly as it always was.
+    if (S('path', 'sharp_' + style, !!preset.sharp)) item.sharp = true;
     const before = layer.ops.slice();
     layer.ops.push(item);
     R.invalidate(layer);
@@ -2056,9 +2084,11 @@ function hitTest(pt) {
     } else if (layer.kind === 'paths') {
       for (let j = layer.ops.length - 1; j >= 0; j--) {
         const item = layer.ops[j];
-        for (const p of item.points) {
-          if (Math.hypot(p.x - pt.x, p.y - pt.y) < Math.max(10, item.width)) return { layer, item };
-        }
+        // Along the drawn line, not only at the clicked points: a fence of
+        // two posts forty feet apart could otherwise be grabbed only at its
+        // ends. A cliff's teeth reach a whole width to one side.
+        const reach = Math.max(10, item.width || 0) * (item.style === 'cliff' ? 1 : 0.5) + 4;
+        if (R.pathDistance(item, pt) < Math.max(10, reach)) return { layer, item };
       }
     } else if (layer.kind === 'walls') {
       for (let j = layer.ops.length - 1; j >= 0; j--) {

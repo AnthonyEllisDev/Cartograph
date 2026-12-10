@@ -918,6 +918,40 @@ export function insertLayer(layer) {
   return layer;
 }
 
+/** A paths layer, for a map that started without one -- a battle map, whose
+ *  fences, hedges and garden walls are paths. It goes under the stamps, so a
+ *  gate or a bench can stand on the line, and adding it is one step in the
+ *  history, as a frame is. */
+export function addPathsLayer() {
+  if (!app.doc) return null;
+  const layer = makeLayer('paths');
+  const under = ['objects', 'walls', 'lights', 'labels'];
+  let at = app.doc.layers.findIndex((l) => under.includes(l.kind));
+  if (at < 0) {
+    at = app.doc.layers.length;
+    while (at > 0 && app.doc.layers[at - 1].kind === 'notes') at--;
+  }
+  const was = app.activeLayerId;
+  const put = () => {
+    app.doc.layers.splice(at, 0, layer);
+    R.rebuildLayer(layer);
+    R.compositeAll(); R.requestDraw();
+    setActiveLayer(layer.id);
+  };
+  const take = () => {
+    const i = app.doc.layers.indexOf(layer);
+    if (i >= 0) app.doc.layers.splice(i, 1);
+    R.forgetLayer(layer.id);
+    if (app.activeLayerId === layer.id) app.activeLayerId = was;
+    R.compositeAll(); R.requestDraw();
+    emit('layers');
+  };
+  put();
+  pushEntry({ label: 'Add paths layer', bytes: 0, undo: take, redo: put });
+  markDirty(); scheduleAutosave();
+  return layer;
+}
+
 /* ------------------------------------------------------------------ frame */
 
 /** Put a frame round the map: one per map, on top of everything but the note
@@ -1183,6 +1217,7 @@ async function addLayerClicked() {
 
   const choice = el('select', {}, [
     el('option', { value: 'raster', text: 'Paint layer' }),
+    el('option', { value: 'paths', text: 'Paths — roads, rivers, fences, hedges and cliffs' }),
     el('option', { value: 'group', text: 'Group — a folder for other layers' }),
     el('option', { value: 'frame', text: 'Frame — a decorative border round the map' }),
     el('option', { value: 'trace', text: 'Trace image — a picture to draw over, never exported' }),
@@ -1196,6 +1231,7 @@ async function addLayerClicked() {
   });
   if (!go) return;
   if (choice.value === 'raster') return addPaintLayer();
+  if (choice.value === 'paths') return addPathsLayer();
   if (choice.value === 'group') return addGroup();
   if (choice.value === 'frame') return addFrame();
   if (choice.value === 'trace') return addTrace();
@@ -1355,6 +1391,10 @@ const OBJECT_FIELDS = {
     { key: 'width', type: 'range', label: 'Width', min: 1, max: 60, step: 0.5,
       value: item.width || 10, suffix: 'px', commit: true },
     { key: 'color', type: 'color', label: 'Colour', value: item.color || '#4d7fa0', commit: true },
+    // Which way a path runs decides which side a cliff's teeth hang, where a
+    // sea route's arrows point and which end of a river is the mouth.
+    { key: 'flip', type: 'toggle', label: 'Run it the other way', value: !!item.flip },
+    { key: 'sharp', type: 'toggle', label: 'Sharp corners', value: !!item.sharp },
   ],
   regions: (item) => [
     { key: 'name', type: 'text', label: 'Name', value: item.name || '' },
