@@ -856,8 +856,8 @@ function deleteLayer(layer) {
   // than deleting somebody's work along with their filing.
   const freed = layer.kind === 'group' ? membersOf(app.doc, layer) : [];
   // Asked before the members are freed, because afterwards nothing points at
-  // the group and relight can no longer tell it held the walls.
-  const touchedWalls = layer.kind === 'walls' || freed.some((m) => m.kind === 'walls');
+  // the group and relight can no longer tell it held the walls (or a hedge).
+  const touchedWalls = R.castsShadow(layer) || freed.some((m) => R.castsShadow(m));
   for (const m of freed) delete m.group;
   app.doc.layers.splice(index, 1);
   let kept = R.forgetLayer(layer.id);
@@ -1395,6 +1395,10 @@ const OBJECT_FIELDS = {
     // sea route's arrows point and which end of a river is the mouth.
     { key: 'flip', type: 'toggle', label: 'Run it the other way', value: !!item.flip },
     { key: 'sharp', type: 'toggle', label: 'Sharp corners', value: !!item.sharp },
+    // Offered where it means something; a river that kept a ticked box from
+    // when it was a hedge simply ignores it (R.pathBlocks).
+    ...((R.PATH_STYLES[item.style] || {}).barrier === undefined ? [] : [
+      { key: 'blocks', type: 'toggle', label: 'Blocks light and sight', value: !!item.blocks }]),
   ],
   regions: (item) => [
     { key: 'name', type: 'text', label: 'Name', value: item.name || '' },
@@ -1726,9 +1730,14 @@ function setFields(set) {
   const skip = SET_SKIP[kind] || [];
   const all = set.map((s) => make(s.item));
   const out = [];
-  all[0].forEach((spec, i) => {
+  all[0].forEach((spec) => {
     if (skip.includes(spec.key)) return;
-    const mixed = all.some((specs) => JSON.stringify(specs[i].value) !== JSON.stringify(spec.value));
+    // By key, not by position: some fields are offered only to some kinds (a
+    // hedge's "Blocks light" and not a river's), and a field one of the set
+    // does not have is not one the set shares.
+    const same = all.map((specs) => specs.find((o) => o.key === spec.key));
+    if (same.some((o) => !o)) return;
+    const mixed = same.some((o) => JSON.stringify(o.value) !== JSON.stringify(spec.value));
     out.push(Object.assign({}, spec, { label: spec.label + (mixed ? ' (mixed)' : '') }));
   });
   return out;

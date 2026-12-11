@@ -177,9 +177,9 @@ function place(items, kinds, layerIds, { to = null, steps = 1, label = 'Paste' }
     .filter((l) => l.kind === 'lights' && !l.ops.length && !l.ambient)
     .map((l) => ({ layer: l, was: l.ambient }));
   const rebuild = () => {
-    // Walls last: invalidating them relights against the walls there now.
-    for (const l of layers) if (l.kind !== 'walls') R.invalidate(l);
-    for (const l of layers) if (l.kind === 'walls') R.invalidate(l);
+    // Walls and paths last: invalidating them relights against what is there now.
+    for (const l of layers) if (!R.castsShadow(l)) R.invalidate(l);
+    for (const l of layers) if (R.castsShadow(l)) R.invalidate(l);
     emit('layers');
   };
   const apply = () => {

@@ -1107,7 +1107,7 @@ function sharpen(pts) {
  * quadratic segments the canvas strokes. flattenSpline walks the same spline
  * traceSpline draws, so a fence's posts sit on its rails. */
 
-function flattenSpline(pts) {
+function flattenSpline(pts, step = 6) {
   const out = [{ x: pts[0].x, y: pts[0].y }];
   if (pts.length === 2) { out.push({ x: pts[1].x, y: pts[1].y }); return out; }
   let cur = out[0];
@@ -1115,7 +1115,7 @@ function flattenSpline(pts) {
     const c = pts[i];
     const end = { x: (pts[i].x + pts[i + 1].x) / 2, y: (pts[i].y + pts[i + 1].y) / 2 };
     const len = Math.hypot(c.x - cur.x, c.y - cur.y) + Math.hypot(end.x - c.x, end.y - c.y);
-    const n = Math.max(2, Math.min(32, Math.ceil(len / 6)));
+    const n = Math.max(2, Math.min(32, Math.ceil(len / step)));
     for (let k = 1; k <= n; k++) {
       const t = k / n, u = 1 - t;
       out.push({ x: u * u * cur.x + 2 * u * t * c.x + t * t * end.x,
@@ -1269,6 +1269,7 @@ export const PATH_STYLES = {
 
   fence: {
     label: 'Fence',
+    barrier: false,
     draw(ctx, item, pts) {
       const w = item.width || 6;
       const c = item.color || '#8a5c38';
@@ -1312,6 +1313,7 @@ export const PATH_STYLES = {
 
   hedge: {
     label: 'Hedge',
+    barrier: true,
     draw(ctx, item, pts) {
       const w = item.width || 24;
       const c = item.color || '#3f6a34';
@@ -1345,6 +1347,7 @@ export const PATH_STYLES = {
 
   stonewall: {
     label: 'Stone wall',
+    barrier: true,
     draw(ctx, item, pts) {
       const w = item.width || 12;
       const c = item.color || '#a09888';
@@ -1385,6 +1388,7 @@ export const PATH_STYLES = {
 
   palisade: {
     label: 'Palisade',
+    barrier: true,
     draw(ctx, item, pts) {
       const w = item.width || 10;
       const c = item.color || '#7a5634';
@@ -1411,6 +1415,7 @@ export const PATH_STYLES = {
 
   cliff: {
     label: 'Cliff',
+    barrier: false,
     // Which side of the line it draws on matters; transform.js reads this.
     sided: true,
     draw(ctx, item, pts) {
@@ -1489,6 +1494,53 @@ export function pathDistance(item, pt) {
     best = Math.min(best, Math.hypot(a.x + dx * t - pt.x, a.y + dy * t - pt.y));
   }
   return best;
+}
+
+/* --------------------------------------------- paths that stop the light */
+
+/* A hedge, a stone wall or a palisade is as much in the way of a torch as a
+ * wall is, and in Dungeondraft the path tool's "Block light" is how a garden
+ * becomes something to fight through. Only the kinds with a `barrier` say in
+ * PATH_STYLES can do it -- a river that cast a shadow would be a bug -- and
+ * only a path that carries `blocks: true`. The default lives in the tool, not
+ * here, so a hedge drawn before this existed keeps lighting as it did. */
+
+export function pathBlocks(item) {
+  const kind = PATH_STYLES[item && item.style];
+  return !!(item && item.blocks && kind && kind.barrier !== undefined);
+}
+
+/** The line a blocking path stops light along, as a polyline.
+ *
+ * The spline the renderer strokes, walked more coarsely: a shadow's edge
+ * moves by well under a pixel, and every extra segment is three more rays
+ * for every light. The lighting and the tabletop export both take it from
+ * here, so the two cannot disagree about where a hedge is. */
+export function pathShadowLine(item) {
+  const pts = pathGeometry(item);
+  if (!pts) return [];
+  const poly = flattenSpline(item.sharp ? sharpen(pts) : pts, 16);
+  // A sharp corner is given twice, which flattens to zero-length pieces; a
+  // zero-length wall is harmless to the caster but noise in the export.
+  const out = [poly[0]];
+  for (let i = 1; i < poly.length; i++) {
+    const a = out[out.length - 1], b = poly[i];
+    if (Math.hypot(b.x - a.x, b.y - a.y) > 0.01) out.push(b);
+  }
+  return out.length > 1 ? out : [];
+}
+
+/** The paths layers whose blocking paths count: drawn, and in the players'
+ *  copy only those the players are shown. */
+function shadowPathLayers(doc, players) {
+  return doc.layers.filter((l) => l.kind === 'paths' && layerVisible(doc, l)
+    && !(players && layerGM(doc, l)));
+}
+
+/** Whether changing this layer can change a shadow. Every route that edits a
+ *  layer and asks "was that the walls?" should be asking this instead. */
+export function castsShadow(layer) {
+  return !!layer && (layer.kind === 'walls' || layer.kind === 'paths');
 }
 
 /* Walls, doors and windows.
@@ -1814,18 +1866,26 @@ function renderHatching(layer, ctx) {
  * wall you can see through, and it should light the room behind it. */
 export function wallSegments(doc, { players = false } = {}) {
   const target = doc || view.doc;
+  const out = [];
   const layer = target.layers.find((l) => l.kind === 'walls');
   // layerVisible, never layer.visible: a group vetoes what its members draw,
-  // and a wall nobody can see must not go on casting a shadow either.
-  if (!layer || !layerVisible(target, layer)) return [];
-  // Nor, in the players' copy, may a wall the GM keeps to themselves: its
-  // shadow would draw the very wall the copy leaves out.
-  if (players && layerGM(target, layer)) return [];
-  const out = [];
-  for (const item of layer.ops) {
-    if (!(WALL_KINDS[item.kind] || WALL_KINDS.wall).blocks) continue;
-    const pts = item.points || [];
-    for (let i = 1; i < pts.length; i++) out.push({ a: pts[i - 1], b: pts[i] });
+  // and a wall nobody can see must not go on casting a shadow either. Nor, in
+  // the players' copy, may a wall the GM keeps to themselves: its shadow
+  // would draw the very wall the copy leaves out.
+  if (layer && layerVisible(target, layer) && !(players && layerGM(target, layer))) {
+    for (const item of layer.ops) {
+      if (!(WALL_KINDS[item.kind] || WALL_KINDS.wall).blocks) continue;
+      const pts = item.points || [];
+      for (let i = 1; i < pts.length; i++) out.push({ a: pts[i - 1], b: pts[i] });
+    }
+  }
+  // The same two rules for hedges and walls drawn as paths.
+  for (const l of shadowPathLayers(target, players)) {
+    for (const item of l.ops) {
+      if (!pathBlocks(item)) continue;
+      const line = pathShadowLine(item);
+      for (let i = 1; i < line.length; i++) out.push({ a: line[i - 1], b: line[i] });
+    }
   }
   return out;
 }
@@ -2925,8 +2985,8 @@ export function followLand() {
 export function relight(layer) {
   const doc = view.doc;
   if (!doc || !layer) return false;
-  const touchesWalls = layer.kind === 'walls'
-    || (layer.kind === 'group' && doc.layers.some((l) => l.group === layer.id && l.kind === 'walls'));
+  const touchesWalls = castsShadow(layer)
+    || (layer.kind === 'group' && doc.layers.some((l) => l.group === layer.id && castsShadow(l)));
   return touchesWalls ? relightAll() : false;
 }
 
@@ -3168,13 +3228,18 @@ function playersCanvas(layer) {
  *  the players' copy showed a hard-edged dark shape exactly where the hidden
  *  walls were -- the picture gave away what the copy leaves out. */
 function playersLights(layer) {
+  // Only a map with something hidden from the players that casts a shadow
+  // needs a second lighting; every other map shares the one on screen.
   const walls = view.doc.layers.find((l) => l.kind === 'walls');
-  if (layer.shadows === false || !walls || !layerVisible(view.doc, walls) || !layerGM(view.doc, walls)) {
-    return canvasFor(layer);
-  }
-  // With the walls left out the segments are none, so the key need not hold
-  // them: the lights layer and the map's size are all the picture depends on.
-  const key = JSON.stringify([view.doc.width, view.doc.height, layer]);
+  const hiddenWalls = walls && layerVisible(view.doc, walls) && layerGM(view.doc, walls);
+  const hiddenPaths = view.doc.layers.some((l) => l.kind === 'paths' && layerVisible(view.doc, l)
+    && layerGM(view.doc, l) && l.ops.some(pathBlocks));
+  if (layer.shadows === false || !(hiddenWalls || hiddenPaths)) return canvasFor(layer);
+  // The key holds the segments the players' copy is lit against: with the
+  // walls left out, the hedges they can see still cast, and moving one has to
+  // miss the cache.
+  const key = JSON.stringify([view.doc.width, view.doc.height, layer,
+    wallSegments(view.doc, { players: true })]);
   const hit = playersCache.get(layer.id);
   if (hit && hit.key === key) return hit.canvas;
   const c = makeCanvas(view.doc.width, view.doc.height);
@@ -3303,6 +3368,7 @@ export function toUVTT(dataUrl, { bakedLighting = true, players = false } = {}) 
   const toCell = (pt) => ({ x: +(pt.x / cell).toFixed(4), y: +(pt.y / cell).toFixed(4) });
 
   const sight = [];
+  const objects = [];
   const portals = [];
   // layerVisible, as the lights loop below and ambientArgb already do: the
   // picture half of this export goes through flatten, which drops a hidden
@@ -3333,6 +3399,18 @@ export function toUVTT(dataUrl, { bakedLighting = true, players = false } = {}) 
     }
   }
 
+  // A hedge or a stone wall that stops the light goes across as an object
+  // that blocks sight, which is what the format's second list is for and
+  // where Dungeondraft sends a path with "Block light" on. Same line, same
+  // layers, as wallSegments casts against.
+  for (const l of shadowPathLayers(doc, players)) {
+    for (const item of l.ops) {
+      if (!pathBlocks(item)) continue;
+      const line = pathShadowLine(item);
+      if (line.length > 1) objects.push(line.map(toCell));
+    }
+  }
+
   // The format takes ranges in grid cells like everything else, and colours as
   // eight hex digits with the alpha first.
   const lights = [];
@@ -3356,7 +3434,7 @@ export function toUVTT(dataUrl, { bakedLighting = true, players = false } = {}) 
       pixels_per_grid: Math.round(cell),
     },
     line_of_sight: sight,
-    objects_line_of_sight: [],
+    objects_line_of_sight: objects,
     portals,
     // If the darkness is painted into the image AND the lights are sent as
     // data, a tabletop lights the map twice and it comes out washed out. The

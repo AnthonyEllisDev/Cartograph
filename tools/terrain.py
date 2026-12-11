@@ -361,6 +361,29 @@ TERRAINS = {
         tones=[(150, 70, 46), (164, 82, 52), (138, 62, 42), (176, 96, 62), (128, 58, 40), (158, 88, 58)],
         mortar=(176, 162, 140), tiles=6,
         grain=[(140, (110, 50, 34), 0.12, 0.4, 1.2), (40, (214, 186, 160), 0.10, 0.5, 1.3)]),
+    # The harbour: the deck of a timber quay, granite setts laid in fans on
+    # the stone one, and the tide line below it. Added 2026-12-11 (art
+    # version 14), with paths that block the light.
+    "wharf-boards": dict(
+        group="floor", label="Wharf Boards", pattern="wharf",
+        stops=[(118, 116, 108), (146, 142, 132), (174, 170, 158)],
+        gap=[(18, 34, 40), (34, 58, 64)], boards=8, joists=4,
+        nail=(58, 50, 46), rust=(140, 84, 46), tar=(40, 34, 30),
+        grain=[(120, (100, 98, 92), 0.14, 0.4, 1.1), (30, (120, 140, 96), 0.18, 0.6, 1.6)]),
+    "fan-setts": dict(
+        group="floor", label="Fan Setts", pattern="fansetts",
+        stops=[(120, 118, 114), (146, 142, 136), (172, 168, 160)],
+        tones=[(128, 126, 122), (146, 142, 134), (118, 120, 124), (160, 152, 140), (136, 130, 124),
+               (150, 148, 150), (124, 116, 108)],
+        joint_colour=(74, 70, 64), joint=0.9, fans=4, rows=5,
+        grain=[(120, (96, 92, 86), 0.12, 0.4, 1.0), (40, (200, 196, 188), 0.10, 0.5, 1.2)]),
+    "kelp-wrack": dict(
+        group="land", label="Kelp Wrack", pattern="wrack",
+        stops=[(160, 142, 108), (184, 166, 128), (204, 188, 150)],
+        weed=[(64, 70, 34), (88, 82, 36), (52, 58, 30), (104, 92, 44)],
+        shell=[(232, 226, 212), (220, 200, 180), (206, 206, 214), (236, 220, 196)],
+        ripples=5, tangles=16, shells=30,
+        grain=[(140, (140, 124, 92), 0.14, 0.4, 1.0)]),
 }
 
 
@@ -1785,6 +1808,172 @@ def _quarry(spec, size, rng):
     return px
 
 
+def _wharf(spec, size, rng):
+    """The deck of a quay: wide boards gone silver in the salt, laid across
+    the joists with a finger's gap between them, and the harbour dark in
+    every gap. Nail pairs run down each joist line, and tar, gull lime and the
+    rust under the nails stain the grey."""
+    lo, mid, hi = spec["stops"]
+    n = spec["boards"]
+    bh = size / n
+    joists = spec["joists"]
+    boards = []
+    for _ in range(n):
+        joints = sorted(rng.uniform(0, size) for _ in range(rng.choice((0, 1, 1, 2))))
+        boards.append((joints, rng.random(), rng.uniform(0, 1)))
+    tone = fbm(size, 4, 3, rng)
+    wave = fbm(size, 8, 3, rng)
+    sea = fbm(size, 6, 2, rng)
+    deep, shallow = spec["gap"]
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        b = int(y / bh) % n
+        joints, t, phase = boards[b]
+        yy = y - b * bh
+        for x in range(size):
+            i = y * size + x
+            # The gap between boards, and the end joints: water, not grout.
+            if yy < 1.6 or any(_wrap_gap(x, j, size) < 1.1 for j in joints):
+                _put(px, i, mix_rgb(deep, shallow, sea[i]))
+                continue
+            # Salt and sun lift the soft grain and leave the hard: long pale
+            # and dark streaks rather than the ink lines of a new board.
+            g = 0.5 + 0.5 * math.sin(2 * math.pi * (yy / bh * 1.6 + phase + (wave[i] - 0.5) * 1.2))
+            v = clamp(0.5 + (t - 0.5) * 0.5 + (tone[i] - 0.5) * 0.6 + (g - 0.5) * 0.28)
+            rgb = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+            # Weathered boards cup: the edges stand up and catch the light,
+            # the middle sinks a little into shadow.
+            if yy < 2.8:
+                rgb = _shade(rgb, 0.16)
+            elif yy > bh - 1.4:
+                rgb = _shade(rgb, -0.22)
+            _put(px, i, rgb)
+    # Nail pairs on every joist, each with a weep of rust below it. Whole
+    # joists across the tile keep the lines seamless.
+    for b in range(n):
+        for k in range(joists):
+            jx = (k + 0.5) * size / joists
+            for dy in (0.3, 0.7):
+                ny = b * bh + 1.6 + (bh - 1.6) * dy
+                _blob(px, size, jx + 1.2, ny + 1.4, 2.4, spec["rust"], 0.35, 0.9)
+                _blob(px, size, jx, ny, 1.3, spec["nail"], 0.95, 0.3)
+    # Tar where a barrel stood and gull lime where a post did.
+    for _ in range(rng.randint(2, 3)):
+        _blob(px, size, rng.random() * size, rng.random() * size, rng.uniform(6, 13),
+              spec["tar"], 0.35, 0.9)
+    for _ in range(rng.randint(5, 9)):
+        _blob(px, size, rng.random() * size, rng.random() * size, rng.uniform(1.2, 2.6),
+              (236, 234, 224), 0.7, 0.5)
+    return px
+
+
+def _fansetts(spec, size, rng):
+    """Small granite setts laid in fans, the way a paviour sets them on a
+    quay or a market square: rows of arcs, each overlapping the one behind,
+    every stone its own grey. The fans are a whole number across and down
+    the tile, so the pattern carries on over the seam."""
+    k = spec["fans"]
+    w = size / k                    # a fan's width, and its radius
+    rows = spec["rows"]             # stones from the rim of a fan to its foot
+    lo, mid, hi = spec["stops"]
+    joint = spec["joint"]
+    mottle = fbm(size, 12, 3, rng)
+    stones = {}
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        for x in range(size):
+            i = y * size + x
+            # Fans sit on a staggered lattice, half a fan over on every other
+            # row; each pixel belongs to the lowest fan that covers it, which
+            # is what makes them overlap like scales.
+            best = None
+            fy0 = int(y / (w * 0.5))
+            for fy in (fy0 + 2, fy0 + 1, fy0):
+                cy = fy * w * 0.5
+                off = (w * 0.5) if fy % 2 else 0.0
+                fx = math.floor((x - off) / w + 0.5)
+                cx = fx * w + off
+                d = math.hypot(x - cx, y - cy)
+                if d < w * 0.98 and y <= cy:
+                    best = (fx % k, fy % (2 * k), cx, cy, d)
+                    break
+            if best is None:
+                _put(px, i, spec["joint_colour"])
+                continue
+            fx, fy, cx, cy, d = best
+            ring = d / (w * 0.98) * rows
+            r = int(ring)
+            ang = math.atan2(cy - y, x - cx)          # 0 to pi across the fan
+            per = max(2, int(3 + r * 2.2))            # more stones on the outer rings
+            s = ang / math.pi * per
+            si = int(s)
+            if ring - r < joint / (w / rows) or s - si < joint * per / (math.pi * max(1.0, d)):
+                _put(px, i, spec["joint_colour"])
+                continue
+            key = (fx, fy, r, si)
+            if key not in stones:
+                stones[key] = (rng.choice(spec["tones"]), rng.uniform(-0.06, 0.06))
+            c, sh = stones[key]
+            # Each sett crowned: lit to the north-west of its middle.
+            u = ring - r - 0.5
+            c = _shade(c, sh + (mottle[i] - 0.5) * 0.2 - u * 0.18)
+            # The rim of a fan is the edge of the scale, where it stands proud
+            # of the fan behind: a shadow along it is what makes them read.
+            if ring > rows - 0.3:
+                c = _shade(c, -0.22)
+            _put(px, i, c)
+    return px
+
+
+def _wrack(spec, size, rng):
+    """The tide line: damp sand strewn with wrack -- ribbons of kelp in tangles,
+    bladderwrack, and broken shells left where the water turned. Ribbons are
+    drawn as wrapping strokes, so a strand that runs off one edge comes back
+    on the other."""
+    lo, mid, hi = spec["stops"]
+    field = fbm(size, 5, 4, rng)
+    ripple = fbm(size, 3, 2, rng)
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        for x in range(size):
+            i = y * size + x
+            # Faint ripple marks across the sand, a whole number of them.
+            band = math.sin(2 * math.pi * (spec["ripples"] * y / size + (ripple[i] - 0.5) * 0.8))
+            v = clamp(0.5 + (field[i] - 0.5) * 0.8 + band * 0.07)
+            _put(px, i, mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0))
+    # The wet line darkens the sand under the wrack.
+    for _ in range(spec["tangles"]):
+        cx, cy = rng.random() * size, rng.random() * size
+        _blob(px, size, cx, cy, rng.uniform(10, 18), _shade(lo, -0.18), 0.35, 0.9)
+        # Each tangle is a few ribbons wandering out from one place. Many
+        # small tangles rather than a few large ones: a large one is a motif,
+        # and a motif is what makes a tile's repeat show across a beach.
+        for _r in range(rng.randint(2, 4)):
+            x, y = cx, cy
+            a = rng.uniform(0, 2 * math.pi)
+            colour = rng.choice(spec["weed"])
+            width = rng.uniform(1.8, 3.2)
+            for _s in range(rng.randint(8, 18)):
+                a += rng.uniform(-0.55, 0.55)
+                nx, ny = x + math.cos(a) * 2.2, y + math.sin(a) * 2.2
+                _blob(px, size, nx + 0.7, ny + 0.8, width, _shade(lo, -0.35), 0.3, 0.6)
+                _blob(px, size, nx, ny, width, colour, 0.9, 0.35)
+                if rng.random() < 0.12:
+                    # A bladder on the bladderwrack.
+                    _blob(px, size, nx, ny, width * 1.5, _shade(colour, 0.12), 0.9, 0.3)
+                x, y = nx, ny
+            _blob(px, size, x - 0.4, y - 0.4, width * 0.6, _shade(colour, 0.3), 0.6, 0.6)
+    # Shells: pale, each with a darker inside.
+    for _ in range(spec["shells"]):
+        x, y = rng.random() * size, rng.random() * size
+        r = rng.uniform(2.0, 3.4)
+        c = rng.choice(spec["shell"])
+        _blob(px, size, x + 0.6, y + 0.6, r, _shade(lo, -0.3), 0.4, 0.6)
+        _blob(px, size, x, y, r, c, 0.95, 0.3)
+        _blob(px, size, x + r * 0.2, y + r * 0.2, r * 0.45, _shade(c, -0.25), 0.7, 0.5)
+    return px
+
+
 PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava": _lava,
             "brick": _brick, "carpet": _carpet, "marble": _marble,
             "ashlar": _ashlar, "straw": _straw, "ice": _ice,
@@ -1795,7 +1984,8 @@ PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava
             "herringbone": _herringbone, "hextiles": _hextiles, "cinders": _cinders,
             "badlands": _badlands, "jungle": _jungle,
             "chequer": _chequer, "encaustic": _encaustic, "bathwater": _bathwater,
-            "gravel": _gravel, "lawn": _lawn, "quarry": _quarry}
+            "gravel": _gravel, "lawn": _lawn, "quarry": _quarry,
+            "wharf": _wharf, "fansetts": _fansetts, "wrack": _wrack}
 
 
 def render(name, size, seed):

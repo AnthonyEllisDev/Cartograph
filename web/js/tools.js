@@ -794,6 +794,10 @@ define({
       // Field boundaries turn corners; rivers and cliffs do not.
       { key: 'sharp_' + style, type: 'toggle', label: 'Sharp corners',
         value: !!S('path', 'sharp_' + style, !!preset.sharp) },
+      // Only the kinds that could stand in a torch's way offer it.
+      ...(R.PATH_STYLES[style].barrier === undefined ? [] : [
+        { key: 'blocks_' + style, type: 'toggle', label: 'Blocks light and sight',
+          value: !!S('path', 'blocks_' + style, R.PATH_STYLES[style].barrier) }]),
     ];
   },
   state: { points: [] },
@@ -831,6 +835,9 @@ define({
     };
     // Only when set, so a curved path is written exactly as it always was.
     if (S('path', 'sharp_' + style, !!preset.sharp)) item.sharp = true;
+    // Likewise, and only for a kind that can: see R.pathBlocks.
+    if (R.PATH_STYLES[style].barrier !== undefined
+        && S('path', 'blocks_' + style, R.PATH_STYLES[style].barrier)) item.blocks = true;
     const before = layer.ops.slice();
     layer.ops.push(item);
     R.invalidate(layer);
@@ -2016,12 +2023,12 @@ function setPlace(item, place) {
   if (place.points) item.points = place.points.map((p) => ({ ...p }));
 }
 
-/** Rebuild each layer once. Walls go last, because invalidating a walls layer
- *  relights, and the light has to be cast against where the walls are now. */
+/** Rebuild each layer once. Walls and paths go last, because invalidating
+ *  either relights, and the light has to be cast against where they are now. */
 export function invalidateAll(layers) {
   const list = [...layers];
-  for (const l of list) if (l.kind !== 'walls') R.invalidate(l);
-  for (const l of list) if (l.kind === 'walls') R.invalidate(l);
+  for (const l of list) if (!R.castsShadow(l)) R.invalidate(l);
+  for (const l of list) if (R.castsShadow(l)) R.invalidate(l);
 }
 
 define({

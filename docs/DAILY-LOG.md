@@ -5,6 +5,112 @@ starts, so it knows what has already been done and does not do it twice.
 
 ---
 
+## 2026-12-11 -- hedges and walls that stop the light, and the harbour art
+
+Anthony's working copy matched `origin/main` byte for byte across all 108
+tracked source files (every one staged and compared). A feature day.
+
+**Baseline: green.** Every suite passed before anything was changed, against a
+pristine clone on port 7871 while today's work went into a second clone on
+7872: 1,369 of 1,369 across the thirty-six suites, plus `battle` and `demo`.
+
+**Review.** `node --check` on every module, extension and test,
+`py_compile` on every Python file, the non-ASCII scan (nothing new outside
+comments and UI strings) and the `layer.visible`/`layer.opacity` grep in
+`render.js` (none). The server was unchanged since the last full review and
+`guards` covers it. The reading went to what today's feature touches:
+`wallSegments`, `renderLights`, `playersLights`, `relight` and every caller
+that asks "was that the walls?", `toUVTT`, the Selected panel and set editing.
+Found:
+
+- *Set editing matched fields by position.* `setFields` compared the n-th
+  field of every thing held, which holds only while every object of a kind
+  offers the same fields in the same order. The first conditional field --
+  today's, offered to a hedge and not to a river -- made a box round a hedge
+  and a river throw (`Cannot read properties of undefined`) and blank the
+  Selected panel. It now matches by key and leaves out a field any of the set
+  lacks. Latent in the existing tree; caught by today's test before it
+  shipped.
+- *The players' lighting cache assumed it had nothing to cast against.* Its
+  key left the segments out on the grounds that, with the walls hidden from
+  the players, there were none. True until today; with hedges the players can
+  see still casting, moving one would have hit a stale cache. The key now
+  holds the segments.
+- *The export dialog only ticked the tabletop file for walls.* A hedged
+  garden with no walls has sight lines to send too; it now ticks for either,
+  and the note says the file carries light-blocking hedges.
+
+**The feature: hedges, stone walls and palisades that block light and
+sight.** Yesterday's limit, and the obvious next step from it. Research:
+Dungeondraft's path tool has a *Block Light* option, and it is what makes a
+hedge maze or a walled garden something to play in rather than look at;
+Roll20's Universal VTT importer reads the format's `objects_line_of_sight`
+list as opaque objects. Cartograph's hedges were picture only, and the export
+always wrote that list empty. Weighed and passed over: a hex coastline mode,
+river names, `registerExporter`, arms on settlement labels and elevation, none
+of which build on what is half-done.
+
+- `PATH_STYLES` gains `barrier` -- `true` for hedge, stone wall and palisade,
+  `false` for fence (you can see through a fence) and cliff, absent for the
+  rest. **Blocks light and sight** appears in the Path tool and the Selected
+  panel only where it is defined; the tool remembers it per kind.
+- A path blocks only if it carries `blocks: true` (written only when true)
+  *and* its kind has a `barrier` say, so a river that was once a hedge never
+  casts. The default lives in the tool, not the renderer: a hedge drawn
+  yesterday has no `blocks` and lights exactly as it did, which is what keeps
+  an old map's reload pixel-identical.
+- `pathShadowLine` is the one line both the lighting and the export use: the
+  spline the picture strokes, walked at 16 px instead of 6, with a sharp
+  corner's zero-length pieces dropped. `wallSegments` adds blocking paths from
+  every visible paths layer (not a GM-only one in the players' copy), and
+  `toUVTT` sends the same lines, from the same layers, to
+  `objects_line_of_sight`. 20 lights against a winding 20-point hedge of 197
+  segments relight in 17 ms here, against 38 ms for 170 wall segments on
+  2026-09-21.
+- `castsShadow(layer)` (walls or paths) replaces `kind === 'walls'` in
+  `relight` (and its group branch), `invalidateAll`, the clipboard's rebuild
+  order and layer deletion, so the Selected panel, a drag, a transform, a
+  paste, a layer's eye, a group's eye, undo and redo all relight.
+  `restacked` stays walls-only on purpose: every paths layer counts, so their
+  order cannot change a shadow. No extension API change; `API_VERSION` stays 1.
+
+Limits (in the README too): the shadow starts at the middle of the line, as a
+wall's does; there is no "blocks movement but not sight"; whether a given
+Foundry importer reads `objects_line_of_sight` was not checked here.
+
+**Art version 14.** Per Anthony's note of 2026-10-06, for a harbour, to go
+with yesterday's sea routes. Textures: `wharf-boards` (*Wharf Boards*, floor:
+silvered boards with the water dark between them, a nail pair on every joist,
+tar and gull lime), `fan-setts` (*Fan Setts*, floor: granite setts laid in
+overlapping fans, a whole number across the tile, a shadow along each rim)
+and `kelp-wrack` (*Kelp Wrack*, land: rippled sand with weed and shells). The
+first wharf grain read as a contour map; the first fans did not read as fans
+until the rims were shaded; and the first wrack had a few large tangles that
+made the tile's repeat obvious across a beach, so it has many small ones.
+Stamps, new group `harbour` (in `VARIED`), battle scale: stacked crates, a
+treadwheel harbour crane, lobster pots, a bollard, a capstan, a net drying
+rack, a fish stall and a coil of rope. New constants `HEMP HEMP_DARK TAR
+FISH ICE NET` and helper `_rope_ring`, none shadowing anything. The first
+crate stack cast the fourth crate's shadow when it had three. Old and new
+bakes at the same seed: all 402 old files byte-identical; 429 assets at v14.
+`ASSETS.md` now says fifty-six textures and a hundred and thirty-three
+symbols.
+
+**Tests.** New suite `barriers.mjs`, 44 checks (`npm run barriers`). Proved
+against broken code: with `relight` put back to walls-only, six checks fail,
+including the round trip (the screen kept a shadow a reload did not draw);
+with set editing matching by position, the mixed-set check fails and the page
+throws. Two full rounds of all thirty-seven suites
+after the change, back to back: both green and identical, 1,413 of 1,413,
+plus `battle` and `demo`. The `notes.mjs` race seen yesterday did not recur.
+Screenshots looked at: a lit battle map with a sharp-cornered hedge, a stone
+wall and a palisade each throwing its shadow; the three textures tiled 2 x 2
+and the wrack 4 x 2; a quay floored with all three and the eight symbols
+stamped on it; and a contact sheet of all 24 harbour symbol variants on wharf
+boards.
+
+---
+
 ## 2026-12-10 -- fences, hedges and cliffs as path kinds, and the garden art
 
 Anthony's working copy matched `origin/main` byte for byte across all 107

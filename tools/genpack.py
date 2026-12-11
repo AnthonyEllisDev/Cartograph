@@ -46,7 +46,8 @@ PACK_ID = "starter"
 #      symbols for the keep
 #  13  2026-12-10: garden gravel, striped lawn, quarry tiles; eight garden
 #      symbols
-ART_VERSION = 13
+#  14  2026-12-11: wharf boards, fan setts, kelp wrack; eight harbour symbols
+ART_VERSION = 14
 
 
 def build(out_dir, seed="v1", size=256, log=print):

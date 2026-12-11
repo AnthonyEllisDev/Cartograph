@@ -109,6 +109,7 @@ test/rooms.mjs        53 more, for the Room tool and the workshop art
 test/hexpaint.mjs     48 more, for Hex paint and the hex-crawl art
 test/arms.mjs         48 more, for coats of arms and the keep art
 test/paths.mjs        41 more, for fences, hedges, cliffs and the garden art
+test/barriers.mjs     44 more, for paths that block the light and the harbour art
 docs/DAILY-LOG.md     what changed, day by day
 EXTENSIONS.md         how to write your own extension
 ASSETS.md             how to add your own art
@@ -195,10 +196,20 @@ own id, so a hedge looks the same each time the map is opened.
 
 A battle map starts without a paths layer; **+** in the Layers panel ->
 *Paths* (or *Add a paths layer* in the palette) adds one under the stamps, so a
-gate or a bench can stand on the line, in one step of the history. Fences,
-hedges and walls drawn this way are picture, not walls: they do not cast
-shadows in the lighting or go to a virtual tabletop. Draw a wall over a hedge
-where it should block sight.
+gate or a bench can stand on the line, in one step of the history.
+
+A hedge, a stone wall or a palisade stops the light the way a wall does:
+**Blocks light and sight**, in the Path tool and in the Selected panel, is
+ticked by default for those three and can be ticked for a fence or a cliff
+too (a fence starts unticked, because you can see through one). A blocking
+path casts a shadow in the lighting from the line it is drawn along, moves its
+shadow with it however it is moved, and goes to a virtual tabletop in the
+Universal VTT file's list of objects that block sight -- the list Dungeondraft
+sends its own light-blocking paths to. Rivers, roads, trails, borders and sea
+routes never block. A hedge drawn before this existed keeps lighting as it
+did; tick the box to make it cast. The shadow starts at the middle of the
+line, as a wall's does, and a path blocks sight and light alike -- there is
+no "blocks movement but not sight" setting.
 
 Or let the land decide where they go: **Generate rivers…** at the top of the
 Path panel (and in the command palette) runs rivers downhill over whatever is
@@ -441,7 +452,8 @@ the night on, and undo turns it back off.
   candle, torch, hooded lantern, light spell, campfire, daylight.
 - **Walls cast the shadows.** A window is a wall you can see through, so it
   lights the room behind it; a closed door does not. Moving a wall moves its
-  shadow with it.
+  shadow with it. Hedges, stone walls and palisades drawn with the Path tool
+  cast them too (see *Path*, above).
 - **The Lighting layer's panel** sets how dark the unlit map goes, the colour
   of the night, how much colour the lights wash over what they light, and
   whether walls cast shadows at all.
@@ -788,6 +800,17 @@ gazebo with a six- or eight-sided roof, and a cold frame of seedlings with a
 light propped open, three variants of each and drawn to the battle-map scale.
 Hedges, fences and stone walls to put round it are path kinds, above.
 
+For a harbour there are **wharf boards** -- the silvered deck of a timber
+quay, with the water dark between the boards and a pair of nails on every
+joist -- and **fan setts**, granite laid in overlapping fans, among the floors,
+and **kelp wrack**, the tide line strewn with weed and shells, among the land
+textures; and under *harbour* in the stamp picker a stack of crates (three or
+four, stencilled), a treadwheel harbour crane with its jib swung out, lobster
+pots, a bollard (iron or timber, sometimes with a line made fast), a capstan
+with four or six bars, a net hung to dry on its rack, a fishmonger's slab on
+ice with baskets beside it, and a coil of rope, three variants of each and
+drawn to the battle-map scale.
+
 ## Adding your own art
 
 See [ASSETS.md](ASSETS.md). Short version: drop a folder of PNGs into
@@ -867,7 +890,19 @@ settings surviving a restart, presets round-tripping, the history panel winding
 a map back and replaying it to exactly the same pixels, the scale bar, and the
 extension host loading all three examples and rendering a custom layer kind.
 
-There are narrower scripts beside it, 1,369 assertions in all: `paths.mjs` (the
+There are narrower scripts beside it, 1,413 assertions in all: `barriers.mjs`
+(paths that block the light: the option offered for a hedge and ticked, for a
+fence and unticked, and not for a river; a drawn hedge throwing a shadow
+behind it and leaving the near side as it was; the hedge in the export's
+objects that block sight, in grid cells, and the lighting and the export
+casting from the same line; the shadow following the Selected panel's tick
+box as one step with undo and redo, a drag with the Select tool, the layer's
+eye, a group's eye and a GM-only layer in the players' copy; a river, or a
+hedge saved before this, never casting; a hedge and a river held together
+editing their shared fields; the export dialog ticking the tabletop file for
+a hedged map; the round trip pixel for pixel; then the wharf-board, fan-sett
+and kelp-wrack textures tiling and flooring rooms, and the eight harbour
+symbols placed with the real tools), `paths.mjs` (the
 path kinds: a battle map's Path tool saying where to get a paths layer, +
 adding one under the stamps as one step with undo and redo, the palette, all
 ten kinds in the Kind list, Sharp corners offered and ticked for a fence, each

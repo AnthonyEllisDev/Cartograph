@@ -35,6 +35,7 @@
     "hexpaint": "node test/hexpaint.mjs",
     "arms": "node test/arms.mjs",
     "paths": "node test/paths.mjs",
+    "barriers": "node test/barriers.mjs",
     "demo": "node test/demo.mjs"
   },
   "devDependencies": {

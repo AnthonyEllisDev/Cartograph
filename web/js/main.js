@@ -210,7 +210,10 @@ async function exportDialog() {
   const keyFile = el('input', { type: 'checkbox' }); keyFile.checked = true;
   const noteCount = key.reduce((n, sct) => n + sct.entries.length, 0);
   const vtt = el('input', { type: 'checkbox' });
-  vtt.checked = !!(walls && walls.ops.length);
+  // A garden walled in hedges has sight lines to carry even with no walls
+  // layer, so a blocking path counts as much as a wall does.
+  const hedged = app.doc.layers.some((l) => l.kind === 'paths' && l.ops.some(R.pathBlocks));
+  vtt.checked = !!(walls && walls.ops.length) || hedged;
   // Two pictures of one map: the GM's with everything, and the one the players
   // are shown. Unticked by default, so an export is still one file.
   const players = el('input', { type: 'checkbox', dataset: { export: 'players' } });
@@ -236,7 +239,7 @@ async function exportDialog() {
       playersNote,
       el('label', { class: 'check' }, [download, el('span', { text: 'Also download a copy' })]),
       el('label', { class: 'check' }, [vtt, el('span', {
-        text: 'Also write a Universal VTT file' + (walls ? '' : ' (this map has no walls layer)') })]),
+        text: 'Also write a Universal VTT file' + (walls || hedged ? '' : ' (this map has no walls layer)') })]),
       note,
       // The format has no field for a hex grid, so saying nothing would mean
       // shipping a square-gridded scene and letting them find out.
@@ -246,7 +249,7 @@ async function exportDialog() {
         + 'the hex grid type once on the tabletop side after importing.' }) : null,
       el('p', { class: 'muted', text:
         'A copy is always written to the exports folder next to the program. The .dd2vtt file ' +
-        'carries the walls, doors and light sources as data, so a virtual tabletop imports the ' +
+        'carries the walls, doors, light-blocking hedges and light sources as data, so a virtual tabletop imports the ' +
         'map with its line of sight already built. Its image is written without the darkness, ' +
         'because a tabletop that lights an already-lit map washes it out.' }),
     ]),
