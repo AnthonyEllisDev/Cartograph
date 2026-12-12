@@ -395,7 +395,7 @@ const art = await p.evaluate(async () => {
   const starter = j.packs.find((k) => k.id === 'starter');
   return { ids: starter.assets.map((a) => a.id), version: starter.artVersion };
 });
-t('the starter pack is at art version 14', art.version === 14, art.version);
+t('the starter pack is at art version 14 or later', art.version >= 14, art.version);
 
 await newMap(p, { name: 'Harbour Art Check', kind: 'battle', size: '20x15' });
 const lib = await p.evaluate(async ([tex, st]) => {

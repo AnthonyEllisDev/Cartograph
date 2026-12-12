@@ -110,6 +110,7 @@ test/hexpaint.mjs     48 more, for Hex paint and the hex-crawl art
 test/arms.mjs         48 more, for coats of arms and the keep art
 test/paths.mjs        41 more, for fences, hedges, cliffs and the garden art
 test/barriers.mjs     44 more, for paths that block the light and the harbour art
+test/citywall.mjs     41 more, for city walls with towers and the siege art
 docs/DAILY-LOG.md     what changed, day by day
 EXTENSIONS.md         how to write your own extension
 ASSETS.md             how to add your own art
@@ -210,6 +211,20 @@ routes never block. A hedge drawn before this existed keeps lighting as it
 did; tick the box to make it cast. The shadow starts at the middle of the
 line, as a wall's does, and a path blocks sight and light alike -- there is
 no "blocks movement but not sight" setting.
+
+A **city wall** is the curtain wall round a town: a broad wall with a walk
+along its top, battlements along its outer edge, and round towers at both
+ends, at every corner and shared out evenly between -- *Towers every* (in the
+Path tool and the Selected panel) sets roughly how many wall-widths apart,
+and 0 leaves only the ends and the corners. The battlements face the left of
+the way it was drawn, so a town walled clockwise faces its enemies; *Run it
+the other way* turns them round, and mirroring the wall with the Select tool
+keeps them facing out. It is sharp-cornered and blocks light and sight by
+default, like a stone wall, and it can be made as wide as a battle map's ten
+feet (160 px, where every other kind stops at 60), or kept narrow round a town
+on a region map. A tower can be clicked to pick its wall up. Gatehouses are
+not drawn yet: end one run of wall either side of the gate, and the two end
+towers flank it.
 
 Or let the land decide where they go: **Generate rivers…** at the top of the
 Path panel (and in the command palette) runs rivers downhill over whatever is
@@ -811,6 +826,18 @@ with four or six bars, a net hung to dry on its rack, a fishmonger's slab on
 ice with baskets beside it, and a coil of rope, three variants of each and
 drawn to the battle-map scale.
 
+For a siege there are **churned mud**, cut by the siege train's wheel ruts
+with rain lying in them and trodden by boots and hooves, and **trampled
+snow**, white between the paths a camp has walked and the mud showing
+through them, among the land textures, and **charred boards**, a floor after
+the fire, burnt to charcoal in places and crazed into blocks, among the
+floors; and under *siege* in the stamp picker a trebuchet (its arm swung to
+a different angle each time, a stone in the sling), a ballista with bolts
+beside it, a battering ram under its roof of hides, a siege tower with its
+drawbridge raised, a mantlet to shoot from behind, a wicker gabion of earth,
+a cheval de frise and a pile of stone shot, three variants of each and drawn
+to the battle-map scale. City walls to besiege are a path kind, above.
+
 ## Adding your own art
 
 See [ASSETS.md](ASSETS.md). Short version: drop a folder of PNGs into
@@ -890,7 +917,18 @@ settings surviving a restart, presets round-tripping, the history panel winding
 a map back and replaying it to exactly the same pixels, the scale bar, and the
 extension host loading all three examples and rendering a custom layer kind.
 
-There are narrower scripts beside it, 1,413 assertions in all: `barriers.mjs`
+There are narrower scripts beside it, 1,454 assertions in all: `citywall.mjs`
+(city walls: the kind offered with Towers every, sharp, blocking and up to
+160 px wide; a drawn wall written with its towers as one step; towers at the
+ends, the shared corner and evenly between, and only the ends and corners at
+0; a tower standing out past the wall and nothing between; the battlements
+on the left of the way it was drawn, turned by Run it the other way and kept
+facing out by a mirror; Towers every in the Selected panel as one step with
+undo; a tower clicked picking up its wall; the torch's shadow and the
+tabletop file; a hedge made a city wall; a set with a hedge leaving the field
+out; the map reloading pixel-identical; and the siege art: three textures
+that tile and floor a room, and eight symbols, three variants of each, placed
+with the Stamp tool), `barriers.mjs`
 (paths that block the light: the option offered for a hedge and ticked, for a
 fence and unticked, and not for a river; a drawn hedge throwing a shadow
 behind it and leaving the near side as it was; the hedge in the export's

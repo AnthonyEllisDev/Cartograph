@@ -5,6 +5,108 @@ starts, so it knows what has already been done and does not do it twice.
 
 ---
 
+## 2026-12-12 -- city walls with towers, and the siege art
+
+Anthony's working copy matched `origin/main` byte for byte across all 109
+tracked source files (every one staged and compared; the only difference
+seen was the clone's own `package.json`, rewritten by `npm install` here and
+put back before anything else). A feature day.
+
+**Baseline: green.** Every suite passed before anything was changed, against
+a pristine clone on port 7871 while today's work went into a second clone on
+7872: 1,413 of 1,413 across the thirty-seven suites, plus `battle` and
+`demo`. (`pro` now reports 25, not the 24 the daily brief lists.)
+
+**Review.** `node --check` on every module, extension and test,
+`py_compile` on every Python file, the non-ASCII scan (nothing new outside
+comments and UI strings), the `layer.visible`/`layer.opacity` grep in
+`render.js` (none), the Origin check in `server/http.py` and the export
+route's `under()` (both in place). The reading went to what today's feature
+touches -- `PATH_STYLES`, `PATH_PRESETS` and the two places the kinds are
+listed, the Selected panel's path fields, the Select tool's pick reach,
+`transform.js`'s handling of sided paths -- and to `hexpaint.js`, which had
+only been read on the day it was written. Nothing in the existing tree was
+found broken. Two things noted and left: every tool's `targetLayer` will
+draw on a hidden layer (long-standing and consistent, so a design question
+rather than a bug); and a 140-px city wall turned into a hedge in the
+Selected panel keeps its width, which the hedge's 60-px slider then cannot
+show until it is touched.
+
+**The feature: city walls with towers.** Research: Wonderdraft's and
+Inkarnate's users build town walls from bought "modular ramparts" asset
+packs, and a recurring forum question is how to draw walls and gates at all;
+Dungeondraft does it with path textures. Cartograph had fences, hedges,
+stone walls and palisades as path kinds since 12-10, and yesterday's
+blocking paths, but nothing to wall a town with. Passed over: elevation (too
+large to finish properly in a day alongside the art), river names and arms
+on settlement labels (smaller and less asked for), "blocks movement but not
+sight" (no field for it in the tabletop format).
+
+- `PATH_STYLES.citywall` (*City wall*): `barrier: true`, `sided: true`,
+  and a new flag `towered: true`. Drawn as a shadow, an inked wall, a paler
+  wall-walk down the middle, merlons along the outer edge a merlon apart,
+  and round towers (radius 1.15 widths) with a crenellated rim, lit
+  north-west like the symbols. The battlements face the *left* of the way it
+  was drawn, so a town walled clockwise faces out; *Run it the other way*
+  turns them, and `transform.js` already flips a `sided` kind on a mirror.
+- `cityTowers(item, pts, poly, w)` (exported): both ends, every corner of a
+  sharp wall, and each run shared out evenly at about `towers` widths (0 for
+  ends and corners only), the shared corner counted once, a run's far end
+  added when `walkLine` loses it to rounding. A positive spacing under one
+  width is raised to one, so a hand-edited 0.001 cannot ask for fifty
+  thousand towers.
+- `item.towers` is written by the tool for this kind only, from
+  `towers_citywall` (default 10). The renderer's fallback of 10 serves a
+  hedge turned into a city wall in the Selected panel. *Towers every* appears
+  in the tool and the Selected panel only where `towered` is set, so set
+  editing (by key since yesterday) leaves it out of a mixed set.
+- `pathWidthMax(style)` in `render.js`: 160 for a towered kind, 60 for the
+  rest, used by both width sliders -- a battle map's ten-foot curtain wall is
+  140 px. The Select tool's pick reach for a towered path is 1.15 widths, so
+  clicking a tower picks up its wall.
+- Lighting and the tabletop export come free from `barrier`: the wall casts
+  from its centre line and goes to `objects_line_of_sight`. No extension API
+  change; `API_VERSION` stays 1.
+
+Limits (in the README too): no gatehouse yet -- end a run either side of the
+gate and its end towers flank it; towers are drawn but do not cast their own
+round shadows (the wall's line does); towers are round only.
+
+**Art version 15.** Per Anthony's note of 2026-10-06, for a siege, to go with
+the walls. Textures: `churned-mud` (*Churned Mud*, land: boot and hoof prints
+in worked mud, wheel ruts that fade in and out with rain lying in their
+deepest stretches), `trampled-snow` (*Trampled Snow*, land: paths of paired
+prints wandering across snow, grey where trodden, mud showing through) and
+`charred-boards` (*Charred Boards*, floor: boards scorched to their own
+depth, the worst crazed into blocks of charcoal with ash in the cracks). New
+helpers `_footprint`, `_churned`, `_slush`, `_charred`. The first mud had
+round puddles that read as stones and unbroken ruts that read as contour
+lines; the next had the ruts so faded that one fragment became a repeating
+motif; the first char was grey and striped like a metal grating. Stamps, new
+group `siege` (in `VARIED`), battle scale: `trebuchet ballista battering-ram
+siege-tower mantlet gabion cheval-de-frise shot-pile`. New constants
+`SIEGE_HIDE SIEGE_HIDE_DARK SHOT EARTH` and helpers `_beam`, `_wheel` -- the
+first draft named the hide colour `HIDE`, which would have repainted the
+tanning rack (it already uses that name); caught by a duplicate-name scan
+before any bake. The first shot pile was clipped by its own canvas. Old and
+new bakes at the same seed: all 429 old files byte-identical; 456 assets at
+v15. `ASSETS.md` now says fifty-nine textures and a hundred and forty-one
+symbols. `barriers.mjs` asserted the pack was at *exactly* version 14; it now
+asserts 14 or later, as every older art suite does.
+
+**Tests.** New suite `citywall.mjs`, 41 checks (`npm run citywall`). Proved
+against broken code: with `sided` taken off the kind, the two mirror checks
+fail. Screenshots looked at: the three textures tiled 2 x 2 and the mud 4 x 2;
+a contact sheet of all 24 siege symbol variants on churned mud; a sharp and a
+curved city wall at 2x, battlements outward; a lit battle map with a torch
+inside the wall and the shadow falling outside it; and a siege map floored
+with the three textures and the eight symbols stamped on it.
+Two full rounds of all thirty-eight suites after the change, back to back:
+both green and identical, 1,454 of 1,454, plus `battle` and `demo` with no
+errors.
+
+---
+
 ## 2026-12-11 -- hedges and walls that stop the light, and the harbour art
 
 Anthony's working copy matched `origin/main` byte for byte across all 108

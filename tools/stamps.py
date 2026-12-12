@@ -3762,6 +3762,268 @@ def rope_coil(rng):
     return _svg(w, h, "".join(parts))
 
 
+# ------------------------------------------------------------------ the siege
+#
+# What an army brings to a city wall, at battle scale and seen from above
+# like the furnishings: the engines that throw and shoot, the ram under its
+# roof, the tower that is wheeled up to the parapet, the wheeled shields the
+# archers shelter behind, wicker gabions of earth, a spiked barrier to stop a
+# charge, and a pile of shot for the trebuchet. Added 2026-12-12 (art version
+# 15), with the city wall path kind and the churned mud it stands on.
+
+SIEGE_HIDE = "#a08060"
+SIEGE_HIDE_DARK = "#74583e"
+SHOT = "#9c968a"
+EARTH = "#6e5a40"
+
+
+def _beam(x0, y0, x1, y1, width, colour, ink=INK):
+    """A squared timber from above: an inked edge, the face, a lit arris."""
+    return ('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="%.1f" stroke-linecap="butt"/>'
+            '<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="%.1f" stroke-linecap="butt"/>'
+            % (x0, y0, x1, y1, ink, width + 2, x0, y0, x1, y1, colour, width))
+
+
+def _wheel(cx, cy, length, width, colour):
+    """A cartwheel seen from above: a narrow rim on edge, its hub sticking out."""
+    return ('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="2" fill="%s" stroke="%s" stroke-width="1.1"/>'
+            '<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="%s" opacity="0.5"/>'
+            % (cx - length / 2, cy - width / 2, length, width, colour, INK,
+               cx - length / 2 + 2, cy - width / 2 + 1, length - 4, width * 0.35, _shade_hex(colour, 0.25)))
+
+
+def trebuchet(rng):
+    w, h = 150, 210
+    body, light, dark = _wood(rng)
+    swing = rng.uniform(-0.35, 0.35)
+    parts = ['<rect x="22" y="44" width="112" height="132" fill="%s" opacity="0.22"/>' % SHADOW]
+    # The base: two long sills and the cross-pieces that tie them, the
+    # A-frames standing up from the middle of each sill to the axle.
+    for x in (28, 122):
+        parts.append(_beam(x, 40, x, 172, 9, dark))
+    for y in (46, 106, 166):
+        parts.append(_beam(24, y, 126, y, 7, body))
+    for x in (28, 122):
+        parts.append(_beam(x, 70, x, 142, 6, light))
+    parts.append(_beam(20, 106, 130, 106, 6, dark))
+    # The arm, pivoted on the axle: the short end carries the counterweight
+    # box, the long end the sling and its stone.
+    cx, cy = 75, 106
+    ax, ay = math.sin(swing), -math.cos(swing)
+    long_x, long_y = cx + ax * 96, cy + ay * 96
+    short_x, short_y = cx - ax * 34, cy - ay * 34
+    parts.append(_beam(short_x, short_y, long_x, long_y, 7, light))
+    parts.append('<g transform="rotate(%.1f %.1f %.1f)">' % (math.degrees(swing), short_x, short_y))
+    parts.append('<rect x="%.1f" y="%.1f" width="40" height="30" fill="%s" stroke="%s" stroke-width="1.3"/>'
+                 % (short_x - 20, short_y - 6, dark, INK))
+    parts.append(_boards(short_x - 20, short_y - 6, 40, 30, 4, False, INK_SOFT))
+    for k in range(6):
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="0.6"/>'
+                     % (short_x - 14 + (k % 3) * 14 + rng.uniform(-2, 2), short_y + 2 + (k // 3) * 11,
+                        rng.uniform(3.5, 5), SHOT, INK))
+    parts.append('</g>')
+    parts.append('<circle cx="%.1f" cy="%.1f" r="4" fill="%s" stroke="%s" stroke-width="0.8"/>' % (cx, cy, IRON, INK))
+    # The sling hangs back from the tip along the trough, a stone in its pouch.
+    sx, sy = long_x + rng.uniform(-6, 6), long_y + 18
+    parts.append('<path d="M%.1f,%.1f Q%.1f,%.1f %.1f,%.1f" stroke="%s" stroke-width="1.3"/>'
+                 % (long_x, long_y, long_x - 8, (long_y + sy) / 2, sx, sy, ROPE))
+    parts.append('<circle cx="%.1f" cy="%.1f" r="6" fill="%s" stroke="%s" stroke-width="1"/>' % (sx, sy, SHOT, INK))
+    parts.append('<circle cx="%.1f" cy="%.1f" r="2.5" fill="#c8c2b6"/>' % (sx - 1.5, sy - 1.5))
+    return _svg(w, h, "".join(parts))
+
+
+def ballista(rng):
+    w, h = 112, 112
+    body, light, dark = _wood(rng)
+    parts = ['<circle cx="60" cy="62" r="40" fill="%s" opacity="0.2"/>' % SHADOW]
+    # A three-legged stand, then the stock lying along it, the bow across the
+    # front with its string drawn back, and a bolt in the groove.
+    for a in (math.pi / 2, math.pi / 2 + 2.1, math.pi / 2 - 2.1):
+        parts.append(_beam(56, 60, 56 + math.cos(a) * 40, 60 + math.sin(a) * 40, 5, dark))
+    parts.append(_beam(56, 12, 56, 100, 9, body))
+    bow = 'M14,%.1f Q56,%.1f 98,%.1f' % (26, 4, 26)
+    parts.append('<path d="%s" stroke="%s" stroke-width="7"/>' % (bow, INK))
+    parts.append('<path d="%s" stroke="%s" stroke-width="4.5"/>' % (bow, light))
+    draw = rng.uniform(56, 70)
+    parts.append('<path d="M14,26 L56,%.1f L98,26" stroke="%s" stroke-width="1"/>' % (draw, HEMP_DARK))
+    parts.append('<line x1="56" y1="%.1f" x2="56" y2="2" stroke="%s" stroke-width="2.4"/>' % (draw, IRON))
+    parts.append('<path d="M52,6 L56,-2 L60,6 Z" fill="%s" stroke="%s" stroke-width="0.6"/>' % (IRON, INK))
+    # The winch at the back that draws it.
+    parts.append('<rect x="40" y="88" width="32" height="8" rx="2" fill="%s" stroke="%s" stroke-width="1"/>' % (light, INK))
+    for x in (38, 74):
+        parts.append('<line x1="%d" y1="86" x2="%d" y2="98" stroke="%s" stroke-width="2.5"/>' % (x, x, IRON))
+    if rng.random() < 0.6:
+        # Spare bolts laid beside it.
+        for k in range(rng.randint(2, 4)):
+            y = 70 + k * 5
+            parts.append('<line x1="82" y1="%d" x2="108" y2="%d" stroke="%s" stroke-width="1.6"/>' % (y, y - 4, body))
+            parts.append('<path d="M108,%d l3,-1 l-2,3 z" fill="%s"/>' % (y - 4, IRON))
+    return _svg(w, h, "".join(parts))
+
+
+def battering_ram(rng):
+    w, h = 176, 92
+    body, light, dark = _wood(rng)
+    parts = ['<rect x="18" y="12" width="150" height="78" rx="4" fill="%s" opacity="0.22"/>' % SHADOW]
+    # Wheels under the eaves, then the iron-shod head of the ram poking out
+    # of the front, then the pitched roof of wet hides that keeps fire and
+    # stones off the crew.
+    for x in (36, 90, 132):
+        for y in (8, 84):
+            parts.append(_wheel(x, y, 22, 7, dark))
+    parts.append(_beam(4, 46, 40, 46, 12, dark))
+    parts.append('<path d="M-2,38 L10,38 L10,54 L-2,54 Q-6,46 -2,38 Z" fill="%s" stroke="%s" stroke-width="1.2"/>' % (IRON, INK))
+    hide = rng.choice((SIEGE_HIDE, SIEGE_HIDE_DARK, light))
+    parts.append('<rect x="20" y="12" width="144" height="68" rx="3" fill="%s" stroke="%s" stroke-width="1.4"/>' % (hide, INK))
+    parts.append('<rect x="20" y="12" width="144" height="34" rx="3" fill="%s" opacity="0.35"/>' % _shade_hex(hide, 0.3))
+    parts.append('<line x1="20" y1="46" x2="164" y2="46" stroke="%s" stroke-width="2"/>' % INK)
+    # The hides lapped over the ridge, pegged at their corners.
+    x = 20
+    while x < 160:
+        hw = rng.uniform(20, 30)
+        hw = min(hw, 164 - x)
+        parts.append('<line x1="%.1f" y1="13" x2="%.1f" y2="79" stroke="%s" stroke-width="0.9" opacity="0.6"/>' % (x + hw, x + hw, INK_SOFT))
+        for y in (16, 76):
+            parts.append('<circle cx="%.1f" cy="%d" r="1.3" fill="%s"/>' % (x + hw - 3, y, IRON))
+        x += hw
+    return _svg(w, h, "".join(parts))
+
+
+def siege_tower(rng):
+    w, h = 140, 168
+    body, light, dark = _wood(rng)
+    parts = ['<rect x="14" y="14" width="124" height="150" fill="%s" opacity="0.25"/>' % SHADOW]
+    # From the top: the fighting platform, boarded, behind a parapet of hides
+    # on three sides; the drawbridge folded up against the front; the wheels
+    # just showing beyond the base.
+    for x in (6, 128):
+        for y in (40, 128):
+            parts.append(_wheel(x, y, 7, 24, dark))
+    parts.append('<rect x="10" y="22" width="120" height="132" fill="%s" stroke="%s" stroke-width="1.4"/>' % (body, INK))
+    parts.append(_boards(10, 22, 120, 132, 8, True, dark))
+    hide = rng.choice((SIEGE_HIDE, SIEGE_HIDE_DARK))
+    parts.append('<path d="M10,22 L10,154 L130,154 L130,22" stroke="%s" stroke-width="9" stroke-linecap="butt"/>' % INK)
+    parts.append('<path d="M10,22 L10,154 L130,154 L130,22" stroke="%s" stroke-width="7" stroke-linecap="butt"/>' % hide)
+    for y in range(30, 150, 12):
+        for x in (10, 130):
+            parts.append('<line x1="%d" y1="%d" x2="%d" y2="%d" stroke="%s" stroke-width="0.8" opacity="0.6"/>' % (x - 3, y, x + 3, y, INK_SOFT))
+    # The drawbridge, raised: a heavy boarded flap across the front with
+    # its chains running back to the posts.
+    parts.append('<rect x="14" y="6" width="112" height="20" fill="%s" stroke="%s" stroke-width="1.4"/>' % (light, INK))
+    parts.append(_boards(14, 6, 112, 20, 7, False, dark))
+    for x in (20, 120):
+        parts.append('<line x1="%d" y1="16" x2="%d" y2="40" stroke="%s" stroke-width="1.4" stroke-dasharray="2 1.5"/>' % (x, x, IRON))
+    # A ladder hatch down to the stage below.
+    hx, hy = rng.choice((30, 92)), rng.choice((110, 124))
+    parts.append('<rect x="%d" y="%d" width="20" height="20" fill="%s" stroke="%s" stroke-width="1.1"/>' % (hx, hy, TAR, INK))
+    for k in range(1, 4):
+        parts.append('<line x1="%d" y1="%d" x2="%d" y2="%d" stroke="%s" stroke-width="1.6"/>' % (hx + 3, hy + k * 5, hx + 17, hy + k * 5, light))
+    return _svg(w, h, "".join(parts))
+
+
+def mantlet(rng):
+    w, h = 112, 56
+    body, light, dark = _wood(rng)
+    curve = rng.uniform(4, 12)
+    parts = ['<path d="M8,%.1f Q56,%.1f 104,%.1f L104,%.1f Q56,%.1f 8,%.1f Z" fill="%s" opacity="0.25"/>'
+             % (16, 4 - curve + 6, 16, 26, 14 - curve + 6, 26, SHADOW)]
+    # A wheeled screen of planks, bowed towards the wall, with a prop behind
+    # and a slit to shoot through.
+    for x in (20, 92):
+        parts.append(_wheel(x, 30, 18, 6, dark))
+        parts.append(_beam(x, 18, x + rng.uniform(-4, 4), 50, 4, dark))
+    front = 'M4,%.1f Q56,%.1f 108,%.1f' % (14, 14 - curve * 2, 14)
+    parts.append('<path d="%s" stroke="%s" stroke-width="12" stroke-linecap="butt"/>' % (front, INK))
+    parts.append('<path d="%s" stroke="%s" stroke-width="10" stroke-linecap="butt"/>' % (front, body))
+    parts.append('<path d="%s" stroke="%s" stroke-width="3" stroke-linecap="butt" transform="translate(0,-3)" opacity="0.7"/>' % (front, light))
+    for k in range(1, 9):
+        x = 4 + k * 104 / 9
+        t = x / 112
+        y = 14 * (1 - t) ** 2 + 2 * (1 - t) * t * (14 - curve * 2) + t * t * 14
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.9"/>' % (x, y - 5, x, y + 5, dark))
+    slit = rng.uniform(40, 66)
+    parts.append('<rect x="%.1f" y="%.1f" width="7" height="11" fill="%s"/>' % (slit, 14 - curve * 1.5 - 5.5, TAR))
+    return _svg(w, h, "".join(parts))
+
+
+def gabion(rng):
+    w = h = 52
+    r = rng.uniform(19, 22)
+    parts = ['<circle cx="28" cy="28" r="%.1f" fill="%s" opacity="0.3"/>' % (r, SHADOW)]
+    # A wicker basket filled with earth, the weave round its rim and the
+    # stakes it is woven on standing proud.
+    parts.append('<circle cx="25" cy="25" r="%.1f" fill="%s" stroke="%s" stroke-width="1.3"/>' % (r, WICKER, INK))
+    for k in range(int(r * 2)):
+        a = k / int(r * 2) * 2 * math.pi
+        x, y = 25 + math.cos(a) * (r - 2.5), 25 + math.sin(a) * (r - 2.5)
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.6" opacity="0.8"/>'
+                     % (x - math.sin(a) * 2, y + math.cos(a) * 2, x + math.sin(a) * 2, y - math.cos(a) * 2,
+                        WICKER_DARK if k % 2 else _shade_hex(WICKER, 0.2)))
+    parts.append('<circle cx="25" cy="25" r="%.1f" fill="%s" stroke="%s" stroke-width="0.8"/>' % (r - 5, EARTH, INK_SOFT))
+    for k in range(rng.randint(5, 9)):
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s"/>'
+                     % (25 + rng.uniform(-r + 8, r - 8), 25 + rng.uniform(-r + 8, r - 8), rng.uniform(1, 2.4),
+                        rng.choice((_shade_hex(EARTH, 0.3), _shade_hex(EARTH, -0.3), STONE))))
+    for k in range(8):
+        a = k * math.pi / 4 + 0.2
+        parts.append('<circle cx="%.1f" cy="%.1f" r="1.8" fill="%s" stroke="%s" stroke-width="0.5"/>'
+                     % (25 + math.cos(a) * (r - 2.5), 25 + math.sin(a) * (r - 2.5), WOOD_LIGHT, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def cheval_de_frise(rng):
+    w, h = 172, 72
+    body, light, dark = _wood(rng)
+    parts = ['<rect x="10" y="30" width="160" height="16" rx="6" fill="%s" opacity="0.25"/>' % SHADOW]
+    # A log with sharpened stakes driven through it both ways, so whichever
+    # way it is rolled the points face the charge. From above the stakes
+    # cross it in pairs, each pair splayed.
+    n = rng.randint(6, 8)
+    for k in range(n):
+        x = 16 + k * (140 / (n - 1))
+        sp = rng.uniform(12, 18)
+        for s in (-1, 1):
+            x0, x1 = x - sp * 0.5 * s, x + sp * 0.5 * s
+            parts.append('<line x1="%.1f" y1="4" x2="%.1f" y2="68" stroke="%s" stroke-width="5"/>' % (x0, x1, INK))
+            parts.append('<line x1="%.1f" y1="4" x2="%.1f" y2="68" stroke="%s" stroke-width="3.2"/>' % (x0, x1, light))
+            for (px_, py_), (qx, qy) in (((x0, 4), (x1, 68)), ((x1, 68), (x0, 4))):
+                dx, dy = px_ - qx, py_ - qy
+                ln = math.hypot(dx, dy)
+                parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2.2"/>'
+                             % (px_, py_, px_ - dx / ln * 7, py_ - dy / ln * 7, "#e6d2a8"))
+    parts.append(_beam(4, 36, 164, 36, 12, dark))
+    parts.append('<line x1="4" y1="32" x2="164" y2="32" stroke="%s" stroke-width="2" opacity="0.6"/>' % light)
+    for x in (4, 164):
+        parts.append('<ellipse cx="%d" cy="36" rx="3" ry="6.5" fill="%s" stroke="%s" stroke-width="1"/>' % (x, light, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def shot_pile(rng):
+    w, h = 112, 92
+    parts = ['<ellipse cx="60" cy="50" rx="52" ry="40" fill="%s" opacity="0.22"/>' % SHADOW]
+    # Dressed stone shot heaped in a pyramid: the bottom course widest, each
+    # ball lit on its north-west shoulder, the top one sitting in the hollow
+    # between the four below it.
+    r = rng.uniform(8.5, 10)
+    rows = [(5, 4), (4, 3), (3, 2), (2, 1)]
+    if rng.random() < 0.5:
+        rows = rows[:3]
+    for layer, (cols, nrows) in enumerate(rows):
+        off = layer * r
+        for j in range(nrows):
+            for i in range(cols):
+                x = 8 + r + off + i * r * 2
+                y = 8 + r + off + j * r * 2
+                # Each course a little lighter than the one it sits on: nearer
+                # the sky, and it is what makes a heap read as a heap.
+                c = _shade_hex(SHOT, rng.uniform(-0.12, 0.04) + layer * 0.1 - 0.1)
+                parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="1"/>' % (x, y, r, c, INK))
+                parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="#d4cec2" opacity="0.6"/>' % (x - r * 0.35, y - r * 0.35, r * 0.35))
+                if layer < len(rows) - 1:
+                    parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.18"/>' % (x + 2, y + 2, r, SHADOW))
+    return _svg(w, h, "".join(parts))
+
+
 CATALOGUE = [
     ("mountain-peak", "Mountain", "terrain", lambda r: mountain(r, False, 1)),
     ("mountain-range", "Mountain Range", "terrain", lambda r: mountain(r, False, 3)),
@@ -3896,12 +4158,20 @@ CATALOGUE = [
     ("net-rack", "Net Drying Rack", "harbour", net_rack),
     ("fish-stall", "Fish Stall", "harbour", fish_stall),
     ("rope-coil", "Coil of Rope", "harbour", rope_coil),
+    ("trebuchet", "Trebuchet", "siege", trebuchet),
+    ("ballista", "Ballista", "siege", ballista),
+    ("battering-ram", "Battering Ram", "siege", battering_ram),
+    ("siege-tower", "Siege Tower", "siege", siege_tower),
+    ("mantlet", "Mantlet", "siege", mantlet),
+    ("gabion", "Gabion", "siege", gabion),
+    ("cheval-de-frise", "Cheval de Frise", "siege", cheval_de_frise),
+    ("shot-pile", "Pile of Shot", "siege", shot_pile),
 ]
 
 # Symbols drawn in three random variants, which the Stamp tool mixes so a
 # scatter of them does not look stencilled.
 VARIED = ("terrain", "flora", "furnishing", "underground", "fittings", "camp", "coast", "farm", "river",
-          "town", "workshop", "wilds", "keep", "garden", "harbour")
+          "town", "workshop", "wilds", "keep", "garden", "harbour", "siege")
 
 
 def build(seed):

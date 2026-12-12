@@ -384,6 +384,25 @@ TERRAINS = {
         shell=[(232, 226, 212), (220, 200, 180), (206, 206, 214), (236, 220, 196)],
         ripples=5, tangles=16, shells=30,
         grain=[(140, (140, 124, 92), 0.14, 0.4, 1.0)]),
+    # Before the walls: the ground a besieging army churns to mud, the same
+    # ground under a winter siege, and the floor of a gatehouse after the
+    # fire. Added 2026-12-12 (art version 15), with the city wall path kind.
+    "churned-mud": dict(
+        group="land", label="Churned Mud", pattern="churned",
+        stops=[(70, 54, 38), (96, 76, 52), (122, 100, 70)],
+        water=[(110, 106, 94), (176, 178, 170)], ruts=2, prints=60,
+        grain=[(200, (58, 44, 30), 0.16, 1.0, 2.6), (80, (150, 132, 96), 0.14, 0.8, 2.0)]),
+    "trampled-snow": dict(
+        group="land", label="Trampled Snow", pattern="slush",
+        stops=[(206, 214, 222), (228, 234, 240), (246, 248, 252)],
+        mud=[(98, 84, 66), (128, 112, 92)], tracks=9, prints=30,
+        grain=[(60, (196, 206, 220), 0.25, 1.5, 4.0), (40, (255, 255, 255), 0.3, 0.6, 1.4)]),
+    "charred-boards": dict(
+        group="floor", label="Charred Boards", pattern="charred",
+        stops=[(70, 50, 36), (104, 74, 50), (136, 100, 68)],
+        char=(30, 26, 24), ash=(150, 146, 140), ember=(150, 64, 30), grout=(18, 14, 12),
+        boards=6,
+        grain=[(90, (170, 166, 160), 0.18, 0.5, 1.6), (40, (20, 16, 14), 0.2, 0.4, 1.1)]),
 }
 
 
@@ -1974,6 +1993,164 @@ def _wrack(spec, size, rng):
     return px
 
 
+def _footprint(px, size, x, y, a, length, rgb, alpha, hoof=False):
+    """One print pressed into soft ground: a boot's sole and heel, or a
+    horseshoe's crescent, its far edge darker where the ground was pushed
+    up. Drawn with _blob, so a print on the seam wraps."""
+    ca, sa = math.cos(a), math.sin(a)
+    if hoof:
+        r = length * 0.5
+        for k in range(9):
+            t = math.pi * (0.15 + 0.7 * k / 8)
+            bx = x + (math.cos(t + a - math.pi / 2)) * r
+            by = y + (math.sin(t + a - math.pi / 2)) * r
+            _blob(px, size, bx, by, length * 0.16, rgb, alpha, 0.4)
+        return
+    for k in range(5):
+        t = k / 4 - 0.5
+        w = length * (0.36 if t < 0.25 else 0.28)
+        _blob(px, size, x + ca * t * length, y + sa * t * length, w, rgb, alpha, 0.45)
+    _blob(px, size, x + ca * 0.48 * length, y + sa * 0.48 * length, length * 0.15, rgb, alpha, 0.45)
+
+
+def _churned(spec, size, rng):
+    """Ground an army has stood on: mud worked by boots and hooves, cut by
+    the ruts of the siege train's wheels, with rain lying grey in the low
+    places. The ruts run along x at a whole number of waves, so they carry
+    on over the seam."""
+    lo, mid, hi = spec["stops"]
+    field = warp(fbm(size, 5, 5, rng), size, fbm(size, 8, 3, rng), fbm(size, 8, 3, rng), size * 0.06)
+    px = bytearray(size * size * 4)
+    for i in range(size * size):
+        v = clamp(0.5 + (field[i] - 0.5) * 1.6)
+        _put(px, i, mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0))
+    dull, bright = spec["water"]
+    # Wheel ruts: pairs of grooves a cart's track apart, each a dark trough
+    # with the mud it threw up lit along its south lip. The wobble is a
+    # whole number of waves plus a wrapping noise, so the seam does not show
+    # and the ruts do not read as contour lines.
+    wob = fbm(size, 6, 2, rng)
+    for k in range(spec["ruts"]):
+        base = (k + 0.3 + rng.random() * 0.4) * size / spec["ruts"]
+        amp, phase, track = rng.uniform(3, 7), rng.random(), rng.uniform(18, 24)
+        for x in range(0, size * 2):
+            xx = x * 0.5
+            row = int(base) % size
+            w = wob[row * size + int(xx) % size]
+            yy = base + amp * math.sin(2 * math.pi * (xx / size + phase)) + (w - 0.5) * 8
+            # Fading in and out along the way: a rut unbroken across every
+            # tile is a stripe, and a stripe is what shows a tile's repeat.
+            depth = clamp(0.3 + (w - 0.45) * 1.6)
+            for off in (0.0, track + (w - 0.5) * 3):
+                _blob(px, size, xx, yy + off + 5.5, 3.5, _shade(hi, 0.12), 0.1 * depth, 0.9)
+                _blob(px, size, xx, yy + off, 5.0, _shade(lo, -0.4), 0.12 * depth, 0.9)
+                # Rain lies in the deepest stretches of a rut, grey with the
+                # sky, rather than in round pools that read as stones.
+                if w > 0.6:
+                    _blob(px, size, xx, yy + off, 3.2, dull, 0.3, 0.5)
+                    _blob(px, size, xx, yy + off + 1.0, 1.4, bright, 0.12, 0.8)
+    for _ in range(spec["prints"]):
+        x, y = rng.random() * size, rng.random() * size
+        a = rng.uniform(0, 2 * math.pi)
+        hoof = rng.random() < 0.35
+        ln = rng.uniform(8, 10) if hoof else rng.uniform(11, 14)
+        _footprint(px, size, x + 1.0, y + 1.1, a, ln, _shade(hi, 0.15), 0.3, hoof)
+        _footprint(px, size, x, y, a, ln, _shade(lo, -0.3), 0.35, hoof)
+    return px
+
+
+def _slush(spec, size, rng):
+    """Snow that a camp has walked about in: still white between the paths,
+    trodden grey along them, and the mud showing through where the traffic
+    was heaviest. A path is a wandering line of paired prints that wraps."""
+    lo, mid, hi = spec["stops"]
+    field = fbm(size, 4, 5, rng)
+    px = bytearray(size * size * 4)
+    for i in range(size * size):
+        v = clamp(0.5 + (field[i] - 0.5) * 1.2)
+        _put(px, i, mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0))
+    mud_dark, mud_light = spec["mud"]
+    for _t in range(spec["tracks"]):
+        x, y = rng.random() * size, rng.random() * size
+        a = rng.uniform(0, 2 * math.pi)
+        steps = rng.randint(int(size / 14), int(size / 7))
+        for s in range(steps):
+            a += rng.uniform(-0.18, 0.18)
+            x, y = x + math.cos(a) * 5, y + math.sin(a) * 5
+            # The trodden band, grey; mud only where it has been walked thin.
+            _blob(px, size, x, y, 12, _shade(lo, -0.12), 0.22, 0.95)
+            if rng.random() < 0.12:
+                _blob(px, size, x + rng.uniform(-3, 3), y + rng.uniform(-3, 3), rng.uniform(5, 9),
+                      rng.choice((mud_dark, mud_light)), 0.35, 0.85)
+            if s % 2 == 0:
+                side = 1 if s % 4 == 0 else -1
+                fx, fy = x - math.sin(a) * 3 * side, y + math.cos(a) * 3 * side
+                _footprint(px, size, fx + 0.8, fy + 0.8, a, 11, (150, 166, 192), 0.45)
+                _footprint(px, size, fx, fy, a, 11, _shade(lo, -0.2), 0.5)
+    # Scattered single prints between the paths, blue-shadowed as snow is.
+    for _ in range(spec["prints"]):
+        x, y = rng.random() * size, rng.random() * size
+        _footprint(px, size, x, y, rng.uniform(0, 2 * math.pi), rng.uniform(10, 12),
+                   (176, 190, 210), 0.45, rng.random() < 0.2)
+    return px
+
+
+def _charred(spec, size, rng):
+    """Floorboards after the fire: each board burnt to its own depth, the
+    worst of them crazed into the square blocks of charcoal that burnt wood
+    splits into, with ash lying in the cracks and drifted over the floor.
+    The blocks along a board are a whole number across, so the tile wraps."""
+    lo, mid, hi = spec["stops"]
+    n = spec["boards"]
+    bh = size / n
+    boards = []
+    for _ in range(n):
+        joints = sorted(rng.uniform(0, size) for _ in range(rng.choice((0, 1, 1, 2))))
+        cells = rng.choice((9, 10, 11, 12))
+        boards.append((joints, rng.random(), rng.uniform(0, 1), cells,
+                       [rng.uniform(-0.25, 0.25) for _ in range(cells)]))
+    burn = warp(fbm(size, 3, 4, rng), size, fbm(size, 8, 2, rng), fbm(size, 8, 2, rng), size * 0.05)
+    wave = fbm(size, 8, 3, rng)
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        b = int(y / bh) % n
+        joints, t, phase, cells, jig = boards[b]
+        yy = y - b * bh
+        for x in range(size):
+            i = y * size + x
+            if yy < 1.4 or any(_wrap_gap(x, j, size) < 1.0 for j in joints):
+                _put(px, i, spec["grout"])
+                continue
+            g = 0.5 + 0.5 * math.sin(2 * math.pi * (yy / bh * 2.0 + phase + (wave[i] - 0.5) * 2.0))
+            v = clamp(0.5 + (t - 0.5) * 0.5 - (g ** 6) * 0.3)
+            wood = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+            # How burnt: the fire's spread across the floor, plus the board's
+            # own luck. Past one half the wood is charcoal.
+            c = clamp((burn[i] - 0.5) * 2.2 + 0.25 + (t - 0.5) * 0.35)
+            if c < 0.55:
+                # Scorched first, darkening towards the char.
+                rgb = mix_rgb(wood, _shade(wood, -0.7), (c / 0.55) ** 1.6)
+            else:
+                k = int(x * cells / size) % cells
+                fx = x * cells / size - int(x * cells / size)
+                fy = yy / bh + jig[k]
+                crack = fx < 0.07 or abs(fy - 0.5) < 0.035
+                if crack:
+                    rgb = mix_rgb(spec["grout"], spec["ash"], 0.25)
+                else:
+                    # Each block lit along its north-west edge: alligatored
+                    # charcoal stands up in little pillows.
+                    rgb = _shade(spec["char"], (0.1 if fx < 0.3 else 0.0) + (wave[i] - 0.5) * 0.3)
+                    if c > 0.9 and wave[i] > 0.66:
+                        rgb = mix_rgb(rgb, spec["ember"], 0.3)
+            if yy < 2.4:
+                rgb = _shade(rgb, 0.08)
+            _put(px, i, rgb)
+    for _ in range(rng.randint(4, 7)):
+        _blob(px, size, rng.random() * size, rng.random() * size, rng.uniform(8, 18), spec["ash"], 0.3, 0.9)
+    return px
+
+
 PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava": _lava,
             "brick": _brick, "carpet": _carpet, "marble": _marble,
             "ashlar": _ashlar, "straw": _straw, "ice": _ice,
@@ -1985,7 +2162,8 @@ PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava
             "badlands": _badlands, "jungle": _jungle,
             "chequer": _chequer, "encaustic": _encaustic, "bathwater": _bathwater,
             "gravel": _gravel, "lawn": _lawn, "quarry": _quarry,
-            "wharf": _wharf, "fansetts": _fansetts, "wrack": _wrack}
+            "wharf": _wharf, "fansetts": _fansetts, "wrack": _wrack,
+            "churned": _churned, "slush": _slush, "charred": _charred}
 
 
 def render(name, size, seed):

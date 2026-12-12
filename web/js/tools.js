@@ -37,6 +37,7 @@ const PATH_PRESETS = {
   hedge:     { width: 24, color: '#3f6a34', sharp: true },
   stonewall: { width: 12, color: '#a09888', sharp: true },
   palisade:  { width: 10, color: '#7a5634', sharp: true },
+  citywall:  { width: 14, color: '#b0a690', sharp: true, towers: 10 },
   cliff:     { width: 18, color: '#3a2c1e' },
   searoute:  { width: 3,  color: '#7a2f2a' },
 };
@@ -787,7 +788,7 @@ define({
     return [
       { key: 'style', type: 'select', label: 'Kind', value: style, rerender: true,
         options: Object.keys(PATH_PRESETS).map((id) => [id, R.PATH_STYLES[id].label]) },
-      { key: 'width_' + style, type: 'range', label: 'Width', min: 1, max: 60, step: 0.5,
+      { key: 'width_' + style, type: 'range', label: 'Width', min: 1, max: R.pathWidthMax(style), step: 0.5,
         value: S('path', 'width_' + style, preset.width), suffix: 'px' },
       { key: 'color_' + style, type: 'color', label: 'Colour',
         value: S('path', 'color_' + style, preset.color) },
@@ -798,6 +799,11 @@ define({
       ...(R.PATH_STYLES[style].barrier === undefined ? [] : [
         { key: 'blocks_' + style, type: 'toggle', label: 'Blocks light and sight',
           value: !!S('path', 'blocks_' + style, R.PATH_STYLES[style].barrier) }]),
+      // In wall widths rather than pixels, so a thicker wall keeps its
+      // proportions; 0 is towers at the ends and corners only.
+      ...(R.PATH_STYLES[style].towered ? [
+        { key: 'towers_' + style, type: 'range', label: 'Towers every', min: 0, max: 30, step: 1,
+          value: S('path', 'towers_' + style, preset.towers), suffix: ' widths' }] : []),
     ];
   },
   state: { points: [] },
@@ -838,6 +844,7 @@ define({
     // Likewise, and only for a kind that can: see R.pathBlocks.
     if (R.PATH_STYLES[style].barrier !== undefined
         && S('path', 'blocks_' + style, R.PATH_STYLES[style].barrier)) item.blocks = true;
+    if (R.PATH_STYLES[style].towered) item.towers = S('path', 'towers_' + style, preset.towers);
     const before = layer.ops.slice();
     layer.ops.push(item);
     R.invalidate(layer);
@@ -2093,8 +2100,10 @@ function hitTest(pt) {
         const item = layer.ops[j];
         // Along the drawn line, not only at the clicked points: a fence of
         // two posts forty feet apart could otherwise be grabbed only at its
-        // ends. A cliff's teeth reach a whole width to one side.
-        const reach = Math.max(10, item.width || 0) * (item.style === 'cliff' ? 1 : 0.5) + 4;
+        // ends. A cliff's teeth reach a whole width to one side, and a city
+        // wall's towers further than the wall itself.
+        const kind = R.PATH_STYLES[item.style] || {};
+        const reach = Math.max(10, item.width || 0) * (kind.towered ? 1.15 : item.style === 'cliff' ? 1 : 0.5) + 4;
         if (R.pathDistance(item, pt) < Math.max(10, reach)) return { layer, item };
       }
     } else if (layer.kind === 'walls') {

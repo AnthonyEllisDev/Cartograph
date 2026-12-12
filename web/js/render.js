@@ -1206,6 +1206,64 @@ function taperedStroke(ctx, pts, from, to, colour) {
   }
 }
 
+/** Where a city wall's towers stand: at both ends, at every corner of a
+ *  sharp wall, and shared out evenly along each run between at roughly
+ *  `towers` widths apart (0 for ends and corners only). A run is shared out
+ *  evenly rather than stepped from its start, so the last bay is never a
+ *  stub. Exported for the tests. */
+export function cityTowers(item, pts, poly, w) {
+  // Closer than a width apart the towers would stand inside each other, and
+  // a hand-edited 0.001 would ask for tens of thousands of them.
+  const every = item.towers != null ? (item.towers > 0 ? Math.max(1, item.towers) : 0) : 10;
+  const runs = [];
+  if (item.sharp) {
+    for (let i = 0; i < pts.length - 1; i++) if (pts[i] !== pts[i + 1]) runs.push([pts[i], pts[i + 1]]);
+  } else runs.push(poly);
+  const out = [];
+  for (const run of runs) {
+    const len = lineLength(run);
+    const bays = every > 0 ? Math.max(1, Math.round(len / (w * every))) : 1;
+    const at = walkLine(run, len / bays);
+    // walkLine can lose the far end of a run to rounding; it is a tower.
+    const end = run[run.length - 1];
+    if (at.length < bays + 1) at.push({ x: end.x, y: end.y });
+    const mine = at.slice(0, bays + 1);
+    out.push(...(out.length ? mine.slice(1) : mine));
+  }
+  return out;
+}
+
+/** A round tower from above: its shadow, the drum, the wall-walk round the
+ *  top inside its parapet, and the merlons round the rim. */
+function drawTower(ctx, x, y, w, c) {
+  const r = w * 1.15;
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x + w * 0.2, y + w * 0.25, r, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(30,24,16,0.3)'; ctx.fill();
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = tone(c, -0.12); ctx.fill();
+  ctx.lineWidth = Math.max(1, w * 0.12); ctx.strokeStyle = PATH_INK; ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, y, r * 0.66, 0, Math.PI * 2);
+  ctx.fillStyle = tone(c, 0.08); ctx.fill();
+  ctx.lineWidth = Math.max(0.5, w * 0.05); ctx.stroke();
+  const m = Math.max(1.5, w * 0.3);
+  const n = Math.max(6, Math.round((Math.PI * 2 * r * 0.83) / (m * 2)));
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * Math.PI * 2;
+    ctx.save();
+    ctx.translate(x + Math.cos(a) * r * 0.83, y + Math.sin(a) * r * 0.83);
+    ctx.rotate(a);
+    ctx.fillStyle = tone(c, 0.22);
+    ctx.fillRect(-m * 0.45, -m / 2, m * 0.9, m);
+    ctx.strokeRect(-m * 0.45, -m / 2, m * 0.9, m);
+    ctx.restore();
+  }
+  // Lit on its north-west shoulder, like every symbol in the pack.
+  ctx.beginPath(); ctx.arc(x, y, r * 0.95, Math.PI * 1.05, Math.PI * 1.45);
+  ctx.lineWidth = Math.max(0.8, w * 0.1); ctx.strokeStyle = 'rgba(255,248,230,0.35)'; ctx.stroke();
+  ctx.restore();
+}
+
 export const PATH_STYLES = {
   river: {
     label: 'River',
@@ -1413,6 +1471,52 @@ export const PATH_STYLES = {
     },
   },
 
+  /* A town's curtain wall, the thing Wonderdraft and Inkarnate users build
+   * from bought rampart packs: a broad wall with a walk along its top,
+   * battlements on the outer edge, and round towers at its ends, at every
+   * corner and at intervals between. The battlements face the left of the
+   * way it was drawn, so a town walled clockwise faces its enemies; Run it
+   * the other way turns them round. */
+  citywall: {
+    label: 'City wall',
+    barrier: true,
+    sided: true,
+    towered: true,
+    draw(ctx, item, pts) {
+      const w = item.width || 14;
+      const c = item.color || '#b0a690';
+      const poly = flattenSpline(pts);
+      ctx.save();
+      ctx.lineCap = 'butt'; ctx.lineJoin = item.sharp ? 'miter' : 'round';
+      ctx.save();
+      ctx.translate(w * 0.16, w * 0.2);
+      traceSpline(ctx, pts);
+      ctx.lineWidth = w; ctx.strokeStyle = 'rgba(30,24,16,0.3)'; ctx.stroke();
+      ctx.restore();
+      traceSpline(ctx, pts);
+      ctx.lineWidth = w + 2.5; ctx.strokeStyle = PATH_INK; ctx.stroke();
+      ctx.lineWidth = w; ctx.strokeStyle = tone(c, -0.12); ctx.stroke();
+      // The wall-walk, worn paler down the middle by the watch.
+      ctx.lineWidth = w * 0.42; ctx.strokeStyle = tone(c, 0.1); ctx.stroke();
+      // Merlons and crenels along the outer edge, a merlon's width apart.
+      const m = Math.max(1.5, w * 0.3);
+      walkLine(poly, m * 2, m * 0.5).forEach((p) => {
+        const nx = p.dy, ny = -p.dx;
+        const off = w / 2 - m * 0.45;
+        ctx.save();
+        ctx.translate(p.x + nx * off, p.y + ny * off);
+        ctx.rotate(Math.atan2(p.dy, p.dx));
+        ctx.fillStyle = tone(c, 0.22);
+        ctx.fillRect(-m / 2, -m * 0.45, m, m * 0.9);
+        ctx.lineWidth = Math.max(0.5, w * 0.05); ctx.strokeStyle = PATH_INK;
+        ctx.strokeRect(-m / 2, -m * 0.45, m, m * 0.9);
+        ctx.restore();
+      });
+      for (const t of cityTowers(item, pts, poly, w)) drawTower(ctx, t.x, t.y, w, c);
+      ctx.restore();
+    },
+  },
+
   cliff: {
     label: 'Cliff',
     barrier: false,
@@ -1478,6 +1582,13 @@ export const PATH_STYLES = {
     },
   },
 };
+
+/** The widest a path of this kind can be made. A curtain wall on a battle
+ *  map is ten feet thick, 140 px at the usual scale; every other kind is
+ *  narrow enough for the old 60. */
+export function pathWidthMax(style) {
+  return PATH_STYLES[style] && PATH_STYLES[style].towered ? 160 : 60;
+}
 
 /** Distance from a point to a path as drawn: its polyline, not just the
  *  points that were clicked, so a fence can be picked up mid-bay. */

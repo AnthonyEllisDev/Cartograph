@@ -1388,7 +1388,7 @@ const OBJECT_FIELDS = {
   paths: (item) => [
     { key: 'style', type: 'select', label: 'Kind', value: item.style || 'river',
       options: Object.entries(R.PATH_STYLES).map(([id, k]) => [id, k.label]) },
-    { key: 'width', type: 'range', label: 'Width', min: 1, max: 60, step: 0.5,
+    { key: 'width', type: 'range', label: 'Width', min: 1, max: R.pathWidthMax(item.style), step: 0.5,
       value: item.width || 10, suffix: 'px', commit: true },
     { key: 'color', type: 'color', label: 'Colour', value: item.color || '#4d7fa0', commit: true },
     // Which way a path runs decides which side a cliff's teeth hang, where a
@@ -1399,6 +1399,9 @@ const OBJECT_FIELDS = {
     // when it was a hedge simply ignores it (R.pathBlocks).
     ...((R.PATH_STYLES[item.style] || {}).barrier === undefined ? [] : [
       { key: 'blocks', type: 'toggle', label: 'Blocks light and sight', value: !!item.blocks }]),
+    ...((R.PATH_STYLES[item.style] || {}).towered ? [
+      { key: 'towers', type: 'range', label: 'Towers every', min: 0, max: 30, step: 1,
+        value: item.towers != null ? item.towers : 10, suffix: ' widths', commit: true }] : []),
   ],
   regions: (item) => [
     { key: 'name', type: 'text', label: 'Name', value: item.name || '' },

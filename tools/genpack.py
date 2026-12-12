@@ -47,7 +47,9 @@ PACK_ID = "starter"
 #  13  2026-12-10: garden gravel, striped lawn, quarry tiles; eight garden
 #      symbols
 #  14  2026-12-11: wharf boards, fan setts, kelp wrack; eight harbour symbols
-ART_VERSION = 14
+#  15  2026-12-12: churned mud, trampled snow, charred boards; eight siege
+#      symbols
+ART_VERSION = 15
 
 
 def build(out_dir, seed="v1", size=256, log=print):
