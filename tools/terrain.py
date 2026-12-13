@@ -403,6 +403,28 @@ TERRAINS = {
         char=(30, 26, 24), ash=(150, 146, 140), ember=(150, 64, 30), grout=(18, 14, 12),
         boards=6,
         grain=[(90, (170, 166, 160), 0.18, 0.5, 1.6), (40, (20, 16, 14), 0.2, 0.4, 1.1)]),
+    # The road to the gate: the matting on a gatehouse guardroom's floor,
+    # leaves blown into the ditch below the wall, and the salt pans a
+    # caravan crosses to reach it. Added 2026-12-13 (art version 16), with
+    # gatehouses in the city wall.
+    "rush-matting": dict(
+        group="floor", label="Rush Matting", pattern="rushmat",
+        tones=[(176, 160, 102), (164, 150, 92), (188, 172, 114), (156, 146, 96), (170, 150, 88)],
+        stitch=(120, 104, 66), band=32, strand=8,
+        grain=[(120, (120, 104, 64), 0.12, 0.4, 1.0), (30, (214, 200, 150), 0.12, 0.5, 1.2)]),
+    "leaf-litter": dict(
+        group="land", label="Fallen Leaves", pattern="leaves",
+        stops=[(70, 52, 34), (92, 70, 44), (112, 88, 56)],
+        leaves=[(178, 104, 40), (150, 70, 34), (196, 150, 56), (122, 84, 46), (166, 128, 60),
+                (128, 54, 32), (188, 168, 86)],
+        count=1300, twigs=14, twig=(64, 46, 30),
+        grain=[(160, (52, 38, 26), 0.18, 0.5, 1.4)]),
+    "salt-flat": dict(
+        group="land", label="Salt Flat", pattern="saltflat",
+        stops=[(206, 204, 196), (224, 222, 214), (240, 238, 232)],
+        ridge=(250, 249, 245), crack=(160, 152, 138), brine=(176, 196, 200),
+        cells=48, pools=3,
+        grain=[(90, (184, 176, 160), 0.14, 0.4, 1.2), (60, (255, 255, 252), 0.2, 0.5, 1.4)]),
 }
 
 
@@ -2151,6 +2173,149 @@ def _charred(spec, size, rng):
     return px
 
 
+def _rushmat(spec, size, rng):
+    """Plaited rush matting, laid in long strips sewn edge to edge: each
+    strip a braid of strands crossing on the slant, the slant turned about
+    from one strip to the next so the floor reads as herringbone. A strand
+    is rounder in the middle than at its edges, which is what makes it rush
+    and not stripes. Band and strand both divide the tile, so it wraps."""
+    band, strand = spec["band"], spec["strand"]
+    period = strand * 2
+    strands_round = size // strand
+    tones = {}
+    for b in range(size // band):
+        for k in range(strands_round):
+            tones[(b, k)] = _shade(rng.choice(spec["tones"]), rng.uniform(-0.06, 0.06))
+    mottle = fbm(size, 8, 3, rng)
+    stitch = spec["stitch"]
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        b = y // band
+        v = y % band
+        lean = 1 if b % 2 == 0 else -1
+        for x in range(size):
+            i = y * size + x
+            if v == 0:
+                _put(px, i, _shade(stitch, (mottle[i] - 0.5) * 0.2))
+                continue
+            u = (x + lean * v) % size
+            k = u // strand
+            f = (u % strand) / strand
+            # Over-and-under: alternate strands sit a shade deeper, so the
+            # weave shows as well as the slant.
+            over = (k + v // (band // 4)) % 2 == 0
+            c = tones[(b, k % strands_round)]
+            c = _shade(c, 0.1 - abs(f - 0.5) * 0.55 + (mottle[i] - 0.5) * 0.18 + (0.0 if over else -0.12))
+            if v == 1 or v == band - 1:
+                c = _shade(c, -0.2)
+            _put(px, i, c)
+    return px
+
+
+def _leaf(px, size, cx, cy, a, ln, wd, rgb, alpha):
+    """A single leaf, pointed at both ends, wrapping at the tile edges, with
+    a darker midrib along it."""
+    ca, sa = math.cos(a), math.sin(a)
+    reach = int(ln) + 2
+    rib = _shade(rgb, -0.3)
+    for y in range(int(cy) - reach, int(cy) + reach + 1):
+        for x in range(int(cx) - reach, int(cx) + reach + 1):
+            dx, dy = x - cx, y - cy
+            u = dx * ca + dy * sa
+            v = -dx * sa + dy * ca
+            t = u / ln
+            if abs(t) >= 1:
+                continue
+            half = wd * (1 - t * t)
+            if abs(v) > half:
+                continue
+            c = rib if abs(v) < 0.6 and t > -0.9 else _shade(rgb, (v / (half + 1e-6)) * 0.12)
+            j = ((y % size) * size + (x % size)) * 4
+            px[j] = int(px[j] + (c[0] - px[j]) * alpha)
+            px[j + 1] = int(px[j + 1] + (c[1] - px[j + 1]) * alpha)
+            px[j + 2] = int(px[j + 2] + (c[2] - px[j + 2]) * alpha)
+
+
+def _leaves(spec, size, rng):
+    """The floor of a wood in autumn: dark earth almost hidden under fallen
+    leaves, the older ones browned and the newest still bright, lying every
+    which way and on top of one another, with a few twigs among them."""
+    lo, mid, hi = spec["stops"]
+    field = fbm(size, 5, 4, rng)
+    px = bytearray(size * size * 4)
+    for i in range(size * size):
+        v = clamp(0.5 + (field[i] - 0.5) * 1.4)
+        _put(px, i, mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0))
+    for x0, y0 in ((rng.random() * size, rng.random() * size) for _ in range(spec["twigs"])):
+        a = rng.uniform(0, 2 * math.pi)
+        for k in range(rng.randint(12, 26)):
+            a += rng.uniform(-0.15, 0.15)
+            _blob(px, size, x0 + math.cos(a) * k, y0 + math.sin(a) * k, 1.2, spec["twig"], 0.8, 0.4)
+    # Drawn in order, the first ones lying underneath: those are the old
+    # leaves, darker and more rotten, and each layer is a little fresher.
+    n = spec["count"]
+    for k in range(n):
+        age = 1 - k / n
+        rgb = _shade(rng.choice(spec["leaves"]), -0.32 * age + rng.uniform(-0.05, 0.05))
+        x, y = rng.random() * size, rng.random() * size
+        a = rng.uniform(0, 2 * math.pi)
+        ln = rng.uniform(5.5, 9.5)
+        # A shadow under it on the south-east, then the leaf itself.
+        _leaf(px, size, x + 0.8, y + 1.0, a, ln, ln * 0.45, (40, 28, 18), 0.3)
+        _leaf(px, size, x, y, a, ln, ln * rng.uniform(0.35, 0.5), rgb, 0.92)
+    return px
+
+
+def _saltflat(spec, size, rng):
+    """A dry salt pan: a white crust broken into plates by low ridges where
+    the salt has pushed up along the cracks, the odd pool of brine lying in
+    the lowest plates. The plates are the cells of a pattern of points that
+    wraps, so the ridges carry on across the seam."""
+    lo, mid, hi = spec["stops"]
+    seeds = [(rng.random() * size, rng.random() * size) for _ in range(spec["cells"])]
+    # Each seed with its eight wrapped copies, so a cell near an edge finds
+    # its neighbours on the other side of the tile.
+    near = [(sx + ox * size, sy + oy * size, k) for k, (sx, sy) in enumerate(seeds)
+            for ox in (-1, 0, 1) for oy in (-1, 0, 1)]
+    tint = fbm(size, 4, 4, rng)
+    shade = [rng.uniform(-0.05, 0.05) for _ in seeds]
+    pools = set(rng.sample(range(len(seeds)), spec["pools"]))
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        for x in range(size):
+            d1 = d2 = 1e9
+            n1 = n2 = None
+            for n in near:
+                d = (n[0] - x) * (n[0] - x) + (n[1] - y) * (n[1] - y)
+                if d < d1:
+                    d2, n2, d1, n1 = d1, n1, d, n
+                elif d < d2:
+                    d2, n2 = d, n
+            # The true distance to the line between the two nearest plates,
+            # not the difference of the distances to their centres: that
+            # difference swells into wedges in a long thin plate.
+            gap = math.hypot(n2[0] - n1[0], n2[1] - n1[1])
+            edge = (d2 - d1) / (2 * gap + 1e-6)
+            k1 = n1[2]
+            i = y * size + x
+            v = clamp(0.5 + (tint[i] - 0.5) * 1.2)
+            c = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+            c = _shade(c, shade[k1])
+            if k1 in pools and edge > 3:
+                c = mix_rgb(c, spec["brine"], min(1.0, (edge - 3) / 8) * 0.55)
+            # The ridge pushed up along each crack: a thin dark line down
+            # its middle, white crust heaped either side, lit on the side
+            # that faces north-west and dull on the other.
+            lit = (n2[0] - n1[0]) + (n2[1] - n1[1]) > 0
+            if edge < 0.9:
+                c = spec["crack"]
+            elif edge < 3.6:
+                k = 1 - (edge - 0.9) / 2.7
+                c = mix_rgb(c, spec["ridge"] if lit else _shade(spec["ridge"], -0.1), k * 0.9)
+            _put(px, i, c)
+    return px
+
+
 PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava": _lava,
             "brick": _brick, "carpet": _carpet, "marble": _marble,
             "ashlar": _ashlar, "straw": _straw, "ice": _ice,
@@ -2163,7 +2328,8 @@ PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava
             "chequer": _chequer, "encaustic": _encaustic, "bathwater": _bathwater,
             "gravel": _gravel, "lawn": _lawn, "quarry": _quarry,
             "wharf": _wharf, "fansetts": _fansetts, "wrack": _wrack,
-            "churned": _churned, "slush": _slush, "charred": _charred}
+            "churned": _churned, "slush": _slush, "charred": _charred,
+            "rushmat": _rushmat, "leaves": _leaves, "saltflat": _saltflat}
 
 
 def render(name, size, seed):

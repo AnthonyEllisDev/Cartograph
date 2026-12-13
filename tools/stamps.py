@@ -4024,6 +4024,253 @@ def shot_pile(rng):
     return _svg(w, h, "".join(parts))
 
 
+# ------------------------------------------------------------------- the road
+#
+# What stands on the road to a town gate, at battle scale and seen from
+# above: the toll bar across it and the box the guard keeps dry in, a
+# milestone, a rail to tie a horse to, the coach that has come along it, a
+# dovecote and a maypole on the green outside the walls, and the beacon on
+# the hill that warns them all. Added 2026-12-13 (art version 16), with
+# gatehouses in the city wall.
+
+ROAD_PAINT = ["#b8443a", "#e8e0cc"]
+DOVE = "#d8d4cc"
+DOVE_DARK = "#9a948a"
+RIBBON = ["#b8333c", "#3c6aa8", "#e0b83c", "#4c8a48", "#f0ece0", "#8a4ea0"]
+
+
+def toll_gate(rng):
+    w, h = 210, 70
+    body, light, dark = _wood(rng)
+    parts = ['<rect x="18" y="36" width="186" height="12" rx="5" fill="%s" opacity="0.25"/>' % SHADOW]
+    # A pole across the road, pivoted on a post at one end with a box of
+    # stones on its short end to balance it, and a forked rest at the other
+    # that it drops into. Painted in bands so a rider sees it in the dark.
+    parts.append('<rect x="186" y="22" width="16" height="22" fill="%s" stroke="%s" stroke-width="1.2"/>' % (dark, INK))
+    parts.append('<path d="M186,22 L180,16 M202,22 L208,16" stroke="%s" stroke-width="3"/>' % dark)
+    parts.append(_beam(24, 33, 200, 33, 8, ROAD_PAINT[1]))
+    x = 34
+    k = 0
+    while x < 196:
+        parts.append('<line x1="%.1f" y1="33" x2="%.1f" y2="33" stroke="%s" stroke-width="8" stroke-linecap="butt"/>'
+                     % (x, min(196, x + 16), ROAD_PAINT[0]))
+        x += 32
+        k += 1
+    parts.append('<line x1="24" y1="30.5" x2="200" y2="30.5" stroke="#ffffff" stroke-width="1.2" opacity="0.35"/>')
+    parts.append('<rect x="4" y="18" width="26" height="30" fill="%s" stroke="%s" stroke-width="1.3"/>' % (body, INK))
+    parts.append('<circle cx="22" cy="33" r="4.5" fill="%s" stroke="%s" stroke-width="1"/>' % (IRON, INK))
+    for k in range(4):
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="0.6"/>'
+                     % (10 + (k % 2) * 8 + rng.uniform(-1, 1), 24 + (k // 2) * 14 + rng.uniform(-1, 1),
+                        rng.uniform(2.6, 3.6), STONE, INK))
+    if rng.random() < 0.6:
+        # The keeper's lantern hung on the post.
+        parts.append('<circle cx="194" cy="52" r="5" fill="%s" stroke="%s" stroke-width="1"/>' % (FLAME, INK))
+        parts.append('<circle cx="194" cy="52" r="2" fill="%s"/>' % FLAME_HOT)
+    return _svg(w, h, "".join(parts))
+
+
+def sentry_box(rng):
+    w, h = 76, 76
+    body, light, dark = _wood(rng)
+    roof = rng.choice((ROOF, "#5e5a56", dark))
+    parts = ['<rect x="12" y="12" width="62" height="62" fill="%s" opacity="0.28"/>' % SHADOW]
+    # A box just big enough to stand in, with a pitched roof seen from above,
+    # the ridge running front to back, and its open front facing the road.
+    parts.append('<rect x="6" y="6" width="58" height="58" fill="%s" stroke="%s" stroke-width="1.4"/>' % (roof, INK))
+    parts.append('<rect x="6" y="6" width="29" height="58" fill="%s" opacity="0.3"/>' % _shade_hex(roof, 0.5))
+    parts.append('<line x1="35" y1="6" x2="35" y2="64" stroke="%s" stroke-width="1.8"/>' % INK)
+    for y in range(12, 64, 7):
+        parts.append('<line x1="7" y1="%d" x2="63" y2="%d" stroke="%s" stroke-width="0.7" opacity="0.5"/>' % (y, y, INK_SOFT))
+    # The doorway's sill and the guard's halberd leant against the front.
+    parts.append('<rect x="16" y="62" width="38" height="6" fill="%s" stroke="%s" stroke-width="1"/>' % (light, INK))
+    a = rng.uniform(-0.5, 0.5)
+    parts.append('<line x1="%.1f" y1="70" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2"/>'
+                 % (58, 58 + math.sin(a) * 30, 70 - math.cos(a) * 30, WOOD_DARK))
+    parts.append('<path d="M%.1f,%.1f l4,-3 l-1,6 z" fill="%s" stroke="%s" stroke-width="0.5"/>'
+                 % (58 + math.sin(a) * 30, 70 - math.cos(a) * 30, STEEL, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def milestone(rng):
+    w, h = 46, 46
+    tone = rng.choice((STONE, STONE_LIGHT, "#c2b49a"))
+    parts = ['<ellipse cx="25" cy="26" rx="18" ry="16" fill="%s" opacity="0.28"/>' % SHADOW]
+    # A dressed stone with a rounded head, seen from above: the face that
+    # reads to the road cut flat, the rest rounded, moss on its shady side,
+    # and the miles cut into the top.
+    parts.append('<path d="M6,10 L40,10 L40,26 Q40,40 23,40 Q6,40 6,26 Z" fill="%s" stroke="%s" stroke-width="1.4"/>' % (tone, INK))
+    parts.append('<path d="M23,40 Q40,40 40,26 L40,12" stroke="%s" stroke-width="3" opacity="0.4"/>' % STONE_DARK)
+    parts.append('<line x1="6" y1="12" x2="40" y2="12" stroke="#ffffff" stroke-width="1.2" opacity="0.45"/>')
+    for k in range(rng.randint(2, 5)):
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.75"/>'
+                     % (rng.uniform(24, 38), rng.uniform(26, 38), rng.uniform(1.2, 2.6), LEAF))
+    miles = rng.randint(1, 4)
+    for k in range(miles):
+        x = 23 - (miles - 1) * 2.6 + k * 5.2
+        parts.append('<line x1="%.1f" y1="19" x2="%.1f" y2="29" stroke="%s" stroke-width="1.6"/>' % (x, x, INK_SOFT))
+    return _svg(w, h, "".join(parts))
+
+
+def hitching_rail(rng):
+    w, h = 150, 52
+    body, light, dark = _wood(rng)
+    parts = ['<rect x="10" y="22" width="138" height="12" rx="4" fill="%s" opacity="0.25"/>' % SHADOW]
+    # Two posts and the rail between them, worn bright where the reins rub,
+    # a tied rein or two still hanging, and a trough of water at its foot.
+    if rng.random() < 0.6:
+        parts.append('<rect x="34" y="34" width="72" height="14" rx="2" fill="%s" stroke="%s" stroke-width="1.1"/>' % (dark, INK))
+        parts.append('<rect x="37" y="37" width="66" height="8" fill="%s"/>' % WATER)
+        parts.append('<line x1="40" y1="39" x2="70" y2="39" stroke="#ffffff" stroke-width="1" opacity="0.4"/>')
+    parts.append(_beam(8, 22, 140, 22, 6, light))
+    for x in (12, 136):
+        parts.append('<rect x="%d" y="14" width="14" height="16" fill="%s" stroke="%s" stroke-width="1.2"/>' % (x - 7, body, INK))
+        parts.append('<rect x="%d" y="16" width="6" height="5" fill="%s" opacity="0.5"/>' % (x - 5, light))
+    for k in range(rng.randint(1, 3)):
+        x = rng.uniform(34, 116)
+        parts.append('<path d="M%.1f,22 q%.1f,10 %.1f,22" stroke="%s" stroke-width="1.6"/>'
+                     % (x, rng.uniform(-6, 6), rng.uniform(-4, 4), LEATHER))
+    return _svg(w, h, "".join(parts))
+
+
+def maypole(rng):
+    w = h = 150
+    parts = ['<circle cx="77" cy="77" r="64" fill="%s" opacity="0.12"/>' % SHADOW]
+    # From above a maypole is its ribbons: each one led from the crown out
+    # to where a dancer holds it, a little slack, in turn round the circle,
+    # then the garland round the top and the pole's own head.
+    n = rng.choice((8, 10, 12))
+    turn = rng.uniform(0, 2 * math.pi)
+    sag = rng.uniform(0.15, 0.35)
+    cols = RIBBON[:]
+    rng.shuffle(cols)
+    for k in range(n):
+        a = turn + k * 2 * math.pi / n
+        ex, ey = 75 + math.cos(a) * 66, 75 + math.sin(a) * 66
+        mx, my = 75 + math.cos(a + sag) * 36, 75 + math.sin(a + sag) * 36
+        c = cols[k % len(cols)]
+        parts.append('<path d="M75,75 Q%.1f,%.1f %.1f,%.1f" stroke="%s" stroke-width="3.6"/>' % (mx, my, ex, ey, INK))
+        parts.append('<path d="M75,75 Q%.1f,%.1f %.1f,%.1f" stroke="%s" stroke-width="2.4"/>' % (mx, my, ex, ey, c))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="2.2" fill="%s" stroke="%s" stroke-width="0.6"/>' % (ex, ey, c, INK))
+    parts.append('<circle cx="75" cy="75" r="14" fill="%s" stroke="%s" stroke-width="1.2"/>' % (LEAF, INK))
+    for k in range(14):
+        a = k * 2 * math.pi / 14
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s"/>'
+                     % (75 + math.cos(a) * 11, 75 + math.sin(a) * 11, rng.uniform(2, 3),
+                        rng.choice(BLOSSOM + [LEAF_LIGHT])))
+    parts.append('<circle cx="75" cy="75" r="6" fill="%s" stroke="%s" stroke-width="1.2"/>' % (WOOD_LIGHT, INK))
+    parts.append('<circle cx="73.5" cy="73.5" r="2" fill="%s"/>' % GILT_LIGHT)
+    return _svg(w, h, "".join(parts))
+
+
+def dovecote(rng):
+    w = h = 96
+    roof = rng.choice((ROOF, "#6a6460", "#8a6a3a"))
+    parts = ['<circle cx="52" cy="53" r="42" fill="%s" opacity="0.25"/>' % SHADOW]
+    # A round dovecote from above: a conical roof of tiles in rings, the
+    # glover -- the little louvred turret the birds go in by -- on its
+    # crown, and a few birds on the roof and on the ground about it.
+    parts.append('<circle cx="48" cy="48" r="40" fill="%s" stroke="%s" stroke-width="1.5"/>' % (roof, INK))
+    for r in (32, 24, 16):
+        parts.append('<circle cx="48" cy="48" r="%d" stroke="%s" stroke-width="0.8" opacity="0.55"/>' % (r, INK_SOFT))
+    for k in range(16):
+        a = k * math.pi / 8
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.6" opacity="0.45"/>'
+                     % (48 + math.cos(a) * 12, 48 + math.sin(a) * 12, 48 + math.cos(a) * 40, 48 + math.sin(a) * 40, INK_SOFT))
+    # Lit to the north-west, as everything is.
+    parts.append('<path d="M48,48 L%.1f,%.1f A40,40 0 0 1 %.1f,%.1f Z" fill="#ffffff" opacity="0.18"/>'
+                 % (48 + math.cos(math.radians(135)) * 40, 48 + math.sin(math.radians(135)) * 40,
+                    48 + math.cos(math.radians(315)) * 40, 48 + math.sin(math.radians(315)) * 40))
+    parts.append('<rect x="40" y="40" width="16" height="16" fill="%s" stroke="%s" stroke-width="1.2"/>' % (WOOD_LIGHT, INK))
+    for k in range(3):
+        parts.append('<line x1="42" y1="%d" x2="54" y2="%d" stroke="%s" stroke-width="1.2"/>' % (44 + k * 4, 44 + k * 4, WOOD_DARK))
+
+    def bird(x, y, a):
+        c = rng.choice((DOVE, DOVE, "#ece8e0", DOVE_DARK))
+        return ('<g transform="rotate(%.1f %.1f %.1f)">'
+                '<ellipse cx="%.1f" cy="%.1f" rx="4.6" ry="2.4" fill="%s" stroke="%s" stroke-width="0.6"/>'
+                '<circle cx="%.1f" cy="%.1f" r="1.5" fill="%s" stroke="%s" stroke-width="0.5"/>'
+                '<path d="M%.1f,%.1f l-3,-1.6 l0,3.2 z" fill="%s"/></g>'
+                % (math.degrees(a), x, y, x, y, c, INK, x + 4, y, c, INK, x - 4, y, DOVE_DARK))
+    for k in range(rng.randint(2, 5)):
+        a = rng.uniform(0, 2 * math.pi)
+        r = rng.uniform(18, 34) if k % 2 else rng.uniform(42, 46)
+        parts.append(bird(48 + math.cos(a) * r, 48 + math.sin(a) * r, rng.uniform(0, 2 * math.pi)))
+    return _svg(w, h, "".join(parts))
+
+
+def coach(rng):
+    w, h = 124, 250
+    body, light, dark = _wood(rng)
+    paint = rng.choice(("#2f4f6a", "#5a2a28", "#2e4a34", "#3a3430"))
+    parts = ['<rect x="20" y="18" width="100" height="226" rx="8" fill="%s" opacity="0.22"/>' % SHADOW]
+    # A travelling coach from above, the front at the top: the pole and
+    # swingletree the horses are put to, the four wheels just showing past
+    # the body, the driver's box with its footboard, and the roof with the
+    # luggage roped down on it under a tarpaulin.
+    parts.append(_beam(60, 0, 60, 46, 5, dark))
+    parts.append(_beam(36, 10, 84, 10, 4, dark))
+    for x in (18, 102):
+        for y in (60, 196):
+            parts.append(_wheel(x, y, 9, 34, dark))
+    parts.append(_beam(22, 60, 98, 60, 5, IRON))
+    parts.append(_beam(22, 196, 98, 196, 5, IRON))
+    parts.append('<rect x="30" y="34" width="60" height="30" rx="3" fill="%s" stroke="%s" stroke-width="1.3"/>' % (body, INK))
+    parts.append('<rect x="34" y="42" width="52" height="16" rx="2" fill="%s" stroke="%s" stroke-width="0.8"/>' % (light, INK))
+    parts.append('<rect x="24" y="64" width="72" height="162" rx="10" fill="%s" stroke="%s" stroke-width="1.5"/>' % (paint, INK))
+    parts.append('<rect x="24" y="64" width="36" height="162" rx="10" fill="#ffffff" opacity="0.12"/>')
+    parts.append('<rect x="30" y="70" width="60" height="150" rx="7" stroke="%s" stroke-width="1" opacity="0.8"/>' % GILT)
+    cloth = rng.choice(CANVAS)
+    lx, ly = 34, rng.uniform(80, 96)
+    parts.append('<rect x="%d" y="%.1f" width="52" height="%.1f" rx="4" fill="%s" stroke="%s" stroke-width="1.1"/>'
+                 % (lx, ly, rng.uniform(70, 100), cloth, INK))
+    for k in range(3):
+        y = ly + 14 + k * 24
+        parts.append('<line x1="30" y1="%.1f" x2="90" y2="%.1f" stroke="%s" stroke-width="1.4"/>' % (y, y + rng.uniform(-3, 3), ROPE))
+    if rng.random() < 0.6:
+        parts.append('<rect x="40" y="198" width="40" height="18" rx="2" fill="%s" stroke="%s" stroke-width="1"/>' % (LEATHER, INK))
+    parts.append('<rect x="34" y="228" width="52" height="12" rx="2" fill="%s" stroke="%s" stroke-width="1.1"/>' % (dark, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def beacon(rng):
+    w = h = 104
+    parts = ['<circle cx="55" cy="56" r="44" fill="%s" opacity="0.22"/>' % SHADOW]
+    # A beacon on its hill: a ring of stones for a hearth, an iron basket
+    # on a tall post standing in it full of pitch and kindling, lit or
+    # waiting, and the stack of wood ready beside it.
+    ring = []
+    for k in range(14):
+        a = k * 2 * math.pi / 14
+        r = rng.uniform(4, 6)
+        ring.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="0.9"/>'
+                    % (52 + math.cos(a) * 40, 52 + math.sin(a) * 40, r, rng.choice((STONE, STONE_DARK, STONE_LIGHT)), INK))
+    parts.extend(ring)
+    parts.append('<circle cx="52" cy="52" r="34" fill="%s" opacity="0.35"/>' % SOOT)
+    for k in range(rng.randint(3, 5)):
+        x, y = rng.uniform(18, 34), rng.uniform(62, 80)
+        parts.append(_beam(x, y, x + rng.uniform(14, 22), y + rng.uniform(-3, 3), 3.4, WOOD))
+    lit = rng.random() < 0.6
+    parts.append('<circle cx="52" cy="52" r="17" fill="%s" stroke="%s" stroke-width="1.4"/>' % (IRON, INK))
+    for k in range(10):
+        a = k * math.pi / 5
+        parts.append('<line x1="52" y1="52" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.2"/>'
+                     % (52 + math.cos(a) * 17, 52 + math.sin(a) * 17, INK))
+    if lit:
+        parts.append('<circle cx="52" cy="52" r="14" fill="%s" opacity="0.95"/>' % EMBER)
+        parts.append('<path d="M%s Z" fill="%s"/>' % (" L".join(
+            "%.1f,%.1f" % (52 + math.cos(k * math.pi / 6) * (11 if k % 2 else 6) + rng.uniform(-1, 1),
+                           52 + math.sin(k * math.pi / 6) * (11 if k % 2 else 6) + rng.uniform(-1, 1))
+            for k in range(12)), FLAME))
+        parts.append('<circle cx="52" cy="52" r="4" fill="%s"/>' % FLAME_HOT)
+    else:
+        for k in range(rng.randint(5, 8)):
+            parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s"/>'
+                         % (52 + rng.uniform(-9, 9), 52 + rng.uniform(-9, 9), rng.uniform(2, 4),
+                            rng.choice((TAR, WOOD_DARK, COAL))))
+    return _svg(w, h, "".join(parts))
+
+
 CATALOGUE = [
     ("mountain-peak", "Mountain", "terrain", lambda r: mountain(r, False, 1)),
     ("mountain-range", "Mountain Range", "terrain", lambda r: mountain(r, False, 3)),
@@ -4166,12 +4413,21 @@ CATALOGUE = [
     ("gabion", "Gabion", "siege", gabion),
     ("cheval-de-frise", "Cheval de Frise", "siege", cheval_de_frise),
     ("shot-pile", "Pile of Shot", "siege", shot_pile),
+    ("toll-gate", "Toll Gate", "road", toll_gate),
+    ("sentry-box", "Sentry Box", "road", sentry_box),
+    ("milestone", "Milestone", "road", milestone),
+    ("hitching-rail", "Hitching Rail", "road", hitching_rail),
+    ("maypole", "Maypole", "road", maypole),
+    ("dovecote", "Dovecote", "road", dovecote),
+    ("coach", "Coach", "road", coach),
+    ("beacon", "Beacon", "road", beacon),
 ]
 
 # Symbols drawn in three random variants, which the Stamp tool mixes so a
 # scatter of them does not look stencilled.
 VARIED = ("terrain", "flora", "furnishing", "underground", "fittings", "camp", "coast", "farm", "river",
-          "town", "workshop", "wilds", "keep", "garden", "harbour", "siege")
+          "town", "workshop", "wilds", "keep", "garden", "harbour", "siege",
+          "road")
 
 
 def build(seed):

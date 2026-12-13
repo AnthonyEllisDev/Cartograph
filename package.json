@@ -37,6 +37,7 @@
     "paths": "node test/paths.mjs",
     "barriers": "node test/barriers.mjs",
     "citywall": "node test/citywall.mjs",
+    "gates": "node test/gates.mjs",
     "demo": "node test/demo.mjs"
   },
   "devDependencies": {

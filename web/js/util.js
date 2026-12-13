@@ -140,8 +140,12 @@ export function modal({ title, body, buttons = [{ label: 'Close' }] }) {
   openModal = handle;
   root.onclick = (e) => { if (e.target === root) close(undefined); };
   document.addEventListener('keydown', esc);
+  // Late, so the click that opened the dialog has finished with the focus;
+  // but only if nothing inside it has the focus by then. On a busy page the
+  // timer can fire after someone has already moved on to the second field,
+  // and taking the focus back put what they typed there into the first.
   const first = bodyEl.querySelector('input, select, textarea');
-  if (first) setTimeout(() => first.focus(), 30);
+  if (first) setTimeout(() => { if (!box.contains(document.activeElement)) first.focus(); }, 30);
   return done;
 }
 

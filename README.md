@@ -111,6 +111,7 @@ test/arms.mjs         48 more, for coats of arms and the keep art
 test/paths.mjs        41 more, for fences, hedges, cliffs and the garden art
 test/barriers.mjs     44 more, for paths that block the light and the harbour art
 test/citywall.mjs     41 more, for city walls with towers and the siege art
+test/gates.mjs        57 more, for gatehouses in a city wall and the road art
 docs/DAILY-LOG.md     what changed, day by day
 EXTENSIONS.md         how to write your own extension
 ASSETS.md             how to add your own art
@@ -222,9 +223,25 @@ the other way* turns them round, and mirroring the wall with the Select tool
 keeps them facing out. It is sharp-cornered and blocks light and sight by
 default, like a stone wall, and it can be made as wide as a battle map's ten
 feet (160 px, where every other kind stops at 60), or kept narrow round a town
-on a region map. A tower can be clicked to pick its wall up. Gatehouses are
-not drawn yet: end one run of wall either side of the gate, and the two end
-towers flank it.
+on a region map. A tower can be clicked to pick its wall up.
+
+A city wall has **gates**. Hold the wall with the Select tool and press *Add a
+gate* in the Selected panel: a gatehouse goes in the middle of the longest
+stretch without one, two square towers standing out from the wall's outer
+face either side of a paved passage, with the portcullis slot by its mouth.
+*Gate 1 along the wall* moves it (as a share of the wall's length, so a wall
+that is scaled, mirrored or reshaped keeps its gate in proportion, and *Run it
+the other way* leaves it where it is), *Gate 1 shut* swings the two leaves
+across the passage, and *Remove gate 1* takes it out; up to eight to a wall.
+An open gate lets the light through and a shut one stops it, and the tabletop
+file gets each gate as a door that can be opened and shut there, with the
+wall either side of it as separate lines. A gatehouse is kept a whole
+gatehouse from the ends of the wall when the wall is long enough. The round
+tower a gatehouse would stand on is left out, but a corner or an end keeps its
+own. Gates are offered for one wall at a time, never to a set; a wall turned
+into another kind keeps its gates in the file and ignores them until it is a
+city wall again. Towers and gatehouses are drawn but do not cast round shadows
+of their own -- the wall's centre line does.
 
 Or let the land decide where they go: **Generate rivers…** at the top of the
 Path panel (and in the command palette) runs rivers downhill over whatever is
@@ -838,6 +855,17 @@ drawbridge raised, a mantlet to shoot from behind, a wicker gabion of earth,
 a cheval de frise and a pile of stone shot, three variants of each and drawn
 to the battle-map scale. City walls to besiege are a path kind, above.
 
+Art version 16 adds the road to the gate: **rush matting**, plaited strips
+sewn edge to edge with the slant turned about from strip to strip, among the
+floors, and **fallen leaves**, a wood floor in autumn, and a **salt flat**, a
+white crust broken into plates by heaved ridges with brine lying in the
+lowest, among the land textures; and under *road* in the stamp picker a toll
+gate with its banded pole and counterweight, a sentry box, a milestone, a
+hitching rail (sometimes with a trough), a maypole with its ribbons out, a
+dovecote with its birds, a travelling coach with the luggage roped on its
+roof, and a beacon, lit or ready, three variants of each and drawn to the
+battle-map scale.
+
 ## Adding your own art
 
 See [ASSETS.md](ASSETS.md). Short version: drop a folder of PNGs into
@@ -917,7 +945,21 @@ settings surviving a restart, presets round-tripping, the history panel winding
 a map back and replaying it to exactly the same pixels, the scale bar, and the
 extension host loading all three examples and rendering a custom layer kind.
 
-There are narrower scripts beside it, 1,454 assertions in all: `citywall.mjs`
+There are narrower scripts beside it, 1,511 assertions in all: `gates.mjs`
+(gatehouses: Add a gate on a held city wall as one step, in the middle; the
+passage drawn as open ground with a square tower either side out past the
+wall's face, the round tower under it left out and the end towers kept; an
+open gate letting the torchlight through and a shut one stopping it, and in
+the tabletop file as a door, open or shut, with the wall in two pieces; a
+second gate in the widest gap; a move and then a shut from the panel both
+kept, two steps, undone and redone in turn; Remove gate renumbering the rest
+and leaving no empty field behind; Run it the other way leaving the gate in
+place with its towers turned, and a mirror moving it with the wall; a
+gatehouse tower clicked picking up its wall; a stone wall offering no gates
+and casting one line; a set of walls offered none; hand-edited gates with no
+number, at the ends and on a short wall; the map reloading pixel-identical;
+and the road art: three textures that tile and eight symbols, three variants
+of each, placed with the Stamp tool), `citywall.mjs`
 (city walls: the kind offered with Towers every, sharp, blocking and up to
 160 px wide; a drawn wall written with its towers as one step; towers at the
 ends, the shared corner and evenly between, and only the ends and corners at

@@ -49,7 +49,9 @@ PACK_ID = "starter"
 #  14  2026-12-11: wharf boards, fan setts, kelp wrack; eight harbour symbols
 #  15  2026-12-12: churned mud, trampled snow, charred boards; eight siege
 #      symbols
-ART_VERSION = 15
+#  16  2026-12-13: rush matting, fallen leaves, salt flat; eight symbols for
+#      the road to the gate
+ART_VERSION = 16
 
 
 def build(out_dir, seed="v1", size=256, log=print):

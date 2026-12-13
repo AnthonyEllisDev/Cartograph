@@ -5,6 +5,131 @@ starts, so it knows what has already been done and does not do it twice.
 
 ---
 
+## 2026-12-13 -- gatehouses in the city wall, the road art, and a dialog that stole the focus
+
+Anthony's working copy matched `origin/main` byte for byte across all 110
+tracked source files (every one staged and compared, the committed `.pyc`
+files aside). A feature day.
+
+**Baseline: one suite red, intermittently.** 1,446 of 1,454 against a
+pristine clone on port 7871 while today's work went into a second clone on
+7872. All eight misses were in `notes`: the first note's body had been typed
+onto the end of its title. Run alone it then crashed once, failed once
+(32/36) and passed once, so it is a race, not a perf ceiling. The cause is
+in `modal()` (`web/js/util.js`): a dialog focuses its first field 30 ms after
+it opens, unconditionally. On a busy page the timer fired after the suite had
+already moved into the textarea, took the focus back to the title, and the
+body went in there. A person is rarely that quick, but the dialog has no
+business taking the focus from a field someone is already in. **Fixed:** the
+late focus now only happens if nothing inside the dialog has the focus yet.
+It would not reproduce on demand afterwards (three runs of the pristine
+copy under artificial CPU load all passed), so the fix is argued from the
+symptom rather than proved by a failing-then-passing run. The fixed tree
+passed `notes` in every run made one at a time: three under the same load
+and both full rounds. (Three copies run in parallel against one server trip
+over each other's export file, pristine and fixed alike; that is the
+harness, not this.)
+
+**Review.** `node --check` on every module, extension and test,
+`py_compile` on every Python file, the non-ASCII scan of the diff and the new
+suite (nothing), the `layer.visible`/`layer.opacity` grep in `render.js`
+(none), the Origin check in `server/http.py` and `under()` on the export
+route (both in place). The reading went to what today's feature touches:
+the city wall's draw and `cityTowers`, `pathShadowLine` and its two callers
+(`wallSegments` and `toUVTT`), the Selected panel's `editObject`,
+`renderSelection` and `setFields`, and `modal()`, where the race above was
+found. No other defect found. Noted and left: `editObject` given `undefined`
+leaves the key on the object in memory with no value (harmless -- JSON drops
+it -- and changing it would touch every field in the panel).
+
+**The feature: gatehouses.** Yesterday's city walls had no way through
+them; the hand-off listed a gatehouse first, and it is the obvious next
+thing anyone walling a town needs. Dungeondraft and Wonderdraft users build
+gates from bought asset packs and leave the wall open under them, which
+lights wrongly and exports no door. Passed over: elevation (still too large
+for one day with the art), "blocks movement but not sight" (no field for it
+in the tabletop format), river names and arms on settlement labels (smaller
+and less asked for).
+
+- Stored on the wall as `gates: [{ at, shut }]`, `at` a fraction of the
+  wall's length in the order its points were drawn. A fraction so a scaled,
+  mirrored or reshaped wall keeps its gate in proportion; drawn order so
+  *Run it the other way* turns the battlements without walking the gate to
+  the far end.
+- `gateSpans(item, poly, reversed)` (exported) is the one authority on
+  where gates stand: the drawing, `wallSegments` and `toUVTT` all ask it, on
+  their own polylines. A gate is kept a whole gatehouse (`gateHalf(w)`, 2.6
+  widths) from either end of a long enough wall, and goes in the middle of a
+  shorter one. Non-towered kinds have none, a hand-edited `at` that is not a
+  number goes to the middle, a null entry is skipped.
+- Drawn as two square towers standing out 1.25 widths past the outer face
+  either side of a paved passage 1.6 widths across, the portcullis slot by
+  the mouth, and the two leaves across the passage when shut or back against
+  the towers when open. The wall is drawn with each gatehouse's footprint
+  clipped out (evenodd against a huge rectangle), so the passage is open
+  ground rather than paint over wall. A round tower *between* corners that
+  would crowd a gatehouse is left out; `cityTowers` now marks a run's ends as
+  `fixed`, and those (the corners and the wall's ends) are kept unless the
+  gatehouse stands right over them. The first draft dropped the corner tower
+  next to a gate; the screenshot showed it.
+- Light: `pathShadowRuns(item, { all })` (exported) is the shadow line cut
+  at the open gates (or, with `all`, at every gate). `wallSegments` casts
+  from it, so an open gate lets torchlight through and a shut one does not.
+- Tabletop export: the wall goes across in pieces cut at every gate, and
+  each gate as a `portals` entry spanning its passage, `closed` as it is
+  shut -- a door that opens and shuts on the tabletop, which is what a gate
+  is in a game.
+- Selected panel (`gateControls` in `ui.js`): *Add a gate* (the middle of
+  the widest gap among the ends and the gates there), and per gate *Gate N
+  along the wall* (a percentage slider), *Gate N shut* and *Remove gate N*;
+  up to eight. Every change is one `Edit path` step through `editObject`.
+  Each change reads the wall's gates as they are now: a slider's edit does
+  not redraw the panel, and a second edit built from the list the panel was
+  drawn with would quietly undo the first (there is a check for exactly
+  that). Kept out of `OBJECT_FIELDS` on purpose so a set of walls is never
+  offered one list of gates. The last gate removed takes the field with it.
+- The Select tool's reach for a gated wall is 1.25 widths, the gatehouse's
+  outer face. No extension API change; `API_VERSION` stays 1.
+
+Limits (in the README too): gatehouses are square, set straight across the
+wall at their middle (on a tight curve the wall can show past their sides);
+towers and gatehouses cast no shadows of their own, the wall's centre line
+does; a gate's passage width follows the wall's width and is not set on its
+own.
+
+**Art version 16.** Per Anthony's note of 2026-10-06, for the road to the
+gate. Textures: `rush-matting` (*Rush Matting*, floor: plaited strips sewn
+edge to edge, the slant turned about strip by strip), `leaf-litter`
+(*Fallen Leaves*, land: 1,300 leaves drawn oldest first, each darker the
+older it is, with twigs) and `salt-flat` (*Salt Flat*, land: a wrapping
+pattern of plates with heaved ridges and brine in three of them). New
+helpers `_rushmat`, `_leaf`, `_leaves`, `_saltflat`. Ashlar was the first
+idea for the floor and was dropped on reading `_flagstone`, which is already
+squared courses. The first matting read as corduroy and, worse, had a seam
+on x (its strand index wrapped at twice the tile width) which the new suite's
+seam check caught; the first leaves were confetti on bare earth; the first
+salt flat had dark wedges where the difference of two centre distances was
+used as the distance to a crack -- the true distance to the bisector fixed
+it. Stamps, new group `road` (in `VARIED`), battle scale: `toll-gate
+sentry-box milestone hitching-rail maypole dovecote coach beacon`. New
+constants `ROAD_PAINT DOVE DOVE_DARK RIBBON`; the duplicate-name scan found
+none. Old and new bakes at the same seed: all 456 old files byte-identical;
+483 assets at v16. `ASSETS.md` now says sixty-two textures and a hundred and
+forty-nine symbols.
+
+**Tests.** New suite `gates.mjs`, 57 checks (`npm run gates`). Proved
+against broken code: with `wallSegments` casting from the uncut line, the
+three light checks fail. Screenshots looked at: a battle map with a gated
+corner wall and a gated curve, at 2x; the texture tilings 2 x 2 (three
+rounds of them); a contact sheet of all 24 road symbol variants; the suite's
+own lit map, torchlight through the open gate and darkness beyond the shut
+one; and the eight symbols stamped on a map.
+Two full rounds of all thirty-nine suites after the change, back to back:
+both green and identical, 1,511 of 1,511, plus `battle` and `demo` with no
+errors.
+
+---
+
 ## 2026-12-12 -- city walls with towers, and the siege art
 
 Anthony's working copy matched `origin/main` byte for byte across all 109

@@ -19,7 +19,7 @@ pack's `pack.json`, so a pack you liked can always be rebuilt.
 The generated pack is **CC0 1.0** — public domain. Maps you make with it are
 yours, commercially or otherwise.
 
-Fifty-nine terrain tiles: parchment, ocean, shallows, a coral reef, a stony
+Sixty-two terrain tiles: parchment, ocean, shallows, a coral reef, a stony
 riverbed, grass,
 meadow, broadleaf and pine forest, sand, dunes, rock, highland, snow, tundra,
 marsh, a reed bed, a mudflat, farmland, a vineyard, a wheat field, ashland, a
@@ -31,10 +31,11 @@ above; and herringbone parquet, hexagonal clay tiles and smithy cinders for a
 workshop; badlands, a heather moor and jungle for a hex crawl; chequered stone,
 encaustic tiles and bath water for a keep; garden gravel, quarry tiles and
 a striped lawn for a manor's garden and kitchen; wharf boards, fan setts
-and kelp wrack for a harbour; and churned mud, trampled snow and charred
-boards for a siege.
+and kelp wrack for a harbour; churned mud, trampled snow and charred
+boards for a siege; and rush matting, fallen leaves and a salt flat for the
+road to a town's gate.
 
-A hundred and forty-one symbols. Drawn side-on, the way an atlas draws them: mountains,
+A hundred and forty-nine symbols. Drawn side-on, the way an atlas draws them: mountains,
 hills, volcanoes, caves, standing stones, five kinds of tree, villages, towns,
 cities, castles, towers, ruins, windmills, lighthouses, mines, bridges, ships,
 a sea serpent and a compass rose. Drawn from above, at five feet to seventy
@@ -59,7 +60,8 @@ bath, a gazebo and a cold frame; and, on the quay, stacked crates, a harbour
 crane, lobster pots, a bollard, a capstan, a net drying rack, a fish stall and
 a coil of rope; and, before the walls, a trebuchet, a ballista, a battering
 ram, a siege tower, a mantlet, a gabion, a cheval de frise and a pile of
-shot. Side-on again, for a hex crawl: a barrow, a
+shot; and, on the road to the gate, a toll gate, a sentry box, a milestone, a
+hitching rail, a maypole, a dovecote, a coach and a beacon. Side-on again, for a hex crawl: a barrow, a
 temple, an obelisk, a monster's lair, a mesa, an oasis, a crater and a wayside
 inn. Everything but the settlements, the ships, the sea serpent and the
 compass rose comes in three random variants each.

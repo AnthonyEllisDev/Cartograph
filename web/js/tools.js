@@ -2101,9 +2101,12 @@ function hitTest(pt) {
         // Along the drawn line, not only at the clicked points: a fence of
         // two posts forty feet apart could otherwise be grabbed only at its
         // ends. A cliff's teeth reach a whole width to one side, and a city
-        // wall's towers further than the wall itself.
+        // wall's towers further than the wall itself, and its gatehouses
+        // further again.
         const kind = R.PATH_STYLES[item.style] || {};
-        const reach = Math.max(10, item.width || 0) * (kind.towered ? 1.15 : item.style === 'cliff' ? 1 : 0.5) + 4;
+        const gated = kind.towered && Array.isArray(item.gates) && item.gates.length;
+        const reach = Math.max(10, item.width || 0)
+          * (gated ? 1.25 : kind.towered ? 1.15 : item.style === 'cliff' ? 1 : 0.5) + 4;
         if (R.pathDistance(item, pt) < Math.max(10, reach)) return { layer, item };
       }
     } else if (layer.kind === 'walls') {

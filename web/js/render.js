@@ -1206,6 +1206,217 @@ function taperedStroke(ctx, pts, from, to, colour) {
   }
 }
 
+/* --------------------------------------------------------- gatehouses */
+
+/* A town wall with no way through it is a prison. A gate is stored on the
+ * wall as `gates: [{ at, shut }]`, `at` being how far along the wall it
+ * stands as a fraction of its length, measured in the order the points were
+ * drawn. A fraction rather than pixels, so a wall that is scaled, mirrored or
+ * has a corner dragged keeps its gate in proportion; and in drawn order
+ * rather than run order, so ticking "Run it the other way" turns the
+ * battlements round without walking the gate to the far end of the wall.
+ *
+ * The drawing, the lighting and the tabletop export all ask gateSpans where
+ * the gates are, so the three cannot disagree about where the hole is. */
+
+const GATE_PASSAGE = 1.6;  // the passage between the towers, in wall widths
+const GATE_TOWER = 0.9;    // half a flanking tower's length along the wall
+const GATE_OUT = 0.35;     // how far the towers stand proud of the wall's face
+
+/** Half a gatehouse's length along its wall, passage and both towers. */
+export function gateHalf(w) {
+  return (GATE_PASSAGE / 2 + GATE_TOWER * 2) * w;
+}
+
+/** The point `s` pixels along a polyline, with its direction of travel. */
+function pointAlong(poly, s) {
+  let run = 0;
+  let last = null;
+  for (let i = 0; i < poly.length - 1; i++) {
+    const a = poly[i], b = poly[i + 1];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len < 1e-6) continue;
+    last = { a, b, len };
+    if (s <= run + len) {
+      const t = Math.max(0, (s - run) / len);
+      return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, dx: (b.x - a.x) / len, dy: (b.y - a.y) / len };
+    }
+    run += len;
+  }
+  if (!last) return null;
+  return { x: last.b.x, y: last.b.y, dx: (last.b.x - last.a.x) / last.len, dy: (last.b.y - last.a.y) / last.len };
+}
+
+/** Where each of a towered wall's gates stands on `poly`: its middle and
+ *  direction, and the stretch of the line its passage opens (`from`, `to`,
+ *  in pixels along it). `reversed` says the line runs the other way from the
+ *  points as drawn, as a flipped wall's does when it is drawn. A gate is kept
+ *  a whole gatehouse from either end when the wall is long enough, so its
+ *  towers never hang off the end. Exported for the tests. */
+export function gateSpans(item, poly, reversed = false) {
+  const kind = PATH_STYLES[item && item.style];
+  if (!kind || !kind.towered || !Array.isArray(item.gates) || !item.gates.length) return [];
+  if (!poly || poly.length < 2) return [];
+  const w = item.width || 14;
+  const len = lineLength(poly);
+  const half = gateHalf(w);
+  const pass = (GATE_PASSAGE / 2) * w;
+  const out = [];
+  for (const g of item.gates) {
+    if (!g) continue;
+    let t = Number(g.at);
+    // A hand-edited gate with no number goes in the middle, not at NaN.
+    if (!Number.isFinite(t)) t = 0.5;
+    t = Math.min(1, Math.max(0, t));
+    if (reversed) t = 1 - t;
+    const s = len >= half * 2 ? Math.min(len - half, Math.max(half, t * len)) : len / 2;
+    const p = pointAlong(poly, s);
+    if (!p) continue;
+    out.push({ x: p.x, y: p.y, dx: p.dx, dy: p.dy, s, from: s - pass, to: s + pass,
+               shut: !!g.shut, w, half, pass });
+  }
+  return out;
+}
+
+/** A polyline with the stretches between `from` and `to` of each span taken
+ *  out, as the separate pieces that are left. */
+function cutLine(line, spans) {
+  if (!spans.length) return [line];
+  const inGap = (d) => spans.some((g) => d > g.from && d < g.to);
+  const out = [];
+  let cur = [];
+  let run = 0;
+  const flush = () => { if (cur.length > 1) out.push(cur); cur = []; };
+  for (let i = 0; i < line.length - 1; i++) {
+    const a = line[i], b = line[i + 1];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    // Every place inside this piece where the line enters or leaves a gap.
+    const cuts = [];
+    for (const g of spans) for (const d of [g.from, g.to]) if (d > run && d < run + len) cuts.push(d);
+    cuts.sort((p, q) => p - q);
+    const at = (d) => ({ x: a.x + (b.x - a.x) * ((d - run) / len), y: a.y + (b.y - a.y) * ((d - run) / len) });
+    let d0 = run;
+    if (!inGap(d0 + 1e-9) && !cur.length) cur.push({ x: a.x, y: a.y });
+    for (const d of cuts.concat([run + len])) {
+      const mid = (d0 + d) / 2;
+      const p = d === run + len ? { x: b.x, y: b.y } : at(d);
+      if (inGap(mid)) flush();
+      else { if (!cur.length) cur.push(at(d0)); cur.push(p); }
+      d0 = d;
+    }
+    run += len;
+  }
+  flush();
+  return out;
+}
+
+/** The shadow line of a blocking path as the pieces that block: a city
+ *  wall's open gates let the light through, and with `all` its shut ones
+ *  are taken out too, for the tabletop export, which sends every gate
+ *  across as a door of its own. */
+export function pathShadowRuns(item, { all = false } = {}) {
+  const line = pathShadowLine(item);
+  if (line.length < 2) return [];
+  const spans = gateSpans(item, line).filter((g) => all || !g.shut);
+  return cutLine(line, spans);
+}
+
+/** The four corners of a gatehouse's footprint, in map pixels. */
+function gateBox(g) {
+  const { w, half } = g;
+  const top = -(GATE_OUT + GATE_TOWER) * w;
+  const bot = gateInner(w);
+  const nx = -g.dy, ny = g.dx;
+  return [[-half, top], [-half, bot], [half, bot], [half, top]].map(([u, v]) =>
+    ({ x: g.x + g.dx * u + nx * v, y: g.y + g.dy * u + ny * v }));
+}
+
+/** How far the gatehouse reaches on the town side of the wall's centre: a
+ *  little past the wall's own inked edge, so none of the wall shows
+ *  between the towers' feet. */
+function gateInner(w) {
+  return 0.5 * w + Math.max(0.05 * w, 2.5);
+}
+
+/** A square tower in the gatehouse's own frame, x along the wall. */
+function drawSquareTower(ctx, cx, cy, hx, hy, w, c) {
+  ctx.fillStyle = tone(c, -0.12);
+  ctx.fillRect(cx - hx, cy - hy, hx * 2, hy * 2);
+  ctx.lineWidth = Math.max(1, w * 0.12); ctx.strokeStyle = PATH_INK;
+  ctx.strokeRect(cx - hx, cy - hy, hx * 2, hy * 2);
+  const inset = Math.min(hx, hy) * 0.34;
+  ctx.fillStyle = tone(c, 0.08);
+  ctx.fillRect(cx - hx + inset, cy - hy + inset, (hx - inset) * 2, (hy - inset) * 2);
+  ctx.lineWidth = Math.max(0.5, w * 0.05);
+  ctx.strokeRect(cx - hx + inset, cy - hy + inset, (hx - inset) * 2, (hy - inset) * 2);
+  // Merlons round all four sides of the rim, a merlon apart, as on the wall.
+  const m = Math.max(1.5, w * 0.3);
+  const rim = inset * 0.5;
+  ctx.fillStyle = tone(c, 0.22);
+  const edge = (x0, y0, x1, y1) => {
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    const n = Math.max(2, Math.round(len / (m * 2)));
+    for (let k = 0; k <= n; k++) {
+      const x = x0 + (x1 - x0) * (k / n), y = y0 + (y1 - y0) * (k / n);
+      ctx.fillRect(x - m * 0.45, y - m * 0.45, m * 0.9, m * 0.9);
+      ctx.strokeRect(x - m * 0.45, y - m * 0.45, m * 0.9, m * 0.9);
+    }
+  };
+  const l = cx - hx + rim, r = cx + hx - rim, t = cy - hy + rim, b = cy + hy - rim;
+  edge(l, t, r, t); edge(r, t, r, b); edge(r, b, l, b); edge(l, b, l, t);
+}
+
+/** A gatehouse from above: two square towers standing out from the wall's
+ *  outer face, the paved passage between them, the portcullis slot near the
+ *  outer mouth, and the gate's two leaves -- across the passage when it is
+ *  shut, swung back against the towers when it is open. */
+function drawGatehouse(ctx, g, c) {
+  const { w, half, pass } = g;
+  const top = -(GATE_OUT + GATE_TOWER) * w;
+  const bot = gateInner(w);
+  const ang = Math.atan2(g.dy, g.dx);
+  ctx.save();
+  // Its shadow falls south-east like everything else's, so it is cast in
+  // the map's frame before the gatehouse is turned to its wall.
+  ctx.save();
+  ctx.translate(g.x + w * 0.16, g.y + w * 0.2);
+  ctx.rotate(ang);
+  ctx.fillStyle = 'rgba(30,24,16,0.3)';
+  ctx.fillRect(-half, top, half * 2, bot - top);
+  ctx.restore();
+  ctx.translate(g.x, g.y);
+  ctx.rotate(ang);
+  // The passage, paved in setts, the joints across it.
+  ctx.fillStyle = tone(c, -0.38);
+  ctx.fillRect(-pass, top, pass * 2, bot - top);
+  ctx.strokeStyle = 'rgba(44,34,24,0.45)'; ctx.lineWidth = Math.max(0.5, w * 0.04);
+  for (let v = top + w * 0.3; v < bot; v += w * 0.3) {
+    ctx.beginPath(); ctx.moveTo(-pass, v); ctx.lineTo(pass, v); ctx.stroke();
+  }
+  // The portcullis slot, a dark groove across the passage by its mouth.
+  const slot = top + w * 0.28;
+  ctx.fillStyle = PATH_INK;
+  ctx.fillRect(-pass, slot - w * 0.05, pass * 2, w * 0.1);
+  // The two leaves, hung a little behind the portcullis.
+  const hinge = top + w * 0.6;
+  const leaf = Math.max(1.5, w * 0.16);
+  ctx.fillStyle = '#7a5634'; ctx.strokeStyle = PATH_INK; ctx.lineWidth = Math.max(0.6, w * 0.06);
+  if (g.shut) {
+    ctx.fillRect(-pass, hinge, pass * 2, leaf);
+    ctx.strokeRect(-pass, hinge, pass * 2, leaf);
+    ctx.beginPath(); ctx.moveTo(0, hinge); ctx.lineTo(0, hinge + leaf); ctx.stroke();
+  } else {
+    for (const side of [-1, 1]) {
+      const x = side < 0 ? -pass : pass - leaf;
+      ctx.fillRect(x, hinge, leaf, pass);
+      ctx.strokeRect(x, hinge, leaf, pass);
+    }
+  }
+  const hx = GATE_TOWER * w, hy = (bot - top) / 2, cy = (top + bot) / 2;
+  for (const side of [-1, 1]) drawSquareTower(ctx, side * (pass + hx), cy, hx, hy, w, c);
+  ctx.restore();
+}
+
 /** Where a city wall's towers stand: at both ends, at every corner of a
  *  sharp wall, and shared out evenly along each run between at roughly
  *  `towers` widths apart (0 for ends and corners only). A run is shared out
@@ -1227,7 +1438,9 @@ export function cityTowers(item, pts, poly, w) {
     // walkLine can lose the far end of a run to rounding; it is a tower.
     const end = run[run.length - 1];
     if (at.length < bays + 1) at.push({ x: end.x, y: end.y });
-    const mine = at.slice(0, bays + 1);
+    // The ends of a run are the wall's ends and corners, which a gatehouse
+    // beside them must not take away; the ones between are only spacing.
+    const mine = at.slice(0, bays + 1).map((p, k) => ({ ...p, fixed: k === 0 || k === bays }));
     out.push(...(out.length ? mine.slice(1) : mine));
   }
   return out;
@@ -1486,8 +1699,25 @@ export const PATH_STYLES = {
       const w = item.width || 14;
       const c = item.color || '#b0a690';
       const poly = flattenSpline(pts);
+      // pts arrive turned round when the wall is flipped; the gates are
+      // stored against the points as drawn.
+      const gates = gateSpans(item, poly, !!item.flip);
       ctx.save();
       ctx.lineCap = 'butt'; ctx.lineJoin = item.sharp ? 'miter' : 'round';
+      ctx.save();
+      if (gates.length) {
+        // The wall is drawn with each gatehouse's footprint cut out of it,
+        // so the passage is open ground and not wall painted over.
+        ctx.beginPath();
+        ctx.rect(-1e6, -1e6, 3e6, 3e6);
+        for (const g of gates) {
+          const box = gateBox(g);
+          ctx.moveTo(box[0].x, box[0].y);
+          for (let k = 1; k < 4; k++) ctx.lineTo(box[k].x, box[k].y);
+          ctx.closePath();
+        }
+        ctx.clip('evenodd');
+      }
       ctx.save();
       ctx.translate(w * 0.16, w * 0.2);
       traceSpline(ctx, pts);
@@ -1512,7 +1742,18 @@ export const PATH_STYLES = {
         ctx.strokeRect(-m / 2, -m * 0.45, m, m * 0.9);
         ctx.restore();
       });
-      for (const t of cityTowers(item, pts, poly, w)) drawTower(ctx, t.x, t.y, w, c);
+      ctx.restore();
+      // A round tower between corners that would stand in or against a
+      // gatehouse is left out, the gatehouse's own towers doing its work. A
+      // corner or an end keeps its tower unless the gatehouse stands right
+      // over it: the corner is still there, and wants holding.
+      const clear = (t) => gates.every((g) => {
+        const u = (t.x - g.x) * g.dx + (t.y - g.y) * g.dy;
+        const v = -(t.x - g.x) * g.dy + (t.y - g.y) * g.dx;
+        return Math.abs(u) > g.half + (t.fixed ? 0 : w * 1.15) || Math.abs(v) > w * 2;
+      });
+      for (const t of cityTowers(item, pts, poly, w)) if (clear(t)) drawTower(ctx, t.x, t.y, w, c);
+      for (const g of gates) drawGatehouse(ctx, g, c);
       ctx.restore();
     },
   },
@@ -1994,8 +2235,10 @@ export function wallSegments(doc, { players = false } = {}) {
   for (const l of shadowPathLayers(target, players)) {
     for (const item of l.ops) {
       if (!pathBlocks(item)) continue;
-      const line = pathShadowLine(item);
-      for (let i = 1; i < line.length; i++) out.push({ a: line[i - 1], b: line[i] });
+      // An open gate lets the light through; a shut one is wall like the rest.
+      for (const line of pathShadowRuns(item)) {
+        for (let i = 1; i < line.length; i++) out.push({ a: line[i - 1], b: line[i] });
+      }
     }
   }
   return out;
@@ -3517,8 +3760,23 @@ export function toUVTT(dataUrl, { bakedLighting = true, players = false } = {}) 
   for (const l of shadowPathLayers(doc, players)) {
     for (const item of l.ops) {
       if (!pathBlocks(item)) continue;
+      for (const line of pathShadowRuns(item, { all: true })) objects.push(line.map(toCell));
+      // Every gate in a city wall goes across as a door the tabletop can
+      // open and shut, rather than as a gap or as more wall: that is what a
+      // gate is in a game, and the format's portals are how a door says so.
       const line = pathShadowLine(item);
-      if (line.length > 1) objects.push(line.map(toCell));
+      for (const g of gateSpans(item, line)) {
+        const a = pointAlong(line, g.from), b = pointAlong(line, g.to);
+        if (!a || !b) continue;
+        const ca = toCell(a), cb = toCell(b);
+        portals.push({
+          position: { x: +((ca.x + cb.x) / 2).toFixed(4), y: +((ca.y + cb.y) / 2).toFixed(4) },
+          bounds: [ca, cb],
+          rotation: +Math.atan2(cb.y - ca.y, cb.x - ca.x).toFixed(4),
+          closed: g.shut,
+          freestanding: false,
+        });
+      }
     }
   }
 

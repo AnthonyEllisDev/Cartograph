@@ -1627,6 +1627,9 @@ export function renderSelection() {
       editObject(layer, item, spec.key, spec.scale ? v * spec.scale : v);
     }));
   }
+  if (layer.kind === 'paths' && (R.PATH_STYLES[item.style] || {}).towered) {
+    root.appendChild(gateControls(layer, item));
+  }
   if (NAMED[layer.kind]) {
     root.appendChild(el('div', { class: 'tool-actions' }, [
       el('button', { class: 'btn', text: 'Suggest a name\u2026', 'data-action': 'suggest-name',
@@ -1649,6 +1652,62 @@ export function renderSelection() {
   root.appendChild(turnButtons());
   root.appendChild(el('p', { class: 'muted small',
     text: 'Drag it to move it. Ctrl+V pastes a copy at the pointer. Shift-click, or drag a box on empty map, to pick up more than one.' }));
+}
+
+/* ------------------------------------------------------------ gates */
+
+/* A city wall's gates, a position and a shut box for each, and the buttons
+ * that add and take them away. Kept out of OBJECT_FIELDS on purpose: those
+ * are offered to a set, and one list of gates given to six walls at once
+ * would be six walls with their gates in the same places. Every change
+ * reads the wall's gates as they are now, not as they were when the panel
+ * was drawn, because a slider's edit does not redraw the panel and a second
+ * edit made from the stale list would quietly undo the first. */
+
+const MAX_GATES = 8;
+
+function gateControls(layer, item) {
+  const now = () => (Array.isArray(item.gates) ? item.gates : []).map((g) => ({ ...g }));
+  // An empty list is taken off rather than written, so a wall whose last
+  // gate went is the same in the file as one that never had any.
+  const put = (next, redraw) => {
+    editObject(layer, item, 'gates', next.length ? next : undefined);
+    if (redraw) renderSelection();
+  };
+  const wrap = el('div', { class: 'gate-controls', 'data-gates': String(now().length) });
+  now().forEach((g, i) => {
+    const n = i + 1;
+    wrap.appendChild(field({ type: 'range', label: 'Gate ' + n + ' along the wall', min: 0, max: 1, step: 0.005,
+      value: Number.isFinite(Number(g.at)) ? Number(g.at) : 0.5, percent: true, commit: true },
+      (v) => put(now().map((o, k) => (k === i ? { ...o, at: v } : o)))));
+    wrap.appendChild(field({ type: 'toggle', label: 'Gate ' + n + ' shut', value: !!g.shut },
+      (v) => put(now().map((o, k) => {
+        if (k !== i) return o;
+        const out = { ...o };
+        if (v) out.shut = true; else delete out.shut;
+        return out;
+      }))));
+  });
+  const buttons = [el('button', { class: 'btn', text: 'Add a gate', 'data-action': 'add-gate',
+    title: 'A gatehouse in the middle of the longest stretch without one',
+    onclick: () => {
+      const gates = now();
+      if (gates.length >= MAX_GATES) { toast('A wall can have ' + MAX_GATES + ' gates at most', 'bad'); return; }
+      // The middle of the widest gap between the ends and the gates already
+      // there, so a second gate does not land on the first.
+      const marks = [0, ...gates.map((g) => Math.min(1, Math.max(0, Number(g.at) || 0))), 1].sort((a, b) => a - b);
+      let at = 0.5, wide = -1;
+      for (let k = 0; k < marks.length - 1; k++) {
+        if (marks[k + 1] - marks[k] > wide) { wide = marks[k + 1] - marks[k]; at = (marks[k] + marks[k + 1]) / 2; }
+      }
+      put(gates.concat([{ at: Math.round(at * 1000) / 1000 }]), true);
+    } })];
+  now().forEach((g, i) => {
+    buttons.push(el('button', { class: 'btn', text: 'Remove gate ' + (i + 1), 'data-action': 'remove-gate',
+      'data-gate': String(i), onclick: () => put(now().filter((o, k) => k !== i), true) }));
+  });
+  wrap.appendChild(el('div', { class: 'tool-actions' }, buttons));
+  return wrap;
 }
 
 function setButtons() {
