@@ -51,7 +51,9 @@ PACK_ID = "starter"
 #      symbols
 #  16  2026-12-13: rush matting, fallen leaves, salt flat; eight symbols for
 #      the road to the gate
-ART_VERSION = 16
+#  17  2026-12-14: ledger stones, moss, scattered bones; eight graveyard
+#      symbols
+ART_VERSION = 17
 
 
 def build(out_dir, seed="v1", size=256, log=print):

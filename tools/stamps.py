@@ -4271,6 +4271,304 @@ def beacon(rng):
     return _svg(w, h, "".join(parts))
 
 
+
+# --------------------------------------------------------------- the graveyard
+#
+# A churchyard at battle scale, seen from above: graves with their stones, a
+# preaching cross on its steps, a table tomb, a family's mausoleum, the
+# roofed lych-gate where the coffin waits for the priest, a yew older than
+# the church, a grave dug and waiting, and the coffin on its bier. Added
+# 2026-12-14 (art version 17), with names along paths.
+
+YEW = ["#24361f", "#2c4024", "#1c2c19"]
+YEW_LIGHT = "#3f5a32"
+YEW_BARK = "#7a3e2a"
+TURF = ["#5f7a44", "#6a8450", "#54703c"]
+GRAVE_EARTH = "#6a5038"
+GRAVE_EARTH_DARK = "#463222"
+LICHEN = ["#b8b46a", "#c9c08a", "#9aa86a"]
+WREATH = ["#b8333c", "#e8dca8", "#8a4ea0", "#f0ece0"]
+
+
+def _lichen(rng, x0, y0, x1, y1, n):
+    """Spots of lichen on old stone, kept to the given box."""
+    return "".join('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.7"/>'
+                   % (rng.uniform(x0, x1), rng.uniform(y0, y1), rng.uniform(0.8, 2.0), rng.choice(LICHEN))
+                   for _ in range(n))
+
+
+def _flowers(rng, cx, cy, spread, n):
+    """A posy laid on a grave: a few stalks and bright heads."""
+    out = []
+    for _ in range(n):
+        x, y = cx + rng.uniform(-spread, spread), cy + rng.uniform(-spread, spread) * 0.6
+        out.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1"/>'
+                   % (cx, cy + 4, x, y, LEAF_DARK))
+        out.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="0.5"/>'
+                   % (x, y, rng.uniform(1.4, 2.4), rng.choice(WREATH), INK))
+    return "".join(out)
+
+
+def headstone(rng):
+    w, h = 50, 92
+    tone = rng.choice((STONE, STONE_LIGHT, "#a8a49a", "#c2b49a"))
+    parts = ['<rect x="9" y="12" width="38" height="78" rx="6" fill="%s" opacity="0.22"/>' % SHADOW]
+    # The grave from above, the head at the top: the stone standing on edge
+    # at the head, seen as its thick top and the shadow it throws, and the
+    # plot below it, a fresh mound of earth or one long grassed over.
+    fresh = rng.random() < 0.35
+    plot = GRAVE_EARTH if fresh else rng.choice(TURF)
+    parts.append('<rect x="8" y="22" width="34" height="64" rx="%d" fill="%s" stroke="%s" stroke-width="1.2"/>'
+                 % (14 if fresh else 5, plot, INK))
+    if fresh:
+        for _ in range(9):
+            parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.6"/>'
+                         % (rng.uniform(13, 37), rng.uniform(28, 80), rng.uniform(1.2, 2.6), GRAVE_EARTH_DARK))
+        parts.append('<path d="M14,30 Q25,24 36,30" stroke="#ffffff" stroke-width="1.2" opacity="0.25"/>')
+    else:
+        for _ in range(16):
+            x, y = rng.uniform(11, 39), rng.uniform(25, 83)
+            parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1" opacity="0.7"/>'
+                         % (x, y, x + rng.uniform(-1.5, 1.5), y - rng.uniform(2, 4), _shade_hex(plot, 0.3)))
+        # A kerb round the older graves, as the Victorians liked.
+        if rng.random() < 0.5:
+            parts.append('<rect x="8" y="22" width="34" height="64" rx="3" stroke="%s" stroke-width="3.2"/>' % tone)
+            parts.append('<rect x="8" y="22" width="34" height="64" rx="3" stroke="%s" stroke-width="0.8"/>' % INK)
+    shape = rng.choice(("round", "round", "cross", "flat"))
+    parts.append('<rect x="10" y="17" width="34" height="6" fill="%s" opacity="0.35"/>' % SHADOW)
+    if shape == "cross":
+        parts.append('<rect x="21" y="6" width="8" height="14" fill="%s" stroke="%s" stroke-width="1.2"/>' % (tone, INK))
+        parts.append('<rect x="8" y="10" width="34" height="7" fill="%s" stroke="%s" stroke-width="1.2"/>' % (tone, INK))
+        parts.append('<line x1="9" y1="11.5" x2="41" y2="11.5" stroke="#ffffff" stroke-width="1" opacity="0.45"/>')
+    else:
+        rx = 4 if shape == "round" else 1
+        parts.append('<rect x="7" y="8" width="36" height="10" rx="%d" fill="%s" stroke="%s" stroke-width="1.3"/>' % (rx, tone, INK))
+        parts.append('<line x1="9" y1="10" x2="41" y2="10" stroke="#ffffff" stroke-width="1.1" opacity="0.45"/>')
+    parts.append(_lichen(rng, 9, 9, 41, 17, rng.randint(2, 5)))
+    if rng.random() < 0.4:
+        parts.append(_flowers(rng, 25, 40, 7, rng.randint(3, 6)))
+    return _svg(w, h, "".join(parts))
+
+
+def stone_cross(rng):
+    w = h = 96
+    tone = rng.choice((STONE, STONE_LIGHT, "#b0a894"))
+    parts = ['<rect x="16" y="16" width="76" height="76" fill="%s" opacity="0.22"/>' % SHADOW]
+    # A preaching cross from above: three square steps worn hollow in the
+    # middle of each tread, the socket stone, and the shaft and head standing
+    # out of it, their long shadow thrown to the south-east.
+    for k, d in enumerate((0, 10, 20)):
+        sz = 88 - d * 2
+        c = _shade_hex(tone, -0.06 * (2 - k))
+        parts.append('<rect x="%d" y="%d" width="%d" height="%d" fill="%s" stroke="%s" stroke-width="1.3"/>'
+                     % (4 + d, 4 + d, sz, sz, c, INK))
+        parts.append('<line x1="%d" y1="%d" x2="%d" y2="%d" stroke="#ffffff" stroke-width="1.2" opacity="0.35"/>'
+                     % (5 + d, 5.5 + d, 3 + d + sz, 5.5 + d))
+    parts.append(_lichen(rng, 6, 6, 90, 90, rng.randint(8, 14)))
+    parts.append('<path d="M48,48 L90,90 L84,94 L44,54 Z" fill="%s" opacity="0.3"/>' % SHADOW)
+    parts.append('<rect x="38" y="38" width="20" height="20" fill="%s" stroke="%s" stroke-width="1.3"/>' % (_shade_hex(tone, -0.1), INK))
+    head = rng.choice(("plain", "wheel"))
+    if head == "wheel":
+        parts.append('<circle cx="48" cy="48" r="11" stroke="%s" stroke-width="4"/>' % tone)
+        parts.append('<circle cx="48" cy="48" r="13" stroke="%s" stroke-width="0.9"/>' % INK)
+        parts.append('<circle cx="48" cy="48" r="9" stroke="%s" stroke-width="0.9"/>' % INK)
+    parts.append('<path d="M44,30 L52,30 L52,44 L66,44 L66,52 L52,52 L52,66 L44,66 L44,52 L30,52 L30,44 L44,44 Z" '
+                 'fill="%s" stroke="%s" stroke-width="1.3"/>' % (tone, INK))
+    parts.append('<path d="M45,31 L51,31 M31,45 L43,45 M53,45 L65,45" stroke="#ffffff" stroke-width="1" opacity="0.5"/>')
+    return _svg(w, h, "".join(parts))
+
+
+def tomb_chest(rng):
+    w, h = 76, 130
+    tone = rng.choice((STONE, STONE_LIGHT, "#c4bcaa", "#9e9a90"))
+    parts = ['<rect x="12" y="12" width="62" height="116" rx="3" fill="%s" opacity="0.25"/>' % SHADOW]
+    # A table tomb: the chest, and the lid slab overhanging it all round with
+    # a moulded edge. On some, the dead lie carved on the lid, hands joined;
+    # on the rest a cross runs its length and the lettering has gone.
+    parts.append('<rect x="8" y="8" width="58" height="112" fill="%s" stroke="%s" stroke-width="1.2"/>' % (_shade_hex(tone, -0.18), INK))
+    parts.append('<rect x="4" y="4" width="66" height="120" rx="2" fill="%s" stroke="%s" stroke-width="1.4"/>' % (tone, INK))
+    parts.append('<rect x="8" y="8" width="58" height="112" stroke="%s" stroke-width="0.8" opacity="0.6"/>' % INK_SOFT)
+    parts.append('<line x1="5" y1="6" x2="69" y2="6" stroke="#ffffff" stroke-width="1.4" opacity="0.45"/>')
+    parts.append('<line x1="6" y1="5" x2="6" y2="122" stroke="#ffffff" stroke-width="1.2" opacity="0.3"/>')
+    if rng.random() < 0.5:
+        # The effigy: a head on a cushion, the body under its robe, the feet
+        # on a little dog, all in the stone of the lid.
+        light = _shade_hex(tone, 0.12)
+        parts.append('<rect x="25" y="13" width="24" height="12" rx="2" fill="%s" stroke="%s" stroke-width="0.9"/>' % (_shade_hex(tone, -0.06), INK))
+        parts.append('<circle cx="37" cy="21" r="6" fill="%s" stroke="%s" stroke-width="1"/>' % (light, INK))
+        parts.append('<path d="M27,30 Q37,25 47,30 L50,100 Q37,106 24,100 Z" fill="%s" stroke="%s" stroke-width="1"/>' % (light, INK))
+        for x in (31, 37, 43):
+            parts.append('<line x1="%d" y1="44" x2="%d" y2="98" stroke="%s" stroke-width="0.8" opacity="0.5"/>' % (x, x + rng.uniform(-1, 1), INK_SOFT))
+        parts.append('<path d="M34,40 L37,34 L40,40 Z" fill="%s" stroke="%s" stroke-width="0.8"/>' % (light, INK))
+        parts.append('<ellipse cx="37" cy="110" rx="9" ry="5" fill="%s" stroke="%s" stroke-width="0.9"/>' % (_shade_hex(tone, -0.08), INK))
+    else:
+        parts.append('<path d="M37,18 L37,110 M25,38 L49,38" stroke="%s" stroke-width="2.2"/>' % INK_SOFT)
+        for y in range(60, 104, 7):
+            parts.append('<line x1="%.1f" y1="%d" x2="%.1f" y2="%d" stroke="%s" stroke-width="1" opacity="0.35"/>'
+                         % (20 + rng.uniform(0, 4), y, 54 - rng.uniform(0, 4), y, INK_SOFT))
+    parts.append(_lichen(rng, 6, 6, 68, 122, rng.randint(6, 14)))
+    if rng.random() < 0.3:
+        parts.append(_flowers(rng, 37, 116, 8, rng.randint(3, 5)))
+    return _svg(w, h, "".join(parts))
+
+
+def mausoleum(rng):
+    w, h = 150, 196
+    tone = rng.choice((STONE, STONE_LIGHT, "#c8c0ae"))
+    roof = rng.choice((STONE_DARK, "#6e6a64", "#5f6f6a"))
+    parts = ['<rect x="20" y="16" width="128" height="176" fill="%s" opacity="0.25"/>' % SHADOW]
+    # A family's house of the dead from above, the door at the bottom: the
+    # stone roof pitched front to back or a lead dome, the walls showing as
+    # a band of cornice round it, a pediment over the door, the steps up to
+    # it and an urn on each corner.
+    parts.append('<rect x="10" y="8" width="130" height="150" fill="%s" stroke="%s" stroke-width="1.5"/>' % (tone, INK))
+    kind = rng.choice(("pitched", "pitched", "dome"))
+    if kind == "dome":
+        parts.append('<rect x="18" y="16" width="114" height="134" fill="%s" stroke="%s" stroke-width="1"/>' % (_shade_hex(tone, -0.08), INK))
+        parts.append('<circle cx="75" cy="83" r="50" fill="%s" stroke="%s" stroke-width="1.4"/>' % (roof, INK))
+        for k in range(12):
+            a = k * math.pi / 6
+            parts.append('<line x1="75" y1="83" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1" opacity="0.6"/>'
+                         % (75 + math.cos(a) * 50, 83 + math.sin(a) * 50, INK))
+        parts.append('<path d="M75,33 A50,50 0 0 0 25,83 L75,83 Z" fill="#ffffff" opacity="0.14"/>')
+        parts.append('<circle cx="75" cy="83" r="8" fill="%s" stroke="%s" stroke-width="1.2"/>' % (tone, INK))
+    else:
+        # The ridge runs front to back; the west slope catches the light.
+        parts.append('<path d="M18,16 L75,16 L75,150 L18,150 Z" fill="%s" stroke="%s" stroke-width="1.1"/>' % (_shade_hex(roof, 0.18), INK))
+        parts.append('<path d="M75,16 L132,16 L132,150 L75,150 Z" fill="%s" stroke="%s" stroke-width="1.1"/>' % (roof, INK))
+        for y in range(28, 150, 12):
+            parts.append('<line x1="18" y1="%d" x2="132" y2="%d" stroke="%s" stroke-width="0.8" opacity="0.45"/>' % (y, y, INK))
+        parts.append('<line x1="75" y1="16" x2="75" y2="150" stroke="%s" stroke-width="2.4"/>' % INK)
+        parts.append('<path d="M18,150 L75,128 L132,150" fill="%s" stroke="%s" stroke-width="1.2"/>' % (tone, INK))
+    for x, y in ((10, 8), (140, 8), (10, 158), (140, 158)):
+        parts.append('<circle cx="%d" cy="%d" r="6" fill="%s" stroke="%s" stroke-width="1.1"/>' % (x, y, _shade_hex(tone, 0.1), INK))
+        parts.append('<circle cx="%d" cy="%d" r="2.4" fill="%s"/>' % (x, y, _shade_hex(tone, -0.25)))
+    for k, (x0, x1) in enumerate(((44, 106), (38, 112), (32, 118))):
+        y = 158 + k * 8
+        parts.append('<rect x="%d" y="%d" width="%d" height="8" fill="%s" stroke="%s" stroke-width="1"/>' % (x0, y, x1 - x0, _shade_hex(tone, -0.04 * k), INK))
+        parts.append('<line x1="%d" y1="%.1f" x2="%d" y2="%.1f" stroke="#ffffff" stroke-width="0.9" opacity="0.4"/>' % (x0 + 1, y + 1.2, x1 - 1, y + 1.2))
+    parts.append(_lichen(rng, 12, 10, 138, 156, rng.randint(10, 18)))
+    if rng.random() < 0.5:
+        parts.append(_flowers(rng, 75, 178, 14, rng.randint(4, 7)))
+    return _svg(w, h, "".join(parts))
+
+
+def lych_gate(rng):
+    w, h = 170, 96
+    body, light, dark = _wood(rng)
+    roof = rng.choice((ROOF, "#6e6a64", "#8a7a5a"))
+    parts = ['<rect x="16" y="14" width="152" height="80" fill="%s" opacity="0.25"/>' % SHADOW]
+    # The roofed gate into the churchyard, the path running through it top
+    # to bottom: the churchyard wall coming in from either side, the four
+    # posts, and the roof over them, shingled or tiled, its ridge across the
+    # way. Where the coffin rested out of the rain, a long stone in the middle.
+    for x0, x1 in ((0, 40), (130, 166)):
+        parts.append('<rect x="%d" y="38" width="%d" height="18" fill="%s" stroke="%s" stroke-width="1.2"/>' % (x0, x1 - x0, STONE, INK))
+        parts.append('<line x1="%d" y1="40" x2="%d" y2="40" stroke="#ffffff" stroke-width="1" opacity="0.4"/>' % (x0 + 1, x1 - 1))
+        for x in range(x0 + 8, x1, 9):
+            parts.append('<line x1="%d" y1="38" x2="%d" y2="56" stroke="%s" stroke-width="0.7" opacity="0.5"/>' % (x, x, INK))
+    parts.append('<rect x="40" y="6" width="90" height="82" rx="2" fill="%s" stroke="%s" stroke-width="1.5"/>' % (roof, INK))
+    parts.append('<rect x="40" y="6" width="90" height="41" fill="%s" opacity="0.55"/>' % _shade_hex(roof, 0.2))
+    for y in list(range(12, 47, 6)) + list(range(53, 88, 6)):
+        parts.append('<line x1="40" y1="%d" x2="130" y2="%d" stroke="%s" stroke-width="0.8" opacity="0.5"/>' % (y, y, INK))
+        off = 0 if (y // 6) % 2 else 5
+        for x in range(45 + off, 130, 10):
+            parts.append('<line x1="%d" y1="%d" x2="%d" y2="%d" stroke="%s" stroke-width="0.6" opacity="0.35"/>' % (x, y - 6, x, y, INK))
+    parts.append(_beam(36, 47, 134, 47, 4, dark))
+    for x, y in ((44, 10), (126, 10), (44, 84), (126, 84)):
+        parts.append('<rect x="%d" y="%d" width="7" height="7" fill="%s" stroke="%s" stroke-width="1"/>' % (x - 3.5, y - 3.5, dark, INK))
+    if rng.random() < 0.5:
+        parts.append(_flowers(rng, 85, 92, 10, rng.randint(3, 5)))
+    return _svg(w, h, "".join(parts))
+
+
+def yew(rng):
+    w = h = 150
+    parts = ['<circle cx="82" cy="84" r="62" fill="%s" opacity="0.3"/>' % SHADOW]
+    # A churchyard yew, older than the church: a dark, dense dome of
+    # needles, a little ragged at its edge, the red bark of the trunk
+    # showing in a gap, and the red berries the birds have left.
+    r = rng.uniform(56, 64)
+    edge = []
+    for k in range(28):
+        a = k * 2 * math.pi / 28
+        rr = r * rng.uniform(0.9, 1.04)
+        edge.append((75 + math.cos(a) * rr, 75 + math.sin(a) * rr))
+    parts.append('<path d="M%s Z" fill="%s" stroke="%s" stroke-width="1.3"/>' % (" L".join("%.1f,%.1f" % q for q in edge), YEW[1], INK))
+    parts.append(_foliage(75, 75, r * 0.92, rng, YEW, YEW_LIGHT, n=70))
+    if rng.random() < 0.5:
+        a = rng.uniform(0, 2 * math.pi)
+        x, y = 75 + math.cos(a) * r * 0.45, 75 + math.sin(a) * r * 0.45
+        parts.append('<ellipse cx="%.1f" cy="%.1f" rx="9" ry="6" fill="%s" stroke="%s" stroke-width="1" transform="rotate(%.0f %.1f %.1f)"/>'
+                     % (x, y, YEW_BARK, INK, math.degrees(a), x, y))
+    for _ in range(rng.randint(6, 16)):
+        a, d = rng.uniform(0, 2 * math.pi), rng.uniform(0, r * 0.85)
+        parts.append('<circle cx="%.1f" cy="%.1f" r="1.6" fill="#c0302a"/>' % (75 + math.cos(a) * d, 75 + math.sin(a) * d))
+    return _svg(w, h, "".join(parts))
+
+
+def open_grave(rng):
+    w, h = 110, 110
+    body, light, dark = _wood(rng)
+    parts = ['<rect x="22" y="18" width="40" height="86" fill="%s" opacity="0.2"/>' % SHADOW]
+    # A grave dug and waiting: the pit, deeper and darker towards the bottom
+    # of its north wall where the light does not reach, two planks across it
+    # and the lowering ropes over them, the spoil heaped to one side and the
+    # spade left standing in it.
+    parts.append('<rect x="16" y="12" width="40" height="88" fill="%s" stroke="%s" stroke-width="1.4"/>' % (GRAVE_EARTH, INK))
+    parts.append('<rect x="21" y="20" width="30" height="76" fill="%s"/>' % GRAVE_EARTH_DARK)
+    parts.append('<rect x="21" y="20" width="30" height="20" fill="#1c140e" opacity="0.6"/>')
+    for y in (36, 74):
+        parts.append(_beam(10, y, 62, y, 6, light))
+    if rng.random() < 0.6:
+        for y in (44, 66):
+            parts.append('<path d="M8,%d Q36,%d 64,%d" stroke="%s" stroke-width="2.2"/>' % (y, y + 4, y, ROPE))
+    heap = []
+    for k in range(18):
+        a = k * 2 * math.pi / 18
+        heap.append((84 + math.cos(a) * rng.uniform(15, 20), 56 + math.sin(a) * rng.uniform(34, 42)))
+    parts.append('<path d="M%s Z" fill="%s" stroke="%s" stroke-width="1.2"/>' % (" L".join("%.1f,%.1f" % q for q in heap), GRAVE_EARTH, INK))
+    parts.append('<path d="M74,30 Q84,22 94,30" stroke="#ffffff" stroke-width="1.4" opacity="0.25"/>')
+    for _ in range(14):
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.7"/>'
+                     % (rng.uniform(72, 96), rng.uniform(26, 88), rng.uniform(1.2, 3), rng.choice((GRAVE_EARTH_DARK, STONE_DARK))))
+    sx, sy = rng.uniform(78, 90), rng.uniform(40, 70)
+    parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="3"/>' % (sx, sy, sx + 14, sy - 22, dark))
+    parts.append('<rect x="%.1f" y="%.1f" width="9" height="12" rx="2" fill="%s" stroke="%s" stroke-width="1"/>' % (sx - 4.5, sy - 2, STEEL, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def coffin(rng):
+    w, h = 64, 130
+    body, light, dark = _wood(rng)
+    parts = ['<path d="M28,10 L52,24 L48,124 L26,124 L14,24 Z" fill="%s" opacity="0.25"/>' % SHADOW]
+    # A coffin on its bier, the head at the top: the six-sided box, its lid
+    # with a raised moulding and a plate, the handles of the bier sticking
+    # out at both ends; now and then the lid set aside, and a pall or a
+    # wreath over the rest.
+    for y in (14, 116):
+        parts.append(_beam(4, y, 58, y, 4, dark))
+    lid = '<path d="M22,6 L44,6 L52,30 L44,120 L22,120 L14,30 Z" fill="%s" stroke="%s" stroke-width="1.4"/>'
+    open_ = rng.random() < 0.25
+    if open_:
+        parts.append(lid % (_shade_hex(body, -0.35), INK))
+        parts.append('<path d="M25,12 L41,12 L47,31 L40,114 L26,114 L19,31 Z" fill="#2a1e16"/>')
+        parts.append('<path d="M56,40 L62,40 L62,128 L56,128 Z" fill="%s" stroke="%s" stroke-width="1" transform="rotate(4 59 84)"/>' % (body, INK))
+    else:
+        parts.append(lid % (body, INK))
+        parts.append('<path d="M25,12 L41,12 L47,31 L40,114 L26,114 L19,31 Z" stroke="%s" stroke-width="1" opacity="0.7"/>' % INK)
+        parts.append('<path d="M23,8 L43,8 L50,30" stroke="#ffffff" stroke-width="1.2" opacity="0.35"/>')
+        parts.append('<rect x="27" y="40" width="12" height="8" fill="%s" stroke="%s" stroke-width="0.8"/>' % (BRASS, INK))
+        cover = rng.random()
+        if cover < 0.35:
+            parts.append('<path d="M14,58 L52,58 L47,100 L19,100 Z" fill="%s" stroke="%s" stroke-width="1"/>' % ("#2a2428", INK))
+            parts.append('<path d="M33,62 L33,96 M22,74 L44,74" stroke="#e8dca8" stroke-width="2"/>')
+        elif cover < 0.7:
+            parts.append('<circle cx="33" cy="76" r="11" stroke="%s" stroke-width="5"/>' % LEAF_DARK)
+            parts.append(_flowers(rng, 33, 76, 10, rng.randint(5, 8)))
+    return _svg(w, h, "".join(parts))
+
+
 CATALOGUE = [
     ("mountain-peak", "Mountain", "terrain", lambda r: mountain(r, False, 1)),
     ("mountain-range", "Mountain Range", "terrain", lambda r: mountain(r, False, 3)),
@@ -4421,13 +4719,21 @@ CATALOGUE = [
     ("dovecote", "Dovecote", "road", dovecote),
     ("coach", "Coach", "road", coach),
     ("beacon", "Beacon", "road", beacon),
+    ("headstone", "Grave", "graveyard", headstone),
+    ("stone-cross", "Churchyard Cross", "graveyard", stone_cross),
+    ("tomb-chest", "Table Tomb", "graveyard", tomb_chest),
+    ("mausoleum", "Mausoleum", "graveyard", mausoleum),
+    ("lych-gate", "Lych-gate", "graveyard", lych_gate),
+    ("yew", "Yew", "graveyard", yew),
+    ("open-grave", "Open Grave", "graveyard", open_grave),
+    ("coffin", "Coffin on a Bier", "graveyard", coffin),
 ]
 
 # Symbols drawn in three random variants, which the Stamp tool mixes so a
 # scatter of them does not look stencilled.
 VARIED = ("terrain", "flora", "furnishing", "underground", "fittings", "camp", "coast", "farm", "river",
           "town", "workshop", "wilds", "keep", "garden", "harbour", "siege",
-          "road")
+          "road", "graveyard")
 
 
 def build(seed):

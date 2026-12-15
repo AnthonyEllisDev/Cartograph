@@ -112,6 +112,7 @@ test/paths.mjs        41 more, for fences, hedges, cliffs and the garden art
 test/barriers.mjs     44 more, for paths that block the light and the harbour art
 test/citywall.mjs     41 more, for city walls with towers and the siege art
 test/gates.mjs        57 more, for gatehouses in a city wall and the road art
+test/pathnames.mjs    53 more, for names along paths and the churchyard art
 docs/DAILY-LOG.md     what changed, day by day
 EXTENSIONS.md         how to write your own extension
 ASSETS.md             how to add your own art
@@ -242,6 +243,30 @@ own. Gates are offered for one wall at a time, never to a set; a wall turned
 into another kind keeps its gates in the file and ignores them until it is a
 city wall again. Towers and gatehouses are drawn but do not cast round shadows
 of their own -- the wall's centre line does.
+
+Any path can carry a **name**: hold it with the Select tool and type one into
+*Name* in the Selected panel (or press *Suggest a name…*, which offers a
+river's words for a river, a road's for a road, trail or sea route, and
+walls, dykes and edges for the rest). The name belongs to the path, so it is
+set along the path's own course every time the map is drawn: reshape the
+river, move it, mirror it, and the name goes with it, where a separate curved
+label would be left behind. It sits **beside** the line, above it as it
+reads, or **on** it (*Name sits*), and reads left to right whichever way the
+path was drawn. On its own it goes on the straightest stretch of the course,
+nudged towards the middle, which is the rule cartographers letter rivers by;
+*Name along it* moves it (the slider starts from where the name is now), and
+*Name on the straightest stretch* hands the choice back. *Name size* and *Name
+colour* (blue for water, ink for everything else) are there too. A set of
+paths can be given one size, place and colour, never one name. *Show names* in
+the Layers panel hides every name on a paths layer at once. A name longer than
+its path runs off both ends. The name is lettered along the course with its
+small wiggles smoothed out and kept clear of the widest swing of the line
+towards it; where the stretch under a name turns back on itself (a short
+hooked stream, say), the name is set straight along it instead, so no letter
+is ever upside down. Names are not kept apart from each other or from other
+things on the map: where two tributaries meet, move one with *Name along it*.
+The name is not something to click on -- click the path. One name to a path,
+set once along it, not repeated down a long road.
 
 Or let the land decide where they go: **Generate rivers…** at the top of the
 Path panel (and in the command palette) runs rivers downhill over whatever is
@@ -866,6 +891,20 @@ dovecote with its birds, a travelling coach with the luggage roped on its
 roof, and a beacon, lit or ready, three variants of each and drawn to the
 battle-map scale.
 
+Art version 17 adds the churchyard and what lies under it: **ledger stones**,
+grave slabs let into a chapel floor with their borders cut round them, a cross
+on some and the brass of a memorial on others, among the floors, and **moss**,
+low cushions crowding over damp ground with a stone or two showing through,
+and **scattered bones**, a charnel pit's or a dragon's floor, among the land
+textures; and under *graveyard* in the stamp picker a grave with its stone
+(fresh earth or grassed over, kerbed or not, flowers now and then), a
+churchyard cross on its three steps, a table tomb (a carved effigy on some),
+a mausoleum under a pitched stone roof or a dome, a lych-gate in the
+churchyard wall, a yew with its red berries, an open grave with the spoil
+heaped beside it and the spade left in, and a coffin on its bier, under a
+pall, a wreath or with its lid set aside, three variants of each and drawn to
+the battle-map scale.
+
 ## Adding your own art
 
 See [ASSETS.md](ASSETS.md). Short version: drop a folder of PNGs into
@@ -945,7 +984,22 @@ settings surviving a restart, presets round-tripping, the history panel winding
 a map back and replaying it to exactly the same pixels, the scale bar, and the
 extension host loading all three examples and rendering a custom layer kind.
 
-There are narrower scripts beside it, 1,511 assertions in all: `gates.mjs`
+There are narrower scripts beside it, 1,564 assertions in all: `pathnames.mjs`
+(names along paths: the fields offered for a held river, in water blue; a name
+given as one step and set beside the river above the line, in the middle and
+not along the whole course; On the line moving it onto the river; Name size,
+undone on its own; Name along it kept as a share of the course, the button
+that hands the place back, undone and redone; the straightest stretch found
+on a course that zigzags past its middle, the same from either end, the
+middle of a straight one, a name longer than its path centred, a hand-edited
+place ignored and one at the very end kept whole; a name on a stream that
+hooks back set straight and reading forwards, and one on a stream that only
+dips kept curved; a river drawn east to west still lettered above; a river moved taking its name with it; Show names on
+the layer; an empty name or one of spaces drawing nothing; a set offered no
+name; Suggest a name in a road's words for a road, as one step; the map
+reloading pixel-identical; and the churchyard art: three textures that tile
+and eight symbols, three variants of each, placed with the Stamp tool),
+`gates.mjs`
 (gatehouses: Add a gate on a held city wall as one step, in the middle; the
 passage drawn as open ground with a square tower either side out past the
 wall's face, the round tower under it left out and the end towers kept; an

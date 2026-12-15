@@ -154,12 +154,27 @@ export const NAME_KINDS = {
   sea:        { label: 'Sea, lake or bay', patterns: ['the {W} Sea', 'Sea of {W}', '{W} Bay',
                                                      'Lake {W}', 'the Gulf of {W}'] },
   island:     { label: 'Island', patterns: ['{W} Isle', 'Isle of {W}', 'the {W} Isles', '{W} Island'] },
+  // Added after the rest so every older kind keeps the names it gave before:
+  // the draw is seeded by the kind, not by its place in this list.
+  road:       { label: 'Road or route', patterns: ['the {P} Road', 'the {P} Road', '{W} Way',
+                                                   'the Old {P} Road', 'the {W} Track'] },
+  wall:       { label: 'Wall, dyke or edge', patterns: ['{W} Wall', 'the {W} Wall', '{W} Dyke',
+                                                       'the {W} Edge'] },
 };
 
 /** The kind a label is probably naming, from the style it is lettered in. A
  *  map title is nearly always the name of a land. */
 export function kindForLabelStyle(style) {
   return { title: 'region', region: 'region', settlement: 'settlement', water: 'sea' }[style] || 'settlement';
+}
+
+
+/** The kind a path probably is, from what it is drawn as. A border or a
+ *  cliff is named as a wall is: the Long Dyke, the Grey Edge. */
+export function kindForPathStyle(style) {
+  if (style === 'river') return 'river';
+  if (style === 'road' || style === 'trail' || style === 'searoute') return 'road';
+  return 'wall';
 }
 
 
@@ -269,13 +284,13 @@ export function suggestNames(params = {}) {
 }
 
 /** Every name already lettered on the open map: label wording and region
- *  names. Passed as `avoid` so the suggestions are new to this map. */
+ *  and path names. Passed as `avoid` so the suggestions are new to this map. */
 export function namesOnMap(doc = app.doc) {
   const out = [];
   if (!doc) return out;
   for (const layer of doc.layers) {
     if (layer.kind === 'labels') for (const op of layer.ops) if (op.text) out.push(op.text);
-    if (layer.kind === 'regions') for (const op of layer.ops) if (op.name) out.push(op.name);
+    if (layer.kind === 'regions' || layer.kind === 'paths') for (const op of layer.ops) if (op.name) out.push(op.name);
   }
   return out;
 }

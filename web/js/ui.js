@@ -18,7 +18,7 @@ import { loadPrefabs, prefabStrip, saveSelectionAsPrefab } from './prefabs.js';
 import { mirrorSelection, turnSelection, turnStep } from './transform.js';
 import { $, el, modal, toast } from './util.js';
 import { importTrace, traceRect, traceState, traceValue } from './trace.js';
-import { kindForLabelStyle, pickName, setPendingName } from './names.js';
+import { kindForLabelStyle, kindForPathStyle, pickName, setPendingName } from './names.js';
 import { ARMS_DEFAULTS, SHIELDS, armsDialog, blazon, randomArms } from './arms.js';
 
 /* ------------------------------------------------------------------ fields */
@@ -668,6 +668,14 @@ function renderLayerProps() {
       (v) => { layer.tintStrength = v; restamp(); }));
     root.appendChild(field({ type: 'color', label: 'Colour', value: layer.tint || '#6f8a4a', commit: true },
       (v) => { layer.tint = v; restamp(); }));
+  }
+  if (layer.kind === 'paths') {
+    const named = layer.ops.filter((o) => o.name).length;
+    root.appendChild(field({ type: 'toggle', label: 'Show names', value: layer.showNames !== false },
+      (v) => { layer.showNames = v; R.invalidate(layer); markDirty(); scheduleAutosave(); }));
+    root.appendChild(el('p', { class: 'empty', text: named
+      ? `${named} named. A path's name follows it when it is reshaped.`
+      : 'Hold a path with the Select tool to give it a name.' }));
   }
   if (layer.kind === 'regions') {
     const redraw = () => { R.invalidate(layer); markDirty(); scheduleAutosave(); };
@@ -1402,6 +1410,19 @@ const OBJECT_FIELDS = {
     ...((R.PATH_STYLES[item.style] || {}).towered ? [
       { key: 'towers', type: 'range', label: 'Towers every', min: 0, max: 30, step: 1,
         value: item.towers != null ? item.towers : 10, suffix: ' widths', commit: true }] : []),
+    // The name is the path's own, set along its course at draw time, so it
+    // follows the river when the river is reshaped (drawPathName in render.js).
+    { key: 'name', type: 'text', label: 'Name', value: item.name || '' },
+    { key: 'nameSize', type: 'range', label: 'Name size', min: 8, max: 96, step: 1,
+      value: item.nameSize || R.PATH_NAME_DEFAULTS.size, suffix: 'px', commit: true },
+    { key: 'namePlace', type: 'select', label: 'Name sits', value: item.namePlace || R.PATH_NAME_DEFAULTS.place,
+      options: [['beside', 'Beside the line'], ['on', 'On the line']] },
+    // Shown where the name is now -- the straightest stretch until someone
+    // moves it -- so touching the slider starts from there and not from 50%.
+    { key: 'nameAlong', type: 'range', label: 'Name along it', min: 0, max: 1, step: 0.01,
+      value: typeof item.nameAlong === 'number' ? item.nameAlong : R.pathNameAlong(item),
+      percent: true, commit: true },
+    { key: 'nameColor', type: 'color', label: 'Name colour', value: R.pathNameColour(item), commit: true },
   ],
   regions: (item) => [
     { key: 'name', type: 'text', label: 'Name', value: item.name || '' },
@@ -1448,7 +1469,7 @@ const OBJECT_FIELDS = {
 };
 
 /* The things that carry a name, and the field it is kept in. */
-const NAMED = { labels: 'text', regions: 'name' };
+const NAMED = { labels: 'text', regions: 'name', paths: 'name' };
 
 /**
  * Offer names for what Select is holding and give it the one picked, as one
@@ -1460,7 +1481,7 @@ const NAMED = { labels: 'text', regions: 'name' };
 export async function suggestName() {
   const held = selectedObjects().length;
   // A name is one thing's: renaming a set to one name is never what is meant.
-  if (held > 1) { toast('Hold a single label or region to rename it', 'bad'); return; }
+  if (held > 1) { toast('Hold a single label, region or path to rename it', 'bad'); return; }
   const picked = held === 1 ? selectedObject() : null;
   const key = picked && NAMED[picked.layer.kind];
   if (!key) {
@@ -1473,7 +1494,8 @@ export async function suggestName() {
     return;
   }
   const { layer, item } = picked;
-  const kind = layer.kind === 'regions' ? 'region' : kindForLabelStyle(item.style);
+  const kind = layer.kind === 'regions' ? 'region'
+    : layer.kind === 'paths' ? kindForPathStyle(item.style) : kindForLabelStyle(item.style);
   const name = await pickName({ kind, title: 'A name for this ' + (OBJECT_NOUNS[layer.kind] || 'thing') });
   // Checked again after the wait: the dialog is modal, but an autosave
   // reload or an extension could still have taken the item off the map.
@@ -1623,9 +1645,26 @@ export function renderSelection() {
     text: 'A ' + (OBJECT_NOUNS[layer.kind] || 'thing') + ' on ' + layer.name + '.' }));
   for (const spec of fields(item)) {
     root.appendChild(field(spec, (v) => {
+      const placed = typeof item.nameAlong === 'number';
       // A light's radii are shown in map units and stored in pixels.
       editObject(layer, item, spec.key, spec.scale ? v * spec.scale : v);
+      // The first move of a path's name brings up the button that hands its
+      // place back. A slider at release, so rebuilding takes no focus.
+      if (spec.key === 'nameAlong' && !placed) renderSelection();
     }));
+  }
+  if (layer.kind === 'paths' && typeof item.nameAlong === 'number') {
+    root.appendChild(el('div', { class: 'tool-actions' }, [
+      el('button', { class: 'btn', text: 'Name on the straightest stretch', 'data-action': 'path-name-auto',
+                     title: 'Let the name find its own place again, wherever the path is reshaped to',
+                     onclick: () => {
+                       // Taken off rather than set: with no place stored the
+                       // name looks for the straightest stretch every draw.
+                       editObject(layer, item, 'nameAlong', undefined);
+                       delete item.nameAlong;
+                       renderSelection();
+                     } }),
+    ]));
   }
   if (layer.kind === 'paths' && (R.PATH_STYLES[item.style] || {}).towered) {
     root.appendChild(gateControls(layer, item));
@@ -1780,7 +1819,10 @@ function renderSetSummary(panel, root, set) {
  * things they would be six copies of one name. A stamp's turn is left to the
  * Turn buttons, which turn the set about its middle; one angle for all of
  * them would spin each on its own spot instead. */
-const SET_SKIP = { labels: ['text'], regions: ['name'], notes: ['title', 'body'], objects: ['rot'] };
+// A path's place along its own course means nothing for another path, so it
+// goes with the name.
+const SET_SKIP = { labels: ['text'], regions: ['name'], notes: ['title', 'body'], objects: ['rot'],
+                   paths: ['name', 'nameAlong'] };
 
 /** The fields a set shares, shown at its primary's value and marked where the
  *  things held disagree. None for a set of more than one kind. */

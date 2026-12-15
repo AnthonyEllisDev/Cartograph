@@ -101,7 +101,10 @@ const pure = await p.evaluate(async () => {
   };
 });
 t('six styles and a mixed one', pure.styles.length === 7 && pure.styles.includes('mixed'), pure.styles.join(','));
-t('seven kinds of feature', pure.kinds.length === 7, pure.kinds.join(','));
+// Seven since 10-13; road and wall were added after them on 12-14, for the
+// names of paths.
+t('nine kinds of feature', pure.kinds.length === 9 && pure.kinds.slice(0, 7).join(',')
+  === 'settlement,region,river,mountains,forest,sea,island', pure.kinds.join(','));
 t('the same seed gives the same names', JSON.stringify(pure.a) === JSON.stringify(pure.a2), pure.a.slice(0, 4).join(', '));
 t('another seed gives others', pure.other.filter((n) => pure.a.includes(n)).length < 4, pure.other.slice(0, 4).join(', '));
 t('twelve different names asked for, twelve given', pure.a.length === 12 && new Set(pure.a).size === 12);

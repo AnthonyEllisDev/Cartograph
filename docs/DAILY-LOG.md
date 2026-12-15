@@ -5,6 +5,131 @@ starts, so it knows what has already been done and does not do it twice.
 
 ---
 
+## 2026-12-14 -- names along paths, and the churchyard art
+
+Anthony's working copy matched `origin/main` byte for byte across all 111
+tracked source files (every one staged and compared, the committed `.pyc`
+files aside). A feature day.
+
+**Baseline: green.** Every suite passed before anything was changed, against
+a pristine clone on port 7871 while today's work went into a second clone on
+7872: 1,511 of 1,511 across the thirty-nine suites, plus `battle` and `demo`
+with no errors. (`ext` now reports 17, not the 16 the daily brief lists.)
+
+**Review.** `node --check` on every module, extension and test,
+`py_compile` on every Python file, the non-ASCII scan of the diff and the new
+suite (nothing), the `layer.visible`/`layer.opacity` grep in `render.js`
+(none), the Origin and Host checks in `server/http.py` and `under()` on the
+export route (all in place). The reading went to what today's feature
+touches: `renderPaths` and the path kinds' draw functions (a river is
+stroked point to point by `taperedStroke`, every other kind along
+`traceSpline` -- which matters for anything set along a path), `flattenSpline`,
+`walkLine`, the text-on-a-path helpers (`readable`, `pathWalker`,
+`drawOnPath`), `editObject`, `setFields`/`SET_SKIP`, `suggestName` and
+`names.js`. No defect found in the existing tree. Noted and left:
+`flattenSpline` is not symmetric -- its first piece curves from the very first
+point, its last runs straight into the last -- so a path's spline is not
+quite the same curve drawn the other way; harmless (the points are what is
+stored) but worth knowing before anything else measures along one.
+
+**The feature: names along paths.** Research: every comparable tool sets a
+river's name as a separate curved label laid over the line by hand
+(Wonderdraft, Inkarnate, Campaign Cartographer's "text along a curve", whose
+own tip is to draw a separate guide line for a winding river), so the name
+and the river part company the first time the river is reshaped; GIS label
+engines instead letter a river from its own geometry, along a generalised
+line, offset from it, on its straightest stretch (ArcGIS Maplex's "river
+placement"). Cartograph had rivers from a seed since 10-12 and names from a
+generator since 10-13 but no way to put one on the other. Passed over:
+elevation (still too large for one day with the art), "blocks movement but
+not sight" (no field for it in the tabletop format), gatehouse follow-ups
+(smaller and less asked for), collision avoidance between labels (a real
+piece of work of its own; see the limits).
+
+- Stored on the path: `name`, and optionally `nameSize` (default 22),
+  `namePlace` (`beside` or `on`), `nameAlong` (0..1 of the course in drawn
+  order, as gates are) and `nameColor` (default water blue for rivers and sea
+  routes, ink for the rest). Water kinds are lettered in the water label
+  style (italic), the rest in the settlement style.
+- `pathNameLayout` (render.js) measures the name and picks the middle of its
+  stretch: the stored place if it is a number, else `straightestStretch` --
+  the window of the name's length plus a letter whose summed absolute heading
+  change is least (prefix sums, one pass), with a small pull to the middle to
+  break ties. Kept wholly on the path when it fits; centred when it does not.
+- `pathNameBaseline` builds the line the letters go on: sampled every 3 px
+  along the course as it is drawn (point to point for a river or an unknown
+  kind, the spline for the rest), smoothed by a moving average about a
+  letter's height wide, read left to right by its own stretch's ends, and for
+  *beside* offset above (left of the reading direction) by the kind's reach
+  (0.6 widths, 1.25 for a towered wall), a little over half a letter, and the
+  widest the real line swings towards the name. Where any of the stretch runs
+  right to left -- a short hooked stream -- the name is set straight along the
+  stretch's long axis through its middle instead, clear of the whole bend.
+  The first draft followed every kink (the screenshot showed "River
+  Hazelden" running through its own river); the second, smoothed, curled a
+  long name round a hooked tributary with half its letters upside down; the
+  first fallback triggered on total turning and flattened a U that read fine
+  curved, so the trigger is now "any of it reads backwards".
+- Drawn by `renderPaths` after every path on the layer, as region names are,
+  unless the layer's `showNames` is false. Exported: `pathNameAlong(item)`
+  (the panel's slider value), `pathNameLine(item)` (the baseline, for tests),
+  `pathNameColour`, `PATH_NAME_DEFAULTS`.
+- Selected panel: *Name*, *Name size*, *Name sits*, *Name along it* (shown
+  where the name is now, so touching it starts from there), *Name colour*;
+  and once the name has been moved along, *Name on the straightest stretch*,
+  which takes `nameAlong` off. All one `Edit path` step each. `SET_SKIP.paths`
+  keeps the name and its place out of a set. Layers panel: *Show names* for a
+  paths layer.
+- *Suggest a name* works on a held path (`NAMED.paths`), in a river's words
+  for a river, and in two new kinds added after the rest so no older kind's
+  draws change: `road` (road, trail, sea route) and `wall` (every other
+  kind, cliffs and borders included). `namesOnMap` counts path names.
+- No extension API change; `API_VERSION` stays 1.
+
+Limits (in the README too): names are not kept apart from each other or from
+other features (two tributaries meeting can letter over each other -- move
+one along); one name per path, not repeated down a long road; the name is not
+clickable, the path is; a name on a curve tight compared with its size bunches
+on the inside.
+
+**Art version 17.** Per Anthony's note of 2026-10-06, the churchyard (on the
+hand-off's list of art ideas). Textures: `ledger-stones` (*Ledger Stones*,
+floor: grave slabs two or three to a course, a border cut round each a
+little in, a long cross on some, a worn brass on others), `moss` (*Moss*,
+land: cushions built as clusters of small tufts, lit north-west, stones
+showing through) and `bone-field` (*Scattered Bones*, land: long bones,
+ribs, skulls and chips over dust, each with a short shadow). New helpers
+`_ledger`, `_moss`, `_bone`, `_bones`. The first ledger stones hung the bake
+-- three slabs a course could never all be 1.4 course-heights long on a
+256-px tile, so the rejection loop never ended -- five courses and a 1.3
+ratio fixed it; the first moss was polka dots (one disc per cushion); the
+first bones were too small to read at battle scale. Stamps, new group
+`graveyard` (in `VARIED`), battle scale: `headstone` (*Grave*), `stone-cross`
+(*Churchyard Cross*), `tomb-chest` (*Table Tomb*), `mausoleum`, `lych-gate`,
+`yew`, `open-grave`, `coffin` (*Coffin on a Bier*). New constants `YEW
+YEW_LIGHT YEW_BARK TURF GRAVE_EARTH GRAVE_EARTH_DARK LICHEN WREATH` and
+helpers `_lichen`, `_flowers`; the duplicate-name scan found none. Old and new
+bakes at the same seed: all 483 old files byte-identical; 510 assets at v17.
+`ASSETS.md` now says sixty-five textures and a hundred and fifty-seven
+symbols.
+
+**Tests.** New suite `pathnames.mjs`, 53 checks (`npm run pathnames`). Proved
+against broken code: with the straightest-stretch search replaced by "the
+middle", the placement check fails; with the hooked-stream fallback turned
+off, the reading-forwards check fails. Screenshots looked at: a test sheet of
+a river, a road (name on the line), a city wall and a brook; a generated
+island with generated rivers, each given a suggested name, and a road (three
+rounds of it, as above); a hooked and a dipping stream side by side; the
+three textures tiled 2 x 2 and at 2x; a contact sheet of all 24 graveyard
+symbol variants and a second of eight seeds each of the tomb, cross and grave.
+`names.mjs` asserted exactly seven name kinds; it now asserts nine, the
+first seven unchanged and in order (the first round after the change caught
+it, and both rounds were run again from the start). Two full rounds of all
+forty suites after the change, back to back: both green and identical, 1,564
+of 1,564, plus `battle` and `demo` with no errors.
+
+---
+
 ## 2026-12-13 -- gatehouses in the city wall, the road art, and a dialog that stole the focus
 
 Anthony's working copy matched `origin/main` byte for byte across all 110

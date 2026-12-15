@@ -1087,6 +1087,221 @@ function renderPaths(layer, ctx) {
     const style = PATH_STYLES[item.style] || PATH_STYLES.river;
     style.draw(ctx, item, pts);
   }
+  // Names go on after every path, as a region's do, or a road drawn later
+  // would run straight through the name of the river it crosses.
+  if (layer.showNames === false) return;
+  for (const item of layer.ops) drawPathName(ctx, item);
+}
+
+
+/* ------------------------------------------------------ names along a path */
+
+/* A river's name belongs to the river. Every other map maker sets it as a
+ * separate curved label laid over the line by hand, and the two part company
+ * the first time the river is reshaped. Here the name is a field of the path
+ * and is set from the path's own course every time the layer is drawn, so it
+ * follows whatever the river does. Placement is the cartographer's rule (and
+ * ArcGIS's "river placement"): along the straightest stretch, beside the line
+ * rather than on it, nudged towards the middle when two stretches tie. */
+
+const WATER_PATHS = new Set(['river', 'searoute']);
+
+export const PATH_NAME_DEFAULTS = { size: 22, place: 'beside' };
+
+/** How far a kind's ink reaches either side of its centre line, in widths: a
+ *  name set beside a city wall has to clear the towers, not just the wall. */
+function pathReach(item) {
+  const w = item.width || 10;
+  return w * ((PATH_STYLES[item.style] || {}).towered ? 1.25 : 0.6);
+}
+
+function pathNameFont(item) {
+  return WATER_PATHS.has(item.style) ? LABEL_STYLES.water : LABEL_STYLES.settlement;
+}
+
+/** The default lettering colour: blue for water, as every atlas does it. */
+export function pathNameColour(item) {
+  return item.nameColor || (WATER_PATHS.has(item.style) ? '#2f5876' : '#3a2c1e');
+}
+
+let nameMeasure = null;
+
+/**
+ * Where a path's name goes: the distance along the course (in drawn order)
+ * that its middle sits at, and what drawing it needs. Null for a path with no
+ * name or no length. Pure but for the text measuring, which is why it takes a
+ * context; the Selected panel asks with one of its own.
+ */
+function pathNameLayout(ctx, item) {
+  if (!item || !item.name || !String(item.name).trim() || !item.points || item.points.length < 2) return null;
+  // On the line as it is drawn: a river (and any kind this build does not
+  // know, which is drawn as one) is stroked straight from point to point,
+  // every other kind along the spline.
+  const polyline = item.style === 'river' || !PATH_STYLES[item.style];
+  const line = polyline ? item.points.map((q) => ({ x: q.x, y: q.y }))
+    : flattenSpline(item.sharp ? sharpen(item.points) : item.points, 4);
+  const total = lineLength(line);
+  if (total < 1) return null;
+  const font = pathNameFont(item);
+  const size = clamp(Number(item.nameSize) || PATH_NAME_DEFAULTS.size, 6, 200);
+  const gap = size * font.spacing;
+  ctx.save();
+  ctx.font = font.font.replace('%s', size);
+  const chars = Array.from(String(item.name));
+  const run = chars.reduce((a, ch) => a + ctx.measureText(ch).width, 0) + gap * Math.max(0, chars.length - 1);
+  ctx.restore();
+  const lo = run / 2, hi = total - run / 2;
+  let c;
+  if (typeof item.nameAlong === 'number' && Number.isFinite(item.nameAlong)) {
+    c = clamp(item.nameAlong, 0, 1) * total;
+  } else {
+    c = straightestStretch(line, total, run + size, size);
+  }
+  // A name longer than its path is centred and runs off both ends; one that
+  // fits is kept wholly on the path wherever it was asked to go.
+  c = hi >= lo ? clamp(c, lo, hi) : total / 2;
+  return { line, total, c, run, size, gap, font };
+}
+
+/** The middle of the window of length `span` along the line that turns least.
+ *  Turning is summed as absolute heading change, by prefix sums so a long
+ *  river costs one pass; a small pull towards the middle breaks ties, so a
+ *  ruler-straight road gets its name in the centre and not at one end. */
+function straightestStretch(line, total, span, size) {
+  if (span >= total) return total / 2;
+  const step = Math.max(3, size * 0.25);
+  const pts = walkLine(line, step);
+  if (pts.length < 3) return total / 2;
+  const turn = [0];
+  for (let i = 1; i < pts.length; i++) {
+    let d = Math.atan2(pts[i].dy, pts[i].dx) - Math.atan2(pts[i - 1].dy, pts[i - 1].dx);
+    while (d > Math.PI) d -= 2 * Math.PI;
+    while (d < -Math.PI) d += 2 * Math.PI;
+    turn.push(turn[i - 1] + Math.abs(d));
+  }
+  const half = Math.ceil(span / 2 / step);
+  let best = total / 2, bestScore = Infinity;
+  for (let i = half; i < pts.length - half; i++) {
+    const score = (turn[i + half] - turn[i - half]) + 0.6 * Math.abs(pts[i].s - total / 2) / total;
+    if (score < bestScore - 1e-9) { bestScore = score; best = pts[i].s; }
+  }
+  return best;
+}
+
+/** Where along its path (0 to 1, drawn order) a name is set now: the stored
+ *  place if there is one, the straightest stretch if not. The panel's slider
+ *  shows this, so touching it starts from where the name already is. */
+export function pathNameAlong(item) {
+  if (!nameMeasure) nameMeasure = makeCanvas(4, 4).getContext('2d');
+  const lay = pathNameLayout(nameMeasure, item);
+  return lay ? lay.c / lay.total : 0.5;
+}
+
+/** The line a path's name is lettered along, offset and turned to read left
+ *  to right, with what drawing it needs; null for a path with no name. */
+function pathNameBaseline(ctx, item) {
+  const lay = pathNameLayout(ctx, item);
+  if (!lay) return null;
+  const { line, c, run, size, gap, font } = lay;
+  const walk = pathWalker(line);
+  // The stretch the name sits on, a letter's height past each end so the
+  // end letters are turned by the line under them and not by the cut, and
+  // a little more either side for the smoothing to reach into.
+  const STEP = 3;
+  const reachK = Math.max(2, Math.round(size * 1.2 / STEP));
+  const from = c - run / 2 - size, to = c + run / 2 + size;
+  const raw = [];
+  for (let d = from - reachK * STEP; d <= to + reachK * STEP + 0.01; d += STEP) {
+    const q = walk.at(d);
+    if (q) raw.push(q);
+  }
+  if (raw.length < 2 * reachK + 2) return null;
+  // Lettered along the course with its small wiggles averaged out -- what
+  // ArcGIS calls generalising the turns. Following every kink of a meander
+  // set each letter at its own angle and ran the name into its own river.
+  let pts = [];
+  for (let k = reachK; k < raw.length - reachK; k++) {
+    let x = 0, y = 0;
+    for (let j = k - reachK; j <= k + reachK; j++) { x += raw[j].x; y += raw[j].y; }
+    pts.push({ x: x / (2 * reachK + 1), y: y / (2 * reachK + 1), raw: raw[k] });
+  }
+  // Turned round by its own stretch, not the whole path's ends: a river that
+  // starts in the east and loops back west still reads left to right where
+  // its name is.
+  if (pts[pts.length - 1].x < pts[0].x) pts.reverse();
+  let heading = (k) => {
+    const a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)];
+    return Math.atan2(b.y - a.y, b.x - a.x);
+  };
+  let back = false;
+  for (let k = 0; k < pts.length; k++) if (Math.cos(heading(k)) < -0.1) back = true;
+  if (back) {
+    // A stretch that runs back the way it came anywhere under the name -- a
+    // short hooked stream, a name longer than its path -- would set those
+    // letters upside down. It goes straight instead, along the stretch's
+    // main direction (the long axis of its points) through their middle. A
+    // U that only dips and climbs again keeps its curve: no letter of it is
+    // upside down.
+    let mx = 0, my = 0;
+    for (const q of pts) { mx += q.raw.x; my += q.raw.y; }
+    mx /= pts.length; my /= pts.length;
+    let sxx = 0, syy = 0, sxy = 0;
+    for (const q of pts) {
+      const dx = q.raw.x - mx, dy = q.raw.y - my;
+      sxx += dx * dx; syy += dy * dy; sxy += dx * dy;
+    }
+    let a = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+    if (Math.cos(a) < 0) a += Math.PI;
+    const half = run / 2 + size, raws = pts.map((q) => q.raw);
+    pts = [];
+    for (let d = -half; d <= half + 0.01; d += STEP) {
+      pts.push({ x: mx + Math.cos(a) * d, y: my + Math.sin(a) * d,
+                 raw: { x: mx + Math.cos(a) * d, y: my + Math.sin(a) * d } });
+    }
+    heading = () => a;
+    // Every point of the bend counts for the clearance, not only the ones
+    // level with a letter.
+    const up = { x: Math.sin(a), y: -Math.cos(a) };
+    const far = raws.reduce((m, q) => Math.max(m, (q.x - mx) * up.x + (q.y - my) * up.y), 0);
+    pts[0].raw = { x: mx + up.x * far, y: my + up.y * far };
+  }
+  if ((item.namePlace || PATH_NAME_DEFAULTS.place) === 'beside') {
+    // Above the line as it reads (the normal to the left of the heading),
+    // clear of the widest the real line swings towards the name.
+    const ups = pts.map((q, k) => { const a = heading(k); return { x: Math.sin(a), y: -Math.cos(a) }; });
+    let swing = 0;
+    pts.forEach((q, k) => {
+      swing = Math.max(swing, (q.raw.x - q.x) * ups[k].x + (q.raw.y - q.y) * ups[k].y);
+    });
+    const off = pathReach(item) + size * 0.55 + swing;
+    pts = pts.map((q, k) => ({ x: q.x + ups[k].x * off, y: q.y + ups[k].y * off }));
+  }
+  return { pts: pts.map((q) => ({ x: q.x, y: q.y })), size, gap, font };
+}
+
+/** The baseline a name is set along, for the tests and for anything that
+ *  wants to know where a path's name is on the map. */
+export function pathNameLine(item) {
+  if (!nameMeasure) nameMeasure = makeCanvas(4, 4).getContext('2d');
+  const b = pathNameBaseline(nameMeasure, item);
+  return b ? b.pts : null;
+}
+
+function drawPathName(ctx, item) {
+  const base = pathNameBaseline(ctx, item);
+  if (!base) return;
+  const { pts, size, gap, font } = base;
+  ctx.save();
+  ctx.font = font.font.replace('%s', size);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = Math.max(2, size * 0.16);
+  ctx.strokeStyle = 'rgba(244,236,216,.85)';
+  ctx.lineJoin = 'round';
+  drawOnPath(ctx, String(item.name), gap, pts, size, true);
+  ctx.fillStyle = pathNameColour(item);
+  drawOnPath(ctx, String(item.name), gap, pts, size, false);
+  ctx.restore();
 }
 
 /** The same points with every corner doubled. traceSpline curves through

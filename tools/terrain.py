@@ -425,6 +425,27 @@ TERRAINS = {
         ridge=(250, 249, 245), crack=(160, 152, 138), brine=(176, 196, 200),
         cells=48, pools=3,
         grain=[(90, (184, 176, 160), 0.14, 0.4, 1.2), (60, (255, 255, 252), 0.2, 0.5, 1.4)]),
+    # The churchyard and what lies under it: the grave slabs let into a
+    # chapel's floor, the moss over the north side of the yard where the sun
+    # never reaches, and the floor of an ossuary or a dragon's lair. Added
+    # 2026-12-14 (art version 17), with names along paths.
+    "ledger-stones": dict(
+        group="floor", label="Ledger Stones", pattern="ledger",
+        stops=[(118, 112, 102), (146, 140, 128), (172, 166, 152)],
+        grout=(64, 58, 52), incise=(82, 76, 68), brass=(128, 108, 62), rows=5,
+        grain=[(140, (96, 90, 80), 0.14, 0.4, 1.3), (40, (200, 196, 184), 0.12, 0.5, 1.2)]),
+    "moss": dict(
+        group="land", label="Moss", pattern="moss",
+        stops=[(44, 60, 30), (62, 82, 40), (84, 106, 52)],
+        greens=[(78, 104, 46), (96, 124, 54), (68, 94, 44), (112, 132, 60), (88, 110, 40)],
+        stone=(126, 124, 112), cushions=900, stones=5,
+        grain=[(900, (140, 164, 80), 0.18, 0.3, 0.8), (500, (34, 46, 24), 0.22, 0.3, 0.9)]),
+    "bone-field": dict(
+        group="land", label="Scattered Bones", pattern="bones",
+        stops=[(104, 92, 74), (124, 110, 88), (142, 128, 104)],
+        bone=[(226, 216, 192), (210, 198, 170), (236, 228, 208), (196, 182, 150)],
+        long=44, ribs=16, skulls=4, chips=140,
+        grain=[(160, (90, 78, 62), 0.16, 0.5, 1.4), (60, (170, 158, 132), 0.14, 0.5, 1.2)]),
 }
 
 
@@ -2316,6 +2337,172 @@ def _saltflat(spec, size, rng):
     return px
 
 
+def _ledger(spec, size, rng):
+    """Grave slabs let into a floor: long stones laid in courses, each with a
+    line cut round it a little in from the edge, a few with a cross cut in
+    them and the odd one with the brass of a memorial still set in its face,
+    the lettering long since walked away."""
+    lo, mid, hi = spec["stops"]
+    rows = spec["rows"]
+    rh = size / rows
+    courses = []
+    for _ in range(rows):
+        # Two or three slabs to a course: a grave slab is longer than it is
+        # wide, which is what tells it from paving.
+        n = rng.choice((2, 2, 3))
+        cuts = sorted(rng.uniform(0, size) for _ in range(n))
+        while any(_wrap_gap(a, b, size) < rh * 1.3 for a, b in zip(cuts, cuts[1:] + cuts[:1])):
+            cuts = sorted(rng.uniform(0, size) for _ in range(n))
+        marks = [rng.choice(("plain", "plain", "cross", "brass", "double")) for _ in cuts]
+        courses.append((cuts, [rng.random() for _ in cuts], marks))
+    tone = fbm(size, 4, 4, rng)
+    wear = fbm(size, 8, 3, rng)
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        for x in range(size):
+            i = y * size + x
+            r = int(y / rh) % rows
+            cuts, tones, marks = courses[r]
+            k = 0
+            while k < len(cuts) and cuts[k] <= x:
+                k += 1
+            slab = (k - 1) % len(cuts)
+            start, end = cuts[slab], cuts[(slab + 1) % len(cuts)]
+            length = (end - start) % size or size
+            u = (x - start) % size
+            top = y - r * rh
+            v = top
+            left, right = u, length - u
+            bottom = rh - top
+            edge = min(left, right, top, bottom)
+            if edge < 1.4:
+                _put(px, i, spec["grout"])
+                continue
+            t = clamp(0.5 + (tones[slab] - 0.5) * 0.6 + (tone[i] - 0.5) * 0.8)
+            rgb = mix_rgb(lo, mid, t * 2.0) if t < 0.5 else mix_rgb(mid, hi, (t - 0.5) * 2.0)
+            # Worn smooth down the middle where feet go, darker in the
+            # corners where they do not.
+            rgb = _shade(rgb, (wear[i] - 0.5) * 0.12)
+            if edge < 3.5:
+                rgb = _shade(rgb, 0.10 * (1 - edge / 3.5) if top == edge else -0.18 * (1 - edge / 3.5))
+            mark = marks[slab]
+            # The cut border, one line or two, a little worn in places.
+            for inset in ((5.0,) if mark != "double" else (5.0, 8.5)):
+                if abs(edge - inset) < 0.7 and wear[i] > 0.3:
+                    rgb = mix_rgb(rgb, spec["incise"], 0.8)
+            cx, cy = u - length / 2, v - rh / 2
+            if mark == "cross":
+                # A long cross laid along the slab: the stem runs its length.
+                if (abs(cy) < 1.1 and abs(cx) < length * 0.3) or (abs(cx + length * 0.15) < 1.1 and abs(cy) < rh * 0.27):
+                    rgb = mix_rgb(rgb, spec["incise"], 0.85)
+            elif mark == "brass":
+                bw, bh = min(length * 0.16, rh * 0.36), rh * 0.2
+                if abs(cx) < bw and abs(cy) < bh:
+                    b = spec["brass"]
+                    if abs(cx) > bw - 1.2 or abs(cy) > bh - 1.2:
+                        rgb = _shade(b, -0.35)
+                    else:
+                        rgb = _shade(mix_rgb(b, rgb, 0.25 + 0.5 * tone[i]), (wear[i] - 0.5) * 0.6)
+            _put(px, i, rgb)
+    return px
+
+
+def _moss(spec, size, rng):
+    """Moss grown thick over damp ground: low cushions crowding one another,
+    each lit on its north-west shoulder and shadowed on the other, a stone
+    or two showing grey through it."""
+    lo, mid, hi = spec["stops"]
+    field = fbm(size, 5, 4, rng)
+    px = bytearray(size * size * 4)
+    for i in range(size * size):
+        v = clamp(0.5 + (field[i] - 0.5) * 1.3)
+        _put(px, i, mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0))
+    for _ in range(spec["stones"]):
+        x, y, r = rng.random() * size, rng.random() * size, rng.uniform(9, 15)
+        _blob(px, size, x + 1.5, y + 2, r, (30, 36, 22), 0.5, 0.5)
+        _blob(px, size, x, y, r, spec["stone"], 0.95, 0.25)
+        _blob(px, size, x - r * 0.3, y - r * 0.3, r * 0.5, _shade(spec["stone"], 0.2), 0.5, 0.8)
+    # Cushions laid smallest last, so the little ones sit in the gaps the big
+    # ones leave rather than vanishing under them.
+    # Each cushion is a tight cluster of small tufts rather than one disc: a
+    # disc reads as a bubble, a cluster as something that grew.
+    cushions = sorted(((rng.random() * size, rng.random() * size, rng.uniform(2.0, 5.5))
+                       for _ in range(spec["cushions"])), key=lambda c: -c[2])
+    for x, y, r in cushions:
+        g = _shade(rng.choice(spec["greens"]), rng.uniform(-0.08, 0.05))
+        _blob(px, size, x + r * 0.3, y + r * 0.35, r * 1.1, (26, 36, 18), 0.35, 0.7)
+        for _ in range(3):
+            tx, ty = x + rng.uniform(-r, r) * 0.5, y + rng.uniform(-r, r) * 0.5
+            tr = r * rng.uniform(0.55, 0.8)
+            _blob(px, size, tx, ty, tr, g, 0.85, 0.5)
+            _blob(px, size, tx - tr * 0.3, ty - tr * 0.3, tr * 0.45, _shade(g, 0.14), 0.45, 0.9)
+    return px
+
+
+def _bone(px, size, x0, y0, x1, y1, w, rgb, alpha):
+    """A long bone: a shaft between two knuckled ends, wrapping at the tile
+    edges. Drawn as a run of blobs, the ends doubled."""
+    ln = math.hypot(x1 - x0, y1 - y0)
+    n = max(2, int(ln / 1.2))
+    for k in range(n + 1):
+        t = k / n
+        _blob(px, size, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, w, rgb, alpha, 0.3)
+    nx, ny = -(y1 - y0) / (ln + 1e-6), (x1 - x0) / (ln + 1e-6)
+    for ex, ey in ((x0, y0), (x1, y1)):
+        for s in (-1, 1):
+            _blob(px, size, ex + nx * w * 0.8 * s, ey + ny * w * 0.8 * s, w * 1.15, rgb, alpha, 0.3)
+
+
+def _bones(spec, size, rng):
+    """The floor of a charnel pit or a dragon's lair: dry dust strewn with
+    long bones, curved ribs and here and there a skull, each with a short
+    shadow to the south-east so it lies on the ground and not in it, and
+    chips of bone ground into the dust between them."""
+    lo, mid, hi = spec["stops"]
+    field = fbm(size, 4, 4, rng)
+    px = bytearray(size * size * 4)
+    for i in range(size * size):
+        v = clamp(0.5 + (field[i] - 0.5) * 1.2)
+        _put(px, i, mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0))
+    shadow = (54, 44, 32)
+    for _ in range(spec["chips"]):
+        _blob(px, size, rng.random() * size, rng.random() * size, rng.uniform(0.8, 1.8),
+              rng.choice(spec["bone"]), 0.7, 0.4)
+    for _ in range(spec["ribs"]):
+        cx, cy = rng.random() * size, rng.random() * size
+        r, a0 = rng.uniform(11, 19), rng.uniform(0, 2 * math.pi)
+        rgb = rng.choice(spec["bone"])
+        for layer, (dx, dy, c, al) in enumerate(((1.2, 1.5, shadow, 0.35), (0, 0, rgb, 0.95))):
+            for k in range(22):
+                a = a0 + k * 0.07
+                _blob(px, size, cx + math.cos(a) * r + dx, cy + math.sin(a) * r + dy,
+                      1.9 - k * 0.04, c, al, 0.3)
+    for _ in range(spec["long"]):
+        x, y = rng.random() * size, rng.random() * size
+        a, ln = rng.uniform(0, 2 * math.pi), rng.uniform(12, 26)
+        w = rng.uniform(1.6, 2.5)
+        x1, y1 = x + math.cos(a) * ln, y + math.sin(a) * ln
+        _bone(px, size, x + 1.3, y + 1.6, x1 + 1.3, y1 + 1.6, w, shadow, 0.35)
+        rgb = rng.choice(spec["bone"])
+        _bone(px, size, x, y, x1, y1, w, rgb, 0.95)
+        _line(px, size, x - math.sin(a) * w * 0.4, y + math.cos(a) * w * 0.4,
+              x1 - math.sin(a) * w * 0.4, y1 + math.cos(a) * w * 0.4, _shade(rgb, -0.25), 0.5)
+    for _ in range(spec["skulls"]):
+        x, y = rng.random() * size, rng.random() * size
+        a = rng.uniform(0, 2 * math.pi)
+        rgb = rng.choice(spec["bone"])
+        # Seen from above: the dome, the jaw narrowing ahead of it, and two
+        # dark sockets between them.
+        fx, fy = math.cos(a), math.sin(a)
+        _blob(px, size, x + 2, y + 2.4, 8.6, shadow, 0.4, 0.5)
+        _blob(px, size, x + fx * 6.5, y + fy * 6.5, 4.4, rgb, 0.95, 0.3)
+        _blob(px, size, x, y, 7.5, rgb, 0.97, 0.25)
+        _blob(px, size, x - 2.2, y - 2.2, 3.8, _shade(rgb, 0.15), 0.6, 0.8)
+        for s in (-1, 1):
+            _blob(px, size, x + fx * 5 - fy * 2.9 * s, y + fy * 5 + fx * 2.9 * s, 1.9, (40, 32, 24), 0.95, 0.2)
+    return px
+
+
 PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava": _lava,
             "brick": _brick, "carpet": _carpet, "marble": _marble,
             "ashlar": _ashlar, "straw": _straw, "ice": _ice,
@@ -2329,7 +2516,8 @@ PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava
             "gravel": _gravel, "lawn": _lawn, "quarry": _quarry,
             "wharf": _wharf, "fansetts": _fansetts, "wrack": _wrack,
             "churned": _churned, "slush": _slush, "charred": _charred,
-            "rushmat": _rushmat, "leaves": _leaves, "saltflat": _saltflat}
+            "rushmat": _rushmat, "leaves": _leaves, "saltflat": _saltflat,
+            "ledger": _ledger, "moss": _moss, "bones": _bones}
 
 
 def render(name, size, seed):
