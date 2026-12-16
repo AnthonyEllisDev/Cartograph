@@ -2756,6 +2756,8 @@ function renderPaper(layer, ctx) {
  * except through a fixed seed: a reloaded map must draw the same frame. */
 
 export const FRAME_STYLES = {
+  // For a title or a scale bar on a map that wants no border round it.
+  none:   { label: 'No border' },
   rule:   { label: 'Double rule' },
   atlas:  { label: 'Atlas bars' },
   ornate: { label: 'Ornate corners' },
@@ -2787,13 +2789,30 @@ export const FRAME_REFS = {
   grid:  { label: 'Follow the map\'s grid' },
 };
 
+/* Where the scale bar sits: always inside the band, and inside the grid
+ * references when there are any. 'none' is the default, so a frame saved
+ * before scale bars existed draws as it did. */
+export const SCALE_PLACES = {
+  none:           { label: 'No scale bar' },
+  'bottom-left':  { label: 'Bottom left' },
+  bottom:         { label: 'Bottom, in the middle' },
+  'bottom-right': { label: 'Bottom right' },
+  'top-left':     { label: 'Top left' },
+  top:            { label: 'Top, in the middle' },
+  'top-right':    { label: 'Top right' },
+};
+
 export const FRAME_DEFAULTS = {
   style: 'atlas', size: 1, margin: 1, color: '#3a2c1e', accent: '#efe3c6', mat: true,
   cartouche: 'none', title: '', subtitle: '', titleSize: 1,
   refs: 'none', refCols: 8,
+  scaleBar: 'none', scaleSize: 1, dayTravel: 0,
 };
 
-const FRAME_RANGE = { size: [0.4, 3], margin: [0, 4], titleSize: [0.5, 2], refCols: [2, 26] };
+const FRAME_RANGE = {
+  size: [0.4, 3], margin: [0, 4], titleSize: [0.5, 2], refCols: [2, 26],
+  scaleSize: [0.5, 2], dayTravel: [0, 100000],
+};
 
 // Long enough for any real title; short enough that a pasted paragraph does
 // not become a plate wider than the map.
@@ -2808,6 +2827,7 @@ export function frameValue(layer, key) {
   if (key === 'title' || key === 'subtitle') {
     return typeof v === 'string' ? Array.from(v.trim()).slice(0, CARTOUCHE_MAX_CHARS).join('') : '';
   }
+  if (key === 'scaleBar') return Object.hasOwn(SCALE_PLACES, v) ? v : FRAME_DEFAULTS.scaleBar;
   if (key === 'refs') return Object.hasOwn(FRAME_REFS, v) ? v : FRAME_DEFAULTS.refs;
   // A count of squares has to be whole, or the last one is a sliver.
   if (key === 'refCols') return Number.isFinite(v) ? Math.round(clamp(v, 2, 26)) : FRAME_DEFAULTS.refCols;
@@ -2849,6 +2869,8 @@ function frameCorners(o, i, w, h) {
 }
 
 const FRAME_DRAW = {
+  none() {},
+
   rule(ctx, g, w, h, ink) {
     ctx.strokeStyle = ink;
     ctx.lineWidth = Math.max(2, g.band * 0.22);
@@ -3022,7 +3044,7 @@ function renderFrame(layer, ctx) {
   ctx.save();
   // The mat: the margin outside the band, filled so the land stops at the
   // frame instead of running on underneath it to the edge of the sheet.
-  if (frameValue(layer, 'mat') && g.outer > 0) {
+  if (frameValue(layer, 'mat') && g.outer > 0 && frameValue(layer, 'style') !== 'none') {
     ctx.fillStyle = accent;
     ctx.beginPath(); ctx.rect(0, 0, w, h); frameRect(ctx, g.outer, w, h);
     ctx.fill('evenodd');
@@ -3042,6 +3064,12 @@ function renderFrame(layer, ctx) {
   if (plate) {
     ctx.save();
     drawCartouche(ctx, plate, frameValue(layer, 'style'), ink, accent);
+    ctx.restore();
+  }
+  const bar = scaleBarBox(layer, view.doc);
+  if (bar) {
+    ctx.save();
+    drawMapScale(ctx, bar, frameValue(layer, 'style'), ink, accent);
     ctx.restore();
   }
 }
@@ -3065,9 +3093,15 @@ export function refLetters(n) {
   return s;
 }
 
-/** Whether this frame's picture depends on the grid layer. */
+/** Whether this frame's picture depends on the grid layer: lettered from it,
+ *  or carrying a scale bar, whose length is counted in its cells. */
 export function frameFollowsGrid(layer) {
-  return layer.kind === 'frame' && frameValue(layer, 'refs') === 'grid';
+  return layer.kind === 'frame' && (frameValue(layer, 'refs') === 'grid' || frameFollowsScale(layer));
+}
+
+/** Whether this frame's picture depends on the map's scale. */
+export function frameFollowsScale(layer) {
+  return layer.kind === 'frame' && frameValue(layer, 'scaleBar') !== 'none';
 }
 
 /* Cells of `len` along an axis from `start`, numbered from the first one that
@@ -3343,7 +3377,8 @@ function drawCartouche(ctx, p, style, ink, accent) {
     ctx.lineWidth = lw * 1.4; ctx.strokeRect(x, y, w, h);
     ctx.lineWidth = lw * 0.6;
     const i = size * 0.2;
-    ctx.strokeRect(x + i, y + i, w - 2 * i, h - 2 * i);
+    // One plain line where there is no border for a second to echo.
+    if (style !== 'none') ctx.strokeRect(x + i, y + i, w - 2 * i, h - 2 * i);
     if (style === 'atlas') {
       // The corner blocks of the band, repeated small on the plate.
       ctx.fillStyle = ink;
@@ -3371,6 +3406,188 @@ function drawCartouche(ctx, p, style, ink, accent) {
     drawSpaced(ctx, spaceOut(p.sub, ss * 0.08), false);
     ctx.restore();
   }
+}
+
+/* --------------------------------------------------------------- scale bar */
+
+/* A scale bar that is part of the map, so it is in the export and the print.
+ * (drawScaleBar, further down, is the one over the canvas that follows the
+ * zoom; it belongs to the window and is never in a picture.)
+ *
+ * Nothing about distance is kept in the frame. The bar is worked out from the
+ * map's scale and its grid when the frame draws, so it cannot disagree with
+ * the measure tool; what that asks is that changing either redraws the frame,
+ * which invalidate() does for the grid and the Map panel does for the scale. */
+
+const SCALE_UNITS = {
+  ft: ['foot', 'feet'], m: ['metre', 'metres'], mi: ['mile', 'miles'],
+  km: ['kilometre', 'kilometres'], hex: ['hex', 'hexes'],
+};
+
+function unitWord(unit, n) {
+  const w = Object.hasOwn(SCALE_UNITS, unit) ? SCALE_UNITS[unit] : [unit || 'unit', unit || 'units'];
+  return w[n === 1 ? 0 : 1];
+}
+
+/* Written out here rather than by toLocaleString, which would draw the same
+ * map differently on a machine set to another language. */
+function plainNumber(n) {
+  const [whole, part] = String(parseFloat(n.toPrecision(6))).split('.');
+  return whole.replace(/\B(?=(\d{3})+$)/g, ',') + (part ? '.' + part : '');
+}
+
+/* How many pieces a bar of `n` is ruled into. Whole cells where there are a
+ * handful of them, because a ruled piece that is a square on the table is
+ * worth more than a round number; otherwise whatever keeps every mark round. */
+function scaleDivisions(n, perCell) {
+  const cells = n / perCell;
+  if (cells <= 5.001 && cells >= 1.999 && Math.abs(cells - Math.round(cells)) < 1e-6) return Math.round(cells);
+  if (perCell === n) return 1;
+  const lead = n / Math.pow(10, Math.floor(Math.log10(n) + 1e-9));
+  return Math.abs(lead - 2) < 1e-6 ? 4 : 5;
+}
+
+const scaleFont = (px) => '600 ' + px.toFixed(2) + 'px Georgia, "Times New Roman", serif';
+const scaleNote = (px) => 'italic 400 ' + px.toFixed(2) + 'px Georgia, "Times New Roman", serif';
+
+/** The scale bar as it will be drawn, or null for none: the plate's box, the
+ *  bar's length in pixels (`px`) and in map units (`units`), its divisions,
+ *  and the line of days' travel under it when one is asked for and fits.
+ *  Exported for the tests and the panel. */
+export function scaleBarBox(layer, doc) {
+  const place = frameValue(layer, 'scaleBar');
+  const scale = doc && doc.scale;
+  if (place === 'none' || !scale || !(scale.perCell > 0) || !Number.isFinite(scale.perCell)) return null;
+  const w = doc.width, h = doc.height;
+  const g = frameBand(layer, w, h);
+  if (g.inner * 2 >= Math.min(w, h)) return null;
+  const refs = frameRefs(layer, doc);
+  const inset = g.inner + (refs ? refs.strip : 0) + g.unit * 1.2;
+  const inside = w - 2 * inset;
+  const middle = place === 'top' || place === 'bottom';
+  // Under half the map in a corner, so a bar and a title in two corners
+  // never meet.
+  const room = inside * (middle ? 0.7 : 0.44);
+  const perUnit = gridStepPx(doc) / scale.perCell;
+  const day = frameValue(layer, 'dayTravel');
+  if (!measureCtx) measureCtx = makeCanvas(4, 4).getContext('2d');
+  const m = measureCtx;
+  const textWidth = (font, text) => { m.font = font; return m.measureText(text).width; };
+
+  const lay = (size) => {
+    const pad = size * 1.5;
+    const longest = Math.min(room - 2 * pad, inside * 0.26 * frameValue(layer, 'scaleSize'));
+    if (longest < size * 2) return null;
+    // The longest round distance that fits: 1, 2, 2.5 or 5 times a power of
+    // ten, and never part of a hex.
+    const most = longest / perUnit * (1 + 1e-9);
+    const mag = Math.pow(10, Math.floor(Math.log10(most)));
+    const units = [...NICE].reverse().map((n) => parseFloat((n * mag).toPrecision(6)))
+      .find((n) => n <= most && (scale.unit !== 'hex' || Number.isInteger(n)));
+    if (!units) return null;
+    const px = units * perUnit;
+    const divs = scaleDivisions(units, scale.perCell);
+    const ticks = Array.from({ length: divs + 1 }, (_, k) => plainNumber(units * k / divs));
+    const font = scaleFont(size);
+    const widest = Math.max(...ticks.map((s) => textWidth(font, s)));
+    // Every mark is numbered where the numbers have air between them; on a
+    // short bar only its two ends are.
+    const every = widest + size * 0.5 <= px / divs;
+    let days = null;
+    if (day > 0) {
+      const one = day * perUnit;
+      const n = [10, 7, 5, 4, 3, 2, 1, 0.5, 0.25].find((k) => k * one <= longest * (1 + 1e-9));
+      if (n) {
+        const what = n === 0.5 ? 'Half a day\'s travel' : n === 0.25 ? 'A quarter of a day\'s travel'
+          : n === 1 ? 'A day\'s travel' : n + ' days\' travel';
+        days = { n, px: n * one, text: what + ', ' + plainNumber(day) + ' ' + unitWord(scale.unit, day)
+          + (n === 1 ? '' : ' a day') };
+      }
+    }
+    const word = unitWord(scale.unit, units);
+    const unitText = word.charAt(0).toUpperCase() + word.slice(1);
+    const bw = Math.max(px + Math.max(0, textWidth(font, ticks[divs]) - size), days ? days.px : 0,
+      textWidth(scaleNote(size * 0.82), unitText),
+      days ? textWidth(scaleNote(size * 0.82), days.text) : 0) + 2 * pad;
+    return { size, w: bw, h: size * (days ? 5.7 : 3.9), units, px, divs, ticks, every, days, unitText };
+  };
+
+  // Lettering that makes the plate too wide for its place is set smaller,
+  // rather than letting a long line of days run over the middle of the map.
+  let size = g.unit * 0.8 * frameValue(layer, 'scaleSize');
+  let box = lay(size);
+  for (let k = 0; k < 4 && box && box.w > room; k++) {
+    size *= room / box.w * 0.98;
+    box = lay(size);
+  }
+  if (!box || box.w > room || size < 4) return null;
+  const top = place.startsWith('top');
+  let x = middle ? (w - box.w) / 2 : place.endsWith('left') ? inset : w - inset - box.w;
+  let y = top ? inset : h - inset - box.h;
+  // A title in the same place keeps it, and the bar stands clear of it on the
+  // map's side.
+  const plate = cartoucheBox(layer, doc);
+  if (plate) {
+    const gap = g.unit * 0.6;
+    const tail = frameValue(layer, 'style') === 'ornate' ? plate.h * 0.52 : 0;
+    if (x < plate.x + plate.w + tail + gap && x + box.w > plate.x - tail - gap
+        && y < plate.y + plate.h + gap && y + box.h > plate.y - gap) {
+      y = top ? plate.y + plate.h + gap : plate.y - gap - box.h;
+    }
+  }
+  // No room between the top and the bottom for it: better no bar than one
+  // over the border.
+  if (y < g.inner || y + box.h > h - g.inner) return null;
+  return Object.assign(box, { x, y, place });
+}
+
+function drawMapScale(ctx, s, style, ink, accent) {
+  // The title's plate with nothing written on it, so the two are a pair. The
+  // ornate one's ribbon ends are a title's; a scale in that style is ruled.
+  drawCartouche(ctx, { x: s.x, y: s.y, w: s.w, h: s.h, size: s.size * 1.4 },
+    style === 'ornate' ? 'rule' : style, ink, accent);
+  const { size, px, divs } = s;
+  // The bar and the days under it start at one mark, so they can be read
+  // against each other, and the longer of the two is what is centred.
+  const cx = s.x + s.w / 2, x0 = cx - Math.max(px, s.days ? s.days.px : 0) / 2;
+  const line = Math.max(1, size * 0.07);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.lineCap = 'butt';
+  ctx.fillStyle = ink;
+  ctx.strokeStyle = ink;
+  ctx.font = scaleFont(size);
+  for (let k = 0; k <= divs; k++) {
+    if (s.every || k === 0 || k === divs) ctx.fillText(s.ticks[k], x0 + px * k / divs, s.y + size * 1.5);
+  }
+  // Two rows counter-changed, as engraved scales were: it stays a ruler when
+  // the print is small enough for one row to run together.
+  const y = s.y + size * 1.75, row = size * 0.24, step = px / divs;
+  ctx.fillStyle = accent;
+  ctx.fillRect(x0, y, px, row * 2);
+  ctx.fillStyle = ink;
+  for (let k = 0; k < divs; k++) ctx.fillRect(x0 + k * step, y + (k % 2 ? row : 0), step, row);
+  ctx.lineWidth = line;
+  ctx.strokeRect(x0, y, px, row * 2);
+  ctx.beginPath();
+  for (let k = 0; k <= divs; k++) {
+    ctx.moveTo(x0 + k * step, y - size * 0.1); ctx.lineTo(x0 + k * step, y + row * 2);
+  }
+  ctx.stroke();
+  ctx.font = scaleNote(size * 0.82);
+  ctx.fillText(s.unitText, x0 + px / 2, s.y + size * 3.02);
+  if (!s.days) return;
+  // Days are a bare rule with a tick at each.
+  const dy = s.y + size * 3.85, d = s.days, marks = Math.max(1, Math.floor(d.n));
+  ctx.beginPath();
+  ctx.moveTo(x0, dy); ctx.lineTo(x0 + d.px, dy);
+  for (let k = 0; k <= marks; k++) {
+    const tx = x0 + d.px * k / marks, tall = k === 0 || k === marks ? 0.3 : 0.18;
+    ctx.moveTo(tx, dy - size * tall); ctx.lineTo(tx, dy + size * tall);
+  }
+  ctx.lineWidth = line * 1.3;
+  ctx.stroke();
+  ctx.fillText(d.text, cx, s.y + size * 4.95);
 }
 
 /* ------------------------------------------------------------------- notes */

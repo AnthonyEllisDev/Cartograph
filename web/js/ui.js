@@ -964,7 +964,7 @@ export function addPathsLayer() {
 
 /** Put a frame round the map: one per map, on top of everything but the note
  *  pins, which have to stay readable over it. Undoable, as deleting it is. */
-export function addFrame() {
+export function addFrame(extra = {}) {
   if (!app.doc) return null;
   const had = app.doc.layers.find((l) => l.kind === 'frame');
   if (had) {
@@ -972,7 +972,7 @@ export function addFrame() {
     toast('This map already has a frame -- its settings are in the Layers panel');
     return had;
   }
-  const layer = makeLayer('frame');
+  const layer = makeLayer('frame', extra);
   let at = app.doc.layers.length;
   while (at > 0 && app.doc.layers[at - 1].kind === 'notes') at--;
   const was = app.activeLayerId;
@@ -994,6 +994,30 @@ export function addFrame() {
   pushEntry({ label: 'Add frame', bytes: 0, undo: take, redo: put });
   markDirty(); scheduleAutosave();
   return layer;
+}
+
+/** Put a scale bar on the map. It lives on the frame, so a map without one
+ *  gets a frame with no border -- asking for a scale is not asking for an
+ *  atlas band round the land. */
+export function addScaleBar() {
+  if (!app.doc) return null;
+  const had = app.doc.layers.find((l) => l.kind === 'frame');
+  if (!had) return addFrame({ name: 'Scale bar', style: 'none', scaleBar: 'bottom-left' });
+  setActiveLayer(had.id);
+  if (R.frameValue(had, 'scaleBar') !== 'none') {
+    toast('This map already has a scale bar -- its settings are under Frame in the Layers panel');
+    return had;
+  }
+  const was = had.scaleBar;
+  const put = (v) => {
+    if (v === undefined) delete had.scaleBar; else had.scaleBar = v;
+    R.invalidate(had);
+    if (activeLayer() === had) renderLayerProps();
+  };
+  put('bottom-left');
+  pushEntry({ label: 'Scale bar place', bytes: 0, undo() { put(was); }, redo() { put('bottom-left'); } });
+  markDirty(); scheduleAutosave();
+  return had;
 }
 
 /* The frame's panel. Every change is one undo entry holding the one field it
@@ -1026,10 +1050,13 @@ function renderFrameProps(root, layer) {
     value: v('margin'), suffix: '×', commit: true }, (x) => set('margin', x, 'Frame margin'));
   margin.dataset.frame = 'margin';
   root.appendChild(margin);
-  const mat = field({ type: 'toggle', label: 'Fill the margin', value: v('mat') },
-    (x) => set('mat', x, x ? 'Frame margin filled' : 'Frame margin open'));
-  mat.dataset.frame = 'mat';
-  root.appendChild(mat);
+  // With no border there is no margin outside it to fill.
+  if (v('style') !== 'none') {
+    const mat = field({ type: 'toggle', label: 'Fill the margin', value: v('mat') },
+      (x) => set('mat', x, x ? 'Frame margin filled' : 'Frame margin open'));
+    mat.dataset.frame = 'mat';
+    root.appendChild(mat);
+  }
   const ink = field({ type: 'color', label: 'Ink', value: v('color'), commit: true },
     (x) => set('color', x, 'Frame ink'));
   ink.dataset.frame = 'color';
@@ -1067,6 +1094,33 @@ function renderFrameProps(root, layer) {
     root.appendChild(tsize);
     root.appendChild(el('p', { class: 'empty', text:
       'Leave the title empty to show the map\'s name; renaming the map renames the plate.' }));
+  }
+
+  // The scale bar. Its length comes from the map's scale when the frame
+  // draws; what is kept here is where it goes and how far a day takes you.
+  root.appendChild(el('h3', { text: 'Scale bar' }));
+  const bar = field({ type: 'select', label: 'Place', value: v('scaleBar'),
+    options: Object.entries(R.SCALE_PLACES).map(([id, s]) => [id, s.label]) },
+    (x) => set('scaleBar', x, 'Scale bar place'));
+  bar.dataset.frame = 'scaleBar';
+  root.appendChild(bar);
+  if (v('scaleBar') !== 'none') {
+    const ssize = field({ type: 'range', label: 'Bar size', min: 0.5, max: 2, step: 0.05,
+      value: v('scaleSize'), suffix: '\u00d7', commit: true }, (x) => set('scaleSize', x, 'Scale bar size'));
+    ssize.dataset.frame = 'scaleSize';
+    root.appendChild(ssize);
+    // Empty and nought both mean no line of days; neither is an error.
+    const day = field({ type: 'number', label: 'A day\'s travel (' + (app.doc.scale || {}).unit + ', 0 for none)',
+      min: 0, max: 100000, step: 1, value: v('dayTravel') },
+      (x) => set('dayTravel', x > 0 ? Math.min(100000, x) : 0, 'Day\'s travel'));
+    day.dataset.frame = 'dayTravel';
+    root.appendChild(day);
+    const s = R.scaleBarBox(layer, app.doc);
+    root.appendChild(el('p', { class: 'empty', 'data-frame-note': 'scale', text:
+      !s ? 'There is no room for a scale bar here. Try it smaller, or a narrower frame.'
+        : 'Follows the scale in the Map panel, so it always agrees with the measure tool.'
+          + (v('dayTravel') > 0 && !s.days
+            ? ' Even a quarter of a day\'s travel is longer than the bar has room for, so it is left off.' : '') }));
   }
 
   // Grid references. Read from the grid when the frame draws, so the only
@@ -1278,12 +1332,24 @@ export function renderMapProps() {
   // bar and the tabletop export all read it.
   const scale = app.doc.scale || (app.doc.scale = { unit: 'mi', perCell: 10, cellPx: 96 });
   root.appendChild(el('h3', { text: 'Scale' }));
+  // A frame's scale bar is drawn from this, so a change has to take it along.
+  const rescale = () => {
+    for (const l of app.doc.layers) if (R.frameFollowsScale(l)) R.invalidate(l);
+    if (activeLayer() && activeLayer().kind === 'frame') renderLayerProps();
+    markDirty(); scheduleAutosave(); R.requestDraw();
+  };
   const scaleRow = el('div', { class: 'pair' });
   scaleRow.appendChild(field({ type: 'number', label: 'One cell is', min: 0.01, max: 10000, step: 0.5,
-    value: scale.perCell }, (v) => { scale.perCell = v; markDirty(); scheduleAutosave(); R.requestDraw(); }));
+    value: scale.perCell }, (v) => {
+    // An emptied or negative box is not a scale. It used to be stored, and
+    // went into project.json as null.
+    if (!(v > 0)) { renderMapProps(); return; }
+    scale.perCell = v;
+    rescale();
+  }));
   scaleRow.appendChild(field({ type: 'select', label: 'Unit', value: scale.unit,
     options: [['ft', 'feet'], ['m', 'metres'], ['mi', 'miles'], ['km', 'kilometres'], ['hex', 'hexes']] },
-    (v) => { scale.unit = v; markDirty(); scheduleAutosave(); R.requestDraw(); }));
+    (v) => { scale.unit = v; rescale(); }));
   root.appendChild(scaleRow);
   root.appendChild(field({ type: 'select', label: 'Snap to grid', value: app.doc.snap || 'off',
     options: [['off', 'Off'], ['grid', 'To the grid'], ['half', 'To half cells']] },

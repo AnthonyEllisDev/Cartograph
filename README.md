@@ -113,6 +113,7 @@ test/barriers.mjs     44 more, for paths that block the light and the harbour ar
 test/citywall.mjs     41 more, for city walls with towers and the siege art
 test/gates.mjs        57 more, for gatehouses in a city wall and the road art
 test/pathnames.mjs    53 more, for names along paths and the churchyard art
+test/scalebar.mjs     45 more, for a scale bar on the map and the mine art
 docs/DAILY-LOG.md     what changed, day by day
 EXTENSIONS.md         how to write your own extension
 ASSETS.md             how to add your own art
@@ -641,7 +642,8 @@ double rule is only the start of one. **+** in the Layers panel → *Frame* (or
 over everything but the note pins. Five styles: **atlas bars**, the alternating
 graduated border of an old survey sheet; a **double rule**; **ornate corners**,
 with a boss in each corner and a lozenge mid-side; **rope**; and **stone
-blocks**, for a dungeon level framed as if cut into the rock.
+blocks**, for a dungeon level framed as if cut into the rock. *No border* draws
+none of them, for a map that wants only a title or a scale bar.
 
 Its settings are in the layer's properties: the width of the band, the margin
 outside it, whether that margin is filled (so the land stops at the frame
@@ -683,6 +685,23 @@ references follow it; a map with no grid falls back to dividing the sheet and
 the panel says so. On a hex map the columns and rows are the offset
 coordinates the hex-coordinates extension prints. Each change is one step in
 the history, and the references go wherever the frame goes.
+
+**A scale bar** puts the map's scale into the picture, where an export, a print
+or a handout keeps it (the one over the canvas belongs to the window and never
+leaves it). Under *Scale bar* in the frame's properties, pick a corner or the
+middle of the top or bottom edge; or run *Put the scale on the map, as a bar* from the
+palette, which on a map with no frame adds one with no border, so you get the
+bar and nothing else. It is drawn on a plate in the frame's style, as long as
+the roundest distance that fits (1, 2, 2.5 or 5 and as many noughts as it
+takes), marked in whole squares on a battle map where a handful fit and never
+in parts of a hex on a hex crawl. *A day's travel* takes the distance your
+party covers in a day and rules a second line under the bar in days, so "how
+long to the coast?" can be answered off the paper. *Bar size* sets the lot.
+Nothing about distance is kept in the frame: change *One cell is*, the unit or
+the grid and the bar changes with it, so it always agrees with the measure
+tool. It stands clear of a title in the same place and of the grid references,
+and is left off rather than drawn over the border where there is no room. Each
+change is one step in the history, and it goes wherever the frame goes.
 
 ### Tracing a sketch
 
@@ -905,6 +924,18 @@ heaped beside it and the spade left in, and a coffin on its bier, under a
 pall, a wreath or with its lid set aside, three variants of each and drawn to
 the battle-map scale.
 
+Art version 18 goes down the mine: **hewn rock**, a driven level with the pick
+marks still in its faces, **ore vein**, gold in quartz wandering through dark
+rock, and **coal seam**, broken square and shining where it catches the lamp,
+all among the floor textures; and under *mine* in the stamp picker a length of
+mine rails (two squares long and flush at both ends, so lengths laid end to end
+join; turn *Tilt*, *Size variation* and *Mirror some* off to lay a line of
+them), an ore cart, heaped with ore or coal or empty, a timbered shaft with its
+windlass and ladder, an ore heap, a timber set to hold the roof up, a sluice
+box with the gold caught behind its riffles, powder kegs, sometimes with a
+trail run from one, and a crystal cluster in violet, blue or green, three
+variants of each and drawn to the battle-map scale.
+
 ## Adding your own art
 
 See [ASSETS.md](ASSETS.md). Short version: drop a folder of PNGs into
@@ -984,7 +1015,17 @@ settings surviving a restart, presets round-tripping, the history panel winding
 a map back and replaying it to exactly the same pixels, the scale bar, and the
 extension host loading all three examples and rendering a custom layer kind.
 
-There are narrower scripts beside it, 1,564 assertions in all: `pathnames.mjs`
+There are narrower scripts beside it, 1,609 assertions in all: `scalebar.mjs`
+(a scale bar on the map: the palette putting one on a map with no frame and no
+border, in one step; its length the distance it claims by the measure tool and
+by its pixels; a round distance at every scale from a hundredth to ten
+thousand; the scale, the unit and the grid each taking the bar with them, and
+an emptied scale box put back; the day's travel ruled to the same scale and
+left off when it will not fit; every place, style and size clear of the title
+and the border; whole squares on a battle map and whole hexes on a hex one;
+left off an export without the paper, and reloading pixel-identical; then the
+hewn-rock, ore-vein and coal-seam textures tiling and the eight mine symbols
+placed with the real tools), `pathnames.mjs`
 (names along paths: the fields offered for a held river, in water blue; a name
 given as one step and set beside the river above the line, in the middle and
 not along the whole course; On the line moving it onto the river; Name size,

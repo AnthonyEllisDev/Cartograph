@@ -20,7 +20,7 @@ import { copySelection, cutSelection, duplicateSelection, paste } from './clipbo
 import { mirrorSelection, turnSelection } from './transform.js';
 import * as R from './render.js';
 import { TOOLS, clearSelection, selectAll, setTool } from './tools.js';
-import { addFrame, addPathsLayer, addTrace, armsForAll, regionArms, renderAssetPicker, renderToolOptions, suggestName } from './ui.js';
+import { addFrame, addPathsLayer, addScaleBar, addTrace, armsForAll, regionArms, renderAssetPicker, renderToolOptions, suggestName } from './ui.js';
 import { $, el, modalOpen, toast } from './util.js';
 
 let root = null;
@@ -93,6 +93,12 @@ const BUILT_IN = [
   { id: 'add-frame', group: 'Map', title: 'Add a frame round the map',
     detail: 'Atlas bars, a double rule, ornate corners, rope or stone, on a layer of its own',
     run: () => addFrame() },
+  // Worded so that typing "scale bar" still offers the View toggle first: the
+  // palette ranks by the longest unbroken run of letters, and the one that
+  // changes nothing on the map is the safer thing to find under Enter.
+  { id: 'add-scale-bar', group: 'Map', title: 'Put the scale on the map, as a bar',
+    detail: 'Part of the picture, so it is in the export and the print; set from the map\'s scale',
+    run: () => addScaleBar() },
   { id: 'add-paths', group: 'Map', title: 'Add a paths layer',
     detail: 'For fences, hedges, stone walls and palisades on a battle map, or a second set of roads',
     run: () => addPathsLayer() },

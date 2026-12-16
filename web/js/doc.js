@@ -104,6 +104,7 @@ export function makeLayer(kind, extra = {}) {
   if (kind === 'frame') Object.assign(base, {
     style: 'atlas', size: 1, margin: 1, color: '#3a2c1e', accent: '#efe3c6', mat: true,
     cartouche: 'none', titleSize: 1, refs: 'none', refCols: 8,
+    scaleBar: 'none', scaleSize: 1, dayTravel: 0,
   });
   // Half opacity, because a picture drawn over at full strength hides the
   // very lines being drawn on top of it. `image` stays null until one is

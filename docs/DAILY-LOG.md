@@ -5,6 +5,108 @@ starts, so it knows what has already been done and does not do it twice.
 
 ---
 
+## 2026-12-15 -- a scale bar on the map, and the mine art
+
+Anthony's working copy matched `origin/main` across all 112 tracked source
+files (every one staged and compared with line endings normalised, the
+committed `.pyc` files aside). A feature day.
+
+**Baseline: green.** 1,564 of 1,564 across the forty suites, plus `battle` and
+`demo` with no errors, against a pristine clone on port 7871 while today's work
+went into a second clone on 7872.
+
+**Review.** `node --check` on every module, extension and test, `py_compile` on
+every Python file, the non-ASCII scan of the diff and the new suite (nothing),
+the `layer.visible`/`layer.opacity` grep in `render.js` (only the comment that
+says not to), the Origin and Host checks in `server/http.py`. The reading was
+aimed at what today's feature touches rather than the whole tree: the frame,
+cartouche and grid-reference code, `invalidate`, `gridStepPx`, the Map and Grid
+panels, `field()`, the palette. One defect found and fixed:
+
+- **An emptied *One cell is* box was stored as the map's scale.** `field()`
+  hands a number box's `parseFloat('')` straight on, so clearing it wrote `NaN`
+  to `doc.scale.perCell` and `null` to `project.json`; the canvas scale bar
+  vanished and the measure tool quietly counted one unit to the cell. A
+  negative number went in too, the box's `min` being a hint to the browser and
+  not a check. Anything not above nought is now refused and the box put back.
+  It is the only number box built through `field()` that existed before today.
+
+**The feature: a scale bar on the map.** Research: guides to fantasy maps list
+the scale marker beside the title and the compass rose; Campaign Cartographer
+and DungeonFog have one to put on the sheet; and travel time off a map is asked
+for often enough that Foundry has several modules for it. Cartograph had the
+title since 10-09 and a compass stamp, but its scale bar was drawn over the
+canvas and followed the zoom, so an exported map said nothing about how big
+anything was. Passed over: a legend built from the symbols in use (the natural
+next piece, and a day of its own), multi-leg measuring (useful, but at the
+desk, not on the page), elevation (as before).
+
+- It lives on the **frame layer**, as the title does: `scaleBar` (one of
+  `SCALE_PLACES`, default `none`, so an older frame draws as it did; checked),
+  `scaleSize` (0.5-2) and `dayTravel` (map units, 0 for none), all through
+  `frameValue`.
+- **No distance is stored.** `scaleBarBox(layer, doc)` works the bar out from
+  `doc.scale` and `gridStepPx` when the frame draws: the longest of 1, 2, 2.5
+  or 5 times a power of ten that fits, never part of a hex, divided into whole
+  cells where two to five of them make it up. What that asks is a redraw on
+  every route that changes either: `frameFollowsGrid` is now true of a frame
+  with a bar, so `invalidate` on the grid carries it, and the Map panel's scale
+  and unit fields go through `rescale()`, which invalidates every frame
+  `frameFollowsScale` names.
+- `dayTravel` rules a second line under the bar, to the same scale and from the
+  same mark, in as many whole days as fit (or a half or a quarter of one); a
+  day longer than that is left off and the panel says so.
+- The plate is the cartouche's, empty, in the frame's style (the ornate one
+  ruled, its ribbon ends being a title's). The bar stands inside the grid
+  references, moves clear of a title in the same place, sets its lettering
+  smaller when its place is narrow, and is not drawn where it would cover the
+  border.
+- A frame style **`none`** (*No border*), so that a title or a scale bar does
+  not cost an atlas band. *Put the scale on the map, as a bar* in the palette
+  adds such a frame in one step, or puts the bar on the frame that is there. It
+  was *Put a scale bar on the map* until the first full round: the palette ranks
+  by the longest run of matching letters, so that title beat *Show or hide the
+  scale bar* for anyone typing "scale bar" and pressing Enter, and a habit that
+  toggled an overlay now changed the map. `regress.mjs` caught it; the title was
+  reworded, not the test, and the new suite checks the order.
+- Numbers are written by `plainNumber`, not `toLocaleString`: a map has to draw
+  the same on a machine set to another language.
+- No extension API change; `API_VERSION` stays 1.
+
+Limits: one bar to a map; it goes in six places, not anywhere; no second unit
+(miles over kilometres); changing the map's scale is still not an undo step, as
+it never was.
+
+**Art version 18.** The mine, from the hand-off's list. Textures, all `floor`:
+`hewn-rock` (`_hewn`: faces from a warped nearest-point split, each with its
+own lie of pick marks), `ore-vein` (`_vein`: quartz walks that swell and pinch,
+metal in clots along them, strings running off) and `coal-seam` (`_coal`:
+city-block Worley, which breaks the rock square, each piece one tilted plane).
+Stamps, new group `mine` (in `VARIED`), battle scale: `mine-rails` (drawn with
+no margin, so lengths join), `mine-cart` (*Ore Cart*), `windlass` (*Shaft and
+Windlass*), `ore-heap`, `timber-set`, `sluice-box`, `powder-kegs`,
+`crystal-cluster`. New constants `ORES GEMS RAIL RAIL_LIGHT` and helper
+`_ore_lump`; the duplicate-name scan found none. The first hewn rock read as
+fur (hairline marks, no faces) and was redrawn; the first ore heap and cart had
+the floor showing through the middle and were bedded; the powder trail began
+nowhere near its keg. Old and new bakes at the same seed: all old files
+byte-identical; 537 assets at v18. The new textures render at 16, 32 and 512 px.
+`ASSETS.md` now says sixty-eight textures and a hundred and sixty-five symbols.
+
+**Tests.** New suite `scalebar.mjs`, 45 checks (`npm run scalebar`). Proved
+against broken code four ways: with the scale fields not redrawing the frame,
+with the grid not carrying it, with the bar not moving off the title, and with
+the bar drawn nine tenths of its length, the checks for each fail.
+`frames.mjs` asserted exactly five styles; it now asserts those five and
+*No border*. Screenshots looked at: six frames across the three map kinds with
+the title, references and days in different places, the editor with the bar from
+the palette, the three textures tiled, and all 24 mine symbol variants.
+Two full rounds of all forty-one suites after the last change to the code,
+back to back: both green and identical, 1,609 of 1,609, plus `battle` and
+`demo` with no errors.
+
+---
+
 ## 2026-12-14 -- names along paths, and the churchyard art
 
 Anthony's working copy matched `origin/main` byte for byte across all 111

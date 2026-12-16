@@ -446,6 +446,25 @@ TERRAINS = {
         bone=[(226, 216, 192), (210, 198, 170), (236, 228, 208), (196, 182, 150)],
         long=44, ribs=16, skulls=4, chips=140,
         grain=[(160, (90, 78, 62), 0.16, 0.5, 1.4), (60, (170, 158, 132), 0.14, 0.5, 1.2)]),
+    # A mine's workings: the rock of a driven level with the pick marks still
+    # in it, the vein the level was driven to follow, and a coal seam. Added
+    # 2026-12-15 (art version 18), with the scale bar.
+    "hewn-rock": dict(
+        group="floor", label="Hewn Rock", pattern="hewn",
+        stops=[(84, 76, 68), (112, 102, 92), (138, 128, 116)],
+        cut=(62, 54, 48), lip=(170, 160, 146), faces=9, marks=330,
+        grain=[(260, (72, 64, 58), 0.16, 0.4, 1.3), (90, (166, 156, 142), 0.12, 0.4, 1.1)]),
+    "ore-vein": dict(
+        group="floor", label="Ore Vein", pattern="vein",
+        stops=[(58, 54, 54), (80, 75, 73), (102, 96, 92)],
+        quartz=(196, 188, 176), ore=[(206, 160, 62), (184, 132, 48), (232, 196, 104)],
+        veins=3, strings=7,
+        grain=[(220, (46, 42, 42), 0.2, 0.4, 1.3), (80, (130, 124, 118), 0.12, 0.4, 1.1)]),
+    "coal-seam": dict(
+        group="floor", label="Coal Seam", pattern="coal",
+        stops=[(26, 25, 28), (40, 39, 43), (58, 57, 62)],
+        joint=(14, 13, 15), gloss=(150, 156, 170), cells=11,
+        grain=[(160, (12, 12, 14), 0.3, 0.4, 1.4), (70, (110, 112, 122), 0.2, 0.3, 0.8)]),
 }
 
 
@@ -2503,6 +2522,144 @@ def _bones(spec, size, rng):
     return px
 
 
+def _hewn(spec, size, rng):
+    """Rock cut by hand: broad faces standing a little proud of one another,
+    each worked from one side, so the pick marks lie in step across a face
+    and turn at its edge. Every mark is a shallow scoop, dark where the point
+    went in and lit on the lower lip."""
+    lo, mid, hi = spec["stops"]
+    field = fbm(size, 4, 4, rng)
+    faces = [(rng.random() * size, rng.random() * size, rng.uniform(0, math.pi), rng.uniform(-0.1, 0.1))
+             for _ in range(spec["faces"])]
+    warp = fbm(size, 5, 3, rng)
+    scale = size / 256.0
+
+    def nearest(x, y):
+        ds = sorted((math.hypot(_wrap_gap(x, f[0], size), _wrap_gap(y, f[1], size)), k) for k, f in enumerate(faces))
+        return ds[0][1], ds[1][0] - ds[0][0]
+
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        for x in range(size):
+            i = y * size + x
+            # The ridge between two faces wanders with the noise; a straight
+            # one would read as a joint between blocks.
+            w = (warp[i] - 0.5) * 44 * scale
+            k, gap = nearest((x + w) % size, (y - w) % size)
+            v = clamp(0.5 + (field[i] - 0.5) * 1.3)
+            rgb = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+            rgb = _shade(rgb, faces[k][3])
+            if gap < 7 * scale:
+                rgb = mix_rgb(rgb, spec["cut"], 0.45 * (1 - gap / (7 * scale)))
+            _put(px, i, rgb)
+    for _ in range(spec["marks"]):
+        x, y = rng.random() * size, rng.random() * size
+        a = faces[nearest(x, y)[0]][2] + rng.uniform(-0.2, 0.2)
+        ln, wide = rng.uniform(5, 11) * scale, rng.uniform(1.5, 2.7) * scale
+        n = max(2, int(ln / (1.4 * scale)))
+        k = rng.uniform(0.2, 0.42)
+        for s in range(n + 1):
+            t = s / n
+            ex, ey = x + math.cos(a) * ln * t, y + math.sin(a) * ln * t
+            fade = k * (1 - 0.7 * t)
+            _blob(px, size, ex + 0.9 * scale, ey + 1.7 * scale, wide, spec["lip"], fade * 0.5, 0.6)
+            _blob(px, size, ex, ey, wide * (1 - 0.4 * t), spec["cut"], fade, 0.6)
+    return px
+
+
+def _vein(spec, size, rng):
+    """Dark rock with the ore in it: veins of quartz that wander and pinch
+    across the tile, the metal in clots along the middle of them, and fine
+    strings of it running off into the rock either side."""
+    lo, mid, hi = spec["stops"]
+    field = fbm(size, 5, 4, rng)
+    px = bytearray(size * size * 4)
+    for i in range(size * size):
+        v = clamp(0.5 + (field[i] - 0.5) * 1.4)
+        _put(px, i, mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0))
+    scale = size / 256.0
+    lean = rng.uniform(0.3, 0.9)
+    for n in range(spec["veins"] + spec["strings"]):
+        main = n < spec["veins"]
+        x, y = rng.random() * size, rng.random() * size
+        a = lean + rng.uniform(-0.35, 0.35) + (0 if main else rng.choice((-0.8, 0.8)))
+        steps = int(size * (1.1 if main else 0.35) / (1.6 * scale))
+        phase, wide = rng.uniform(0, 6.28), rng.uniform(4.5, 6.5) * scale
+        course = []
+        for k in range(steps):
+            a += rng.uniform(-0.16, 0.16) + (lean - a) * 0.02
+            x += math.cos(a) * 1.6 * scale
+            y += math.sin(a) * 1.6 * scale
+            # Pinched to nothing at both ends, and swelling and thinning
+            # between them as a vein does.
+            end = math.sin(math.pi * (k + 0.5) / steps)
+            course.append((x, y, end * (0.62 + 0.38 * math.sin(phase + k * 0.09))))
+        if main:
+            for cx, cy, w in course:
+                _blob(px, size, cx + 1.4, cy + 1.8, wide * w + 1.4, (30, 27, 28), 0.16, 0.6)
+            for cx, cy, w in course:
+                _blob(px, size, cx + rng.uniform(-1, 1), cy + rng.uniform(-1, 1), wide * w, spec["quartz"], 0.4, 0.5)
+            for cx, cy, w in course:
+                if rng.random() < 0.55:
+                    rgb = rng.choice(spec["ore"])
+                    ox, oy = cx + rng.uniform(-2, 2) * scale, cy + rng.uniform(-2, 2) * scale
+                    _blob(px, size, ox, oy, wide * w * rng.uniform(0.25, 0.6), rgb, 0.85, 0.35)
+                    if rng.random() < 0.3:
+                        _blob(px, size, ox - 0.8, oy - 0.8, 1.1, (255, 240, 190), 0.8, 0.4)
+        else:
+            rgb = rng.choice(spec["ore"])
+            for (ax, ay, w), (bx, by, _) in zip(course, course[1:]):
+                _line(px, size, ax, ay, bx, by, rgb, 0.25 + 0.6 * w)
+    return px
+
+
+def _coal(spec, size, rng):
+    """A coal seam underfoot: it breaks into blocks with flat, shining faces,
+    so each piece is one tilted plane -- some catch the light, most do not --
+    with a bright edge on the side towards it."""
+    lo, mid, hi = spec["stops"]
+    n = spec["cells"]
+    cell = size / n
+    pts = [[((cx + rng.uniform(0.1, 0.9)) * cell, (cy + rng.uniform(0.1, 0.9)) * cell,
+             rng.uniform(0, 2 * math.pi), rng.random()) for cx in range(n)] for cy in range(n)]
+    tone = fbm(size, 6, 3, rng)
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        gy = int(y / cell)
+        for x in range(size):
+            gx = int(x / cell)
+            f1 = f2 = 1e9
+            near = None
+            for oy in (-2, -1, 0, 1, 2):
+                for ox in (-2, -1, 0, 1, 2):
+                    cx, cy = gx + ox, gy + oy
+                    qx, qy, a, t = pts[cy % n][cx % n]
+                    qx += (cx - cx % n) * cell
+                    qy += (cy - cy % n) * cell
+                    # City-block distance breaks the rock square, along its
+                    # cleats, where the ordinary kind rounds it into cobbles.
+                    d = abs(x - qx) + abs(y - qy) * 0.9
+                    if d < f1:
+                        f1, f2, near = d, f1, (qx, qy, a, t)
+                    elif d < f2:
+                        f2 = d
+            i = y * size + x
+            edge = (f2 - f1) / 2.0
+            if edge < 0.8:
+                _put(px, i, spec["joint"])
+                continue
+            qx, qy, a, t = near
+            slope = ((x - qx) * math.cos(a) + (y - qy) * math.sin(a)) / cell
+            v = clamp(0.4 + (t - 0.5) * 0.7 + slope * 0.5 + (tone[i] - 0.5) * 0.4)
+            rgb = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+            if t > 0.72:
+                rgb = mix_rgb(rgb, spec["gloss"], clamp(0.12 + slope * 0.9) * 0.6)
+            if edge < 2.2 and (x - qx) + (y - qy) < 0:
+                rgb = mix_rgb(rgb, spec["gloss"], 0.22)
+            _put(px, i, rgb)
+    return px
+
+
 PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava": _lava,
             "brick": _brick, "carpet": _carpet, "marble": _marble,
             "ashlar": _ashlar, "straw": _straw, "ice": _ice,
@@ -2517,7 +2674,8 @@ PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava
             "wharf": _wharf, "fansetts": _fansetts, "wrack": _wrack,
             "churned": _churned, "slush": _slush, "charred": _charred,
             "rushmat": _rushmat, "leaves": _leaves, "saltflat": _saltflat,
-            "ledger": _ledger, "moss": _moss, "bones": _bones}
+            "ledger": _ledger, "moss": _moss, "bones": _bones,
+            "hewn": _hewn, "vein": _vein, "coal": _coal}
 
 
 def render(name, size, seed):

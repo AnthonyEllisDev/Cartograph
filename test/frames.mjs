@@ -133,7 +133,7 @@ t('no Clear button for a frame, but it can be deleted', await p.evaluate(() => {
 /* ---- the panel and undo --------------------------------------------------------- */
 
 const styles = await p.evaluate(() => [...document.querySelectorAll('[data-frame="style"] option')].map((o) => o.value));
-t('five styles in the panel', styles.join(',') === 'rule,atlas,ornate,rope,stone', styles.join(','));
+t('five borders in the panel, and no border', styles.join(',') === 'none,rule,atlas,ornate,rope,stone', styles.join(','));
 const prints = {};
 for (const s of styles) {
   await p.selectOption('[data-frame="style"] select', s);

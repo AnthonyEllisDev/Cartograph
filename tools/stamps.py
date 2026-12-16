@@ -4569,6 +4569,295 @@ def coffin(rng):
     return _svg(w, h, "".join(parts))
 
 
+# ------------------------------------------------------------------- the mine
+#
+# A mine's workings at battle scale, seen from above: the rails and the cart
+# that runs on them, the shaft with its windlass, the timber that holds the
+# roof up, what has been won and what it is washed in, the powder that wins
+# it, and what was growing in the dark before anyone came. Added 2026-12-15
+# (art version 18), with the scale bar.
+
+ORES = [("#c9973a", "#f0cf72"), ("#b0693c", "#dc9a68"), ("#8f9aa0", "#d3dde0"), ("#34302f", "#6a6668")]
+GEMS = [("#7a5aa8", "#b79ae0", "#e6dcf8"), ("#3f8f9c", "#83cdd4", "#dcf6f6"), ("#4f9a62", "#92d29c", "#e0f6e0")]
+RAIL = "#6b6460"
+RAIL_LIGHT = "#b4aca4"
+
+
+def _ore_lump(rng, x, y, r, ore=None):
+    """A broken lump of rock, with a fleck of metal in it if it has any."""
+    out = [_rock(rng, x, y, r, rng.randint(5, 7), rng.choice((CAVE, CAVE_LIGHT, STONE_DARK)), INK, 0.9)]
+    if ore:
+        for _ in range(rng.randint(1, 3)):
+            out.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s"/>'
+                       % (x + rng.uniform(-r, r) * 0.45, y + rng.uniform(-r, r) * 0.45, r * rng.uniform(0.16, 0.32), ore[0]))
+        out.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s"/>' % (x - r * 0.3, y - r * 0.3, max(0.7, r * 0.15), ore[1]))
+    return "".join(out)
+
+
+def mine_rails(rng):
+    w, h = 70, 140
+    parts = []
+    # A length of track running top to bottom, two squares long and flush to
+    # both ends so lengths laid end to end join up: sleepers bedded in the
+    # ballast, some split or shifted, and the two rails spiked down to them.
+    for _ in range(46):
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.6"/>'
+                     % (rng.uniform(8, 62), rng.uniform(3, 137), rng.uniform(0.9, 2.4), rng.choice((CAVE, CAVE_LIGHT, STONE_DARK))))
+    body, light, dark = _wood(rng)
+    gone = rng.randrange(1, 6) if rng.random() < 0.35 else -1
+    for k in range(7):
+        y = 10 + k * 20
+        if k == gone:
+            continue
+        t = rng.uniform(-2.2, 2.2)
+        x0, x1 = 9 + rng.uniform(-2, 2), 61 + rng.uniform(-2, 2)
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="10" opacity="0.2" stroke-linecap="butt"/>'
+                     % (x0 + 2, y - t + 2.5, x1 + 2, y + t + 2.5, SHADOW))
+        parts.append(_beam(x0, y - t, x1, y + t, 8, rng.choice((body, dark, _shade_hex(body, -0.1)))))
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.8" opacity="0.6"/>'
+                     % (x0 + 3, y - t + rng.uniform(-2, 2), x1 - rng.uniform(4, 22), y + t * 0.6, dark))
+    for x in (21, 49):
+        parts.append('<line x1="%d" y1="0" x2="%d" y2="140" stroke="%s" stroke-width="6.4" stroke-linecap="butt"/>' % (x, x, INK))
+        parts.append('<line x1="%d" y1="0" x2="%d" y2="140" stroke="%s" stroke-width="4.2" stroke-linecap="butt"/>' % (x, x, RAIL))
+        parts.append('<line x1="%.1f" y1="0" x2="%.1f" y2="140" stroke="%s" stroke-width="1.5" stroke-linecap="butt"/>' % (x - 0.7, x - 0.7, RAIL_LIGHT))
+        for k in range(7):
+            if k != gone:
+                for s in (-5, 5):
+                    parts.append('<circle cx="%d" cy="%d" r="1.3" fill="%s"/>' % (x + s, 10 + k * 20, INK))
+    # No margin: the pad every other symbol has would leave a gap at the join.
+    return _svg(w, h, "".join(parts), pad=0)
+
+
+def mine_cart(rng):
+    w, h = 62, 92
+    body, light, dark = _wood(rng)
+    iron = rng.random() < 0.4
+    side = RAIL if iron else body
+    parts = ['<rect x="12" y="12" width="48" height="76" rx="3" fill="%s" opacity="0.28"/>' % SHADOW]
+    # An ore cart, its wheels a rail's width apart under it: a deep tub
+    # tapering in towards the floor, strapped with iron, a coupling at each
+    # end, heaped with ore or coal or standing empty.
+    for y in (24, 68):
+        for x in (10, 52):
+            parts.append('<rect x="%.1f" y="%d" width="6" height="16" rx="2" fill="%s" stroke="%s" stroke-width="1"/>' % (x - 3, y - 8, IRON, INK))
+    for y in (3, 85):
+        parts.append('<rect x="27" y="%d" width="8" height="6" rx="2" fill="%s" stroke="%s" stroke-width="1"/>' % (y, IRON, INK))
+    parts.append('<rect x="10" y="8" width="42" height="76" rx="2" fill="%s" stroke="%s" stroke-width="1.5"/>' % (side, INK))
+    parts.append('<path d="M10,8 L52,8 L46,16 L16,16 L16,76 L10,84 Z" fill="#ffffff" opacity="0.2"/>')
+    parts.append('<rect x="16" y="15" width="30" height="62" fill="%s" stroke="%s" stroke-width="1.1"/>' % (_shade_hex(side, -0.45), INK))
+    load = rng.choice(("ore", "ore", "coal", "empty"))
+    if load == "empty":
+        for x in (23.5, 31, 38.5):
+            parts.append('<line x1="%.1f" y1="16" x2="%.1f" y2="76" stroke="%s" stroke-width="0.9" opacity="0.7"/>' % (x, x, INK))
+        parts.append('<rect x="16" y="15" width="30" height="9" fill="#000000" opacity="0.3"/>')
+        for _ in range(4):
+            parts.append(_ore_lump(rng, rng.uniform(20, 42), rng.uniform(40, 72), rng.uniform(1.8, 3)))
+    else:
+        ore = ORES[3] if load == "coal" else rng.choice(ORES[:3])
+        # A bed of broken rock under the lumps, so no floor shows between them.
+        parts.append('<rect x="17" y="17" width="28" height="59" rx="4" fill="%s"/>' % (COAL if load == "coal" else CAVE_DARK))
+        for _ in range(64):
+            parts.append(_ore_lump(rng, rng.uniform(19, 43), rng.uniform(18, 74), rng.uniform(3.2, 5.2), ore if rng.random() < 0.7 else None))
+        for _ in range(7):
+            parts.append(_ore_lump(rng, rng.uniform(25, 37), rng.uniform(28, 64), rng.uniform(4.5, 6.5), ore))
+    for y in (26, 66):
+        parts.append('<path d="M10,%d L16,%d M46,%d L52,%d" stroke="%s" stroke-width="3.4" stroke-linecap="butt"/>' % (y, y, y, y, IRON))
+    for x in (13, 49):
+        for y in (12, 46, 80):
+            parts.append('<circle cx="%d" cy="%d" r="1.1" fill="%s"/>' % (x, y, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def windlass(rng):
+    w, h = 130, 118
+    body, light, dark = _wood(rng)
+    parts = ['<rect x="22" y="20" width="92" height="92" rx="4" fill="%s" opacity="0.25"/>' % SHADOW]
+    # The head of a shaft: a collar of squared timber round a black drop, the
+    # ladder going down one side of it, and the windlass across the middle
+    # with the rope running down to a bucket.
+    for k, c in enumerate((body, light, body, dark)):
+        a = [(16, 22, 106, 22), (100, 16, 100, 106), (106, 100, 16, 100), (22, 106, 22, 16)][k]
+        parts.append(_beam(*(a + (11, c))))
+    parts.append('<rect x="28" y="28" width="66" height="66" fill="#15100d" stroke="%s" stroke-width="1.4"/>' % INK)
+    parts.append('<path d="M28,28 L94,28 L84,38 L38,38 L38,84 L28,94 Z" fill="%s" opacity="0.55"/>' % CAVE_DARK)
+    parts.append('<path d="M94,28 L94,94 L28,94 L38,84 L84,84 L84,38 Z" fill="%s" opacity="0.7"/>' % CAVE)
+    # The ladder narrows as it goes down, which is all that says it is deep.
+    lx = rng.choice((35, 75))
+    parts.append('<path d="M%d,94 L%d,72 M%d,94 L%d,72" stroke="%s" stroke-width="2.6"/>' % (lx, lx + 3, lx + 13, lx + 10, light))
+    for k in range(4):
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2"/>'
+                     % (lx + k * 0.9, 91 - k * 5.6, lx + 13 - k * 0.9, 91 - k * 5.6, light))
+    for x in (13, 109):
+        parts.append('<rect x="%.1f" y="50" width="10" height="22" fill="%s" stroke="%s" stroke-width="1.2"/>' % (x - 1, dark, INK))
+    parts.append(_beam(8, 61, 120, 61, 9, body))
+    parts.append('<line x1="9" y1="58.4" x2="119" y2="58.4" stroke="%s" stroke-width="1.6" opacity="0.8"/>' % light)
+    turns = rng.randint(6, 10)
+    for k in range(turns):
+        x = 61 - turns * 1.9 + k * 3.8
+        parts.append('<line x1="%.1f" y1="55.5" x2="%.1f" y2="66.5" stroke="%s" stroke-width="3"/>' % (x, x + 1.4, ROPE))
+        parts.append('<line x1="%.1f" y1="55.5" x2="%.1f" y2="66.5" stroke="%s" stroke-width="0.7"/>' % (x + 1.9, x + 3.3, INK_SOFT))
+    s = rng.choice((-1, 1))
+    parts.append('<path d="M120,61 L124,61 L124,%d L128,%d" stroke="%s" stroke-width="3.6"/>' % (61 + s * 16, 61 + s * 16, INK))
+    parts.append('<path d="M120,61 L124,61 L124,%d L128,%d" stroke="%s" stroke-width="2"/>' % (61 + s * 16, 61 + s * 16, RAIL_LIGHT))
+    if rng.random() < 0.6:
+        parts.append('<circle cx="61" cy="78" r="8.5" fill="%s" stroke="%s" stroke-width="1.3"/>' % (body, INK))
+        parts.append('<circle cx="61" cy="78" r="5.8" fill="%s"/>' % _shade_hex(dark, -0.4))
+        parts.append('<path d="M61,66 L61,72 M53,78 Q61,68 69,78" stroke="%s" stroke-width="1.6"/>' % ROPE)
+    return _svg(w, h, "".join(parts))
+
+
+def ore_heap(rng):
+    w, h = 104, 96
+    ore = rng.choice(ORES)
+    parts = ['<ellipse cx="56" cy="54" rx="46" ry="39" fill="%s" opacity="0.3"/>' % SHADOW]
+    # Ore tipped in a heap, the big lumps rolled to the foot of it and the
+    # small stuff on top; the flecks say what it is being dug for.
+    parts.append('<ellipse cx="50" cy="47" rx="39" ry="33" fill="%s"/>' % CAVE_DARK)
+    lumps = []
+    for _ in range(170):
+        a, d = rng.uniform(0, 2 * math.pi), rng.random() ** 0.6
+        lumps.append((d, 50 + math.cos(a) * d * 40, 47 + math.sin(a) * d * 34))
+    for d, x, y in sorted(lumps, reverse=True):
+        parts.append(_ore_lump(rng, x, y, 3.4 + d * rng.uniform(1.5, 5.0), ore if rng.random() < 0.6 else None))
+    # The side away from the light.
+    parts.append('<path d="M88,34 Q94,74 44,80 Q74,66 88,34 Z" fill="%s" opacity="0.25"/>' % SHADOW)
+    if rng.random() < 0.5:
+        parts.append('<line x1="30" y1="76" x2="72" y2="34" stroke="%s" stroke-width="5"/>' % INK)
+        parts.append('<line x1="30" y1="76" x2="72" y2="34" stroke="%s" stroke-width="3"/>' % WOOD_LIGHT)
+        parts.append('<path d="M58,24 Q73,27 82,46 Q73,36 66,34 Z" fill="%s" stroke="%s" stroke-width="1.2"/>' % (STEEL_LIGHT, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def timber_set(rng):
+    w, h = 146, 52
+    body, light, dark = _wood(rng)
+    parts = ['<rect x="8" y="20" width="136" height="26" fill="%s" opacity="0.28"/>' % SHADOW]
+    # One set of a level's timbering, two squares across: a cap beam over the
+    # way through on a prop at each side, wedged tight with offcuts, boards
+    # laid behind it against the roof.
+    for k in range(rng.randint(4, 6)):
+        x = 22 + k * 19 + rng.uniform(-3, 3)
+        ln = rng.uniform(10, 18)
+        parts.append(_beam(x, 26 - ln, x + rng.uniform(-1.5, 1.5), 26 + ln * 0.9, 10, rng.choice((dark, _shade_hex(body, -0.15)))))
+    parts.append(_beam(2, 26, 144, 26, 16, body))
+    parts.append('<line x1="3" y1="19.5" x2="143" y2="19.5" stroke="%s" stroke-width="2" opacity="0.8"/>' % light)
+    for _ in range(5):
+        x, y = rng.uniform(22, 80), rng.uniform(22, 32)
+        parts.append('<path d="M%.1f,%.1f q%.1f,%.1f %.1f,0" stroke="%s" stroke-width="0.9" opacity="0.7"/>'
+                     % (x, y, rng.uniform(10, 20), rng.uniform(-2, 2), rng.uniform(24, 46), dark))
+    if rng.random() < 0.35:
+        x = rng.uniform(58, 84)
+        parts.append('<path d="M%.1f,18 l4,6 l-5,5 l4,6" stroke="%s" stroke-width="1.7"/>' % (x, INK))
+    for x in (13, 133):
+        parts.append('<circle cx="%d" cy="26" r="11.5" fill="%s" stroke="%s" stroke-width="1.4"/>' % (x, light, INK))
+        for r in (8, 5, 2.2):
+            parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" stroke="%s" stroke-width="0.8" opacity="0.75"/>'
+                         % (x + rng.uniform(-0.6, 0.6), 26 + rng.uniform(-0.6, 0.6), r, dark))
+        parts.append('<path d="M%d,12 l8,0 l-2,5 l-4,0 Z" fill="%s" stroke="%s" stroke-width="0.9"/>' % (x - 4, body, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def sluice(rng):
+    w, h = 58, 164
+    body, light, dark = _wood(rng)
+    parts = ['<rect x="12" y="10" width="42" height="150" fill="%s" opacity="0.25"/>' % SHADOW]
+    # A sluice box, the head at the top: a long trough on trestles, water
+    # running down it over the riffles, the gold caught behind each one, and
+    # the hopper where the dirt goes in.
+    for y in (58, 136):
+        parts.append(_beam(2, y, 56, y, 6, dark))
+    parts.append('<rect x="11" y="32" width="36" height="128" fill="%s" stroke="%s" stroke-width="1.4"/>' % (body, INK))
+    parts.append('<rect x="17" y="34" width="24" height="126" fill="%s" stroke="%s" stroke-width="1"/>' % (RIVER, INK))
+    for k in range(9):
+        y = 48 + k * 12.4
+        parts.append('<path d="M18,%.1f Q29,%.1f 40,%.1f" stroke="%s" stroke-width="2.2" opacity="0.7"/>' % (y + 4.5, y + 7.5, y + 4.5, SEA_FOAM))
+        for _ in range(rng.randint(0, 4)):
+            parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="0.4"/>'
+                         % (rng.uniform(20, 38), y - rng.uniform(3, 4.4), rng.uniform(0.9, 1.7), ORES[0][1], INK_SOFT))
+        parts.append(_beam(17, y, 41, y, 2.6, light))
+    parts.append('<line x1="13.2" y1="33" x2="13.2" y2="159" stroke="%s" stroke-width="1.6" opacity="0.8"/>' % light)
+    parts.append('<path d="M4,4 L54,4 L47,40 L11,40 Z" fill="%s" stroke="%s" stroke-width="1.4"/>' % (body, INK))
+    parts.append('<path d="M10,9 L48,9 L43,35 L15,35 Z" fill="%s" stroke="%s" stroke-width="1"/>' % (SOIL_DARK, INK))
+    for _ in range(20):
+        t = rng.random()
+        parts.append(_ore_lump(rng, 29 + rng.uniform(-16, 16) * (1 - t * 0.25), 12 + t * 20, rng.uniform(1.6, 3.4)))
+    parts.append('<path d="M22,36 Q29,30 36,36 L36,46 L22,46 Z" fill="%s" opacity="0.85"/>' % RIVER)
+    return _svg(w, h, "".join(parts))
+
+
+def powder_kegs(rng):
+    w, h = 92, 88
+    parts = []
+    # Blasting powder kept away from the lamps: small kegs on end, one on its
+    # side with the bung out and its powder run across the floor, and a coil
+    # of slow match on top of the pile.
+    spots = [(26, 28), (54, 22), (40, 52)]
+    for x, y in spots:
+        parts.append('<circle cx="%d" cy="%d" r="17" fill="%s" opacity="0.28"/>' % (x + 4, y + 5, SHADOW))
+    if rng.random() < 0.6:
+        pts = ["%.1f,%.1f" % (34 + t * 4 + rng.uniform(-1, 1), 74 - t * 0.3 + rng.uniform(-2.5, 2.5)) for t in range(0, 14, 2)]
+        parts.append('<polyline points="%s" stroke="%s" stroke-width="3.6" opacity="0.9"/>' % (" ".join(pts), COAL))
+        for _ in range(26):
+            parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s"/>' % (rng.gauss(74, 6), rng.gauss(72, 5), rng.uniform(0.5, 1.3), COAL))
+    for x, y in spots:
+        body, light, dark = _wood(rng)
+        parts.append('<circle cx="%d" cy="%d" r="16" fill="%s" stroke="%s" stroke-width="1.4"/>' % (x, y, body, INK))
+        parts.append('<circle cx="%d" cy="%d" r="13" stroke="%s" stroke-width="2.4"/>' % (x, y, COPPER))
+        for d in (-7, -2.5, 2, 6.5):
+            e = math.sqrt(max(0, 11 ** 2 - d * d))
+            parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.9" opacity="0.7"/>' % (x + d, y - e, x + d, y + e, dark))
+        parts.append('<path d="M%.1f,%.1f A13,13 0 0 1 %.1f,%.1f" stroke="%s" stroke-width="1.5"/>' % (x - 12.4, y - 4, x - 1, y - 13, COPPER_LIGHT))
+        # A red cross daubed on the head: the one warning everyone can read.
+        parts.append('<path d="M%.1f,%.1f l9,9 M%.1f,%.1f l-9,9" stroke="#b0372c" stroke-width="2.6" opacity="0.85"/>' % (x - 4.5, y - 4.5, x + 4.5, y - 4.5))
+    body, light, dark = _wood(rng)
+    parts.append('<g transform="rotate(%.0f 22 70)">' % rng.uniform(-18, 18))
+    parts.append('<path d="M6,60 Q22,55 38,60 L38,80 Q22,85 6,80 Z" fill="%s" stroke="%s" stroke-width="1.4"/>' % (body, INK))
+    for y in (64, 69, 74):
+        parts.append('<line x1="7" y1="%d" x2="37" y2="%d" stroke="%s" stroke-width="0.9" opacity="0.7"/>' % (y, y, dark))
+    for x in (11, 33):
+        parts.append('<line x1="%d" y1="59" x2="%d" y2="81" stroke="%s" stroke-width="2.6"/>' % (x, x, COPPER))
+    parts.append('<circle cx="22" cy="69" r="2.4" fill="%s" stroke="%s" stroke-width="0.8"/></g>' % (COAL, INK))
+    if rng.random() < 0.6:
+        x, y = spots[rng.randrange(2)]
+        parts.append(_rope_ring(x, y, 8, rng, 3, 2.2))
+    return _svg(w, h, "".join(parts))
+
+
+def crystals(rng):
+    w, h = 100, 100
+    deep, mid, pale = rng.choice(GEMS)
+    parts = ['<ellipse cx="54" cy="56" rx="40" ry="36" fill="%s" opacity="0.28"/>' % SHADOW]
+    # A cluster growing out of the floor, seen from above: prisms leaning out
+    # from the middle every way, each two faces and a point, the face towards
+    # the light pale and the other deep; the ones in the middle stand nearly
+    # upright and are short.
+    for _ in range(12):
+        a = rng.uniform(0, 2 * math.pi)
+        parts.append(_rock(rng, 50 + math.cos(a) * rng.uniform(18, 34), 50 + math.sin(a) * rng.uniform(16, 30),
+                           rng.uniform(5, 9), None, rng.choice((CAVE, CAVE_LIGHT, CAVE_DARK)), INK, 1.0))
+    shards = []
+    for k in range(13):
+        shards.append((k * 2 * math.pi / 13 + rng.uniform(-0.2, 0.2), rng.uniform(26, 45), rng.uniform(5, 8)))
+    for k in range(7):
+        shards.append((k * 2 * math.pi / 7 + rng.uniform(-0.3, 0.3), rng.uniform(13, 22), rng.uniform(5, 7.5)))
+    for a, ln, wd in shards:
+        ca, sa = math.cos(a), math.sin(a)
+        nx, ny = -sa, ca
+        bx, by = 50 + ca * 3, 50 + sa * 3
+        sx, sy = 50 + ca * ln * 0.74, 50 + sa * ln * 0.74
+        tip = (50 + ca * ln, 50 + sa * ln)
+        left = [(bx + nx * wd * 0.6, by + ny * wd * 0.6), (sx + nx * wd, sy + ny * wd), tip, (sx, sy), (bx, by)]
+        right = [(bx - nx * wd * 0.6, by - ny * wd * 0.6), (sx - nx * wd, sy - ny * wd), tip, (sx, sy), (bx, by)]
+        lit = nx * -0.6 + ny * -0.8 > 0
+        parts.append('<polygon points="%s" fill="%s" stroke="%s" stroke-width="1"/>' % (_pts(left), pale if lit else deep, INK))
+        parts.append('<polygon points="%s" fill="%s" stroke="%s" stroke-width="1"/>' % (_pts(right), deep if lit else pale, INK))
+        parts.append('<polygon points="%s" fill="%s" opacity="0.55"/>' % (_pts(left), mid))
+    for _ in range(3):
+        x, y = rng.uniform(34, 66), rng.uniform(30, 60)
+        parts.append('<path d="M%.1f,%.1f l0,8 M%.1f,%.1f l8,0" stroke="#ffffff" stroke-width="1.2" opacity="0.9"/>' % (x, y - 4, x - 4, y))
+    return _svg(w, h, "".join(parts))
+
+
 CATALOGUE = [
     ("mountain-peak", "Mountain", "terrain", lambda r: mountain(r, False, 1)),
     ("mountain-range", "Mountain Range", "terrain", lambda r: mountain(r, False, 3)),
@@ -4727,13 +5016,21 @@ CATALOGUE = [
     ("yew", "Yew", "graveyard", yew),
     ("open-grave", "Open Grave", "graveyard", open_grave),
     ("coffin", "Coffin on a Bier", "graveyard", coffin),
+    ("mine-rails", "Mine Rails", "mine", mine_rails),
+    ("mine-cart", "Ore Cart", "mine", mine_cart),
+    ("windlass", "Shaft and Windlass", "mine", windlass),
+    ("ore-heap", "Ore Heap", "mine", ore_heap),
+    ("timber-set", "Timber Set", "mine", timber_set),
+    ("sluice-box", "Sluice Box", "mine", sluice),
+    ("powder-kegs", "Powder Kegs", "mine", powder_kegs),
+    ("crystal-cluster", "Crystal Cluster", "mine", crystals),
 ]
 
 # Symbols drawn in three random variants, which the Stamp tool mixes so a
 # scatter of them does not look stencilled.
 VARIED = ("terrain", "flora", "furnishing", "underground", "fittings", "camp", "coast", "farm", "river",
           "town", "workshop", "wilds", "keep", "garden", "harbour", "siege",
-          "road", "graveyard")
+          "road", "graveyard", "mine")
 
 
 def build(seed):

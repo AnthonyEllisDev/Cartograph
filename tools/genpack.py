@@ -53,7 +53,9 @@ PACK_ID = "starter"
 #      the road to the gate
 #  17  2026-12-14: ledger stones, moss, scattered bones; eight graveyard
 #      symbols
-ART_VERSION = 17
+#  18  2026-12-15: hewn rock, an ore vein, a coal seam; eight symbols for a
+#      mine's workings
+ART_VERSION = 18
 
 
 def build(out_dir, seed="v1", size=256, log=print):
