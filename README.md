@@ -114,6 +114,7 @@ test/citywall.mjs     41 more, for city walls with towers and the siege art
 test/gates.mjs        57 more, for gatehouses in a city wall and the road art
 test/pathnames.mjs    53 more, for names along paths and the churchyard art
 test/scalebar.mjs     45 more, for a scale bar on the map and the mine art
+test/legend.mjs       57 more, for a legend made from the map and the shipyard art
 docs/DAILY-LOG.md     what changed, day by day
 EXTENSIONS.md         how to write your own extension
 ASSETS.md             how to add your own art
@@ -643,7 +644,7 @@ over everything but the note pins. Five styles: **atlas bars**, the alternating
 graduated border of an old survey sheet; a **double rule**; **ornate corners**,
 with a boss in each corner and a lozenge mid-side; **rope**; and **stone
 blocks**, for a dungeon level framed as if cut into the rock. *No border* draws
-none of them, for a map that wants only a title or a scale bar.
+none of them, for a map that wants only a title, a scale bar or a legend.
 
 Its settings are in the layer's properties: the width of the band, the margin
 outside it, whether that margin is filled (so the land stops at the frame
@@ -702,6 +703,30 @@ the grid and the bar changes with it, so it always agrees with the measure
 tool. It stands clear of a title in the same place and of the grid references,
 and is left off rather than drawn over the border where there is no room. Each
 change is one step in the history, and it goes wherever the frame goes.
+
+**A legend** says what the marks on the map mean, and is made from the marks
+that are on it. *Add a legend to the map* in the palette puts one in the bottom
+right-hand corner (on a frame with no border, where the map has no frame), or
+pick a corner or the middle of a side under *Legend* in the frame's properties.
+It lists every symbol in use, in the order the Stamp picker has them, with the
+variants of one symbol on one line; every kind of path, two colours of border
+being two lines; doors, secret doors and windows; and, if you tick
+*Territories*, the named regions with their colours. Each sample is drawn by
+whatever draws the thing on the map, tint and colour included. Nothing about
+what it lists is stored, so there is nothing to keep up to date: put down a
+first lighthouse, hide a layer or undo either, and the legend has followed
+before you look. What you can say about it is in the same panel, a row to each
+line: untick one to leave it out, or type over its name to call *Village*
+*Elven hamlet* on this map alone. A compass rose starts unticked. It sets
+itself in columns, then in smaller letters, to keep to its corner, stands clear
+of the title, the scale bar and the references, and is left off, with the panel
+saying so, when it will not fit. **The players' copy gets a legend of its own**,
+without secret doors or anything that is only on a *GM only* layer.
+
+Its limits: painted ground is not listed, because paint can be painted over and
+the map does not know what still shows; there is one legend to a map; its lines
+cannot be put in an order of your own; and recolouring a path you have renamed
+in the legend makes it a new line with the plain name again.
 
 ### Tracing a sketch
 
@@ -936,6 +961,14 @@ box with the gold caught behind its riffles, powder kegs, sometimes with a
 trail run from one, and a crystal cluster in violet, blue or green, three
 variants of each and drawn to the battle-map scale.
 
+Art version 19 builds a ship: a **ship's deck** of narrow planks with pitch in
+the seams, the **wood shavings** and adze chips of the yard, and **sailcloth**
+laid out on the loft floor, all among the floor textures; and under *shipyard*
+in the stamp picker a hull in frame on the slip, a mast with its yard and
+furled sail, a ship's wheel, a deck gun on its carriage, a cargo hatch
+(sometimes with a grating off and a ladder down), a saw pit, a pitch pot over
+its coals and a timber stack.
+
 ## Adding your own art
 
 See [ASSETS.md](ASSETS.md). Short version: drop a folder of PNGs into
@@ -1015,7 +1048,16 @@ settings surviving a restart, presets round-tripping, the history panel winding
 a map back and replaying it to exactly the same pixels, the scale bar, and the
 extension host loading all three examples and rendering a custom layer kind.
 
-There are narrower scripts beside it, 1,609 assertions in all: `scalebar.mjs`
+There are narrower scripts beside it, 1,666 assertions in all: `legend.mjs`
+(a legend made from the map: every route that changes what is on it, from a
+stamp put down with the mouse to a layer hidden, an undo and a redo, leaving
+the frame on screen the same as one drawn afresh; lines renamed, left out and
+put back, each in one step; its place clear of the border, the references, the
+title and the scale bar in forty-eight arrangements; forty symbols more set in
+columns; nonsense in a hand-edited file passed over; the players' copy without
+the secret door or the GM's layer; and reloading pixel-identical; then the
+deck-planks, wood-shavings and sailcloth textures tiling and the eight shipyard
+symbols), `scalebar.mjs`
 (a scale bar on the map: the palette putting one on a map with no frame and no
 border, in one step; its length the distance it claims by the measure tool and
 by its pixels; a round distance at every scale from a hundredth to ten

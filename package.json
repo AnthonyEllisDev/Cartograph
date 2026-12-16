@@ -40,6 +40,7 @@
     "gates": "node test/gates.mjs",
     "pathnames": "node test/pathnames.mjs",
     "scalebar": "node test/scalebar.mjs",
+    "legend": "node test/legend.mjs",
     "demo": "node test/demo.mjs"
   },
   "devDependencies": {

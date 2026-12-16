@@ -55,7 +55,9 @@ PACK_ID = "starter"
 #      symbols
 #  18  2026-12-15: hewn rock, an ore vein, a coal seam; eight symbols for a
 #      mine's workings
-ART_VERSION = 18
+#  19  2026-12-16: a ship's deck, wood shavings, sailcloth; eight shipyard
+#      symbols
+ART_VERSION = 19
 
 
 def build(out_dir, seed="v1", size=256, log=print):

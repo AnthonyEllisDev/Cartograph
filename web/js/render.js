@@ -6,7 +6,7 @@
  * and a brush stroke only re-composites the rectangle it touched.
  */
 
-import { imageNow, pattern } from './assets.js';
+import { imageNow, library, pattern } from './assets.js';
 import { LAYER_KINDS, NOTE_DEFAULTS, gridLayer, gridStepPx, layerAlpha, layerGM, layerVisible } from './doc.js';
 import * as hex from './hex.js';
 import * as light from './light.js';
@@ -86,6 +86,7 @@ export function setDocument(doc) {
   view.doc = doc;
   layerCanvases.clear();
   coastReach.clear();
+  legendDrawn.clear();
   view.flat = makeCanvas(doc.width, doc.height);
   view.flatCtx = view.flat.getContext('2d');
   view.live = makeCanvas(doc.width, doc.height);
@@ -2131,47 +2132,53 @@ function renderWalls(layer, ctx) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   for (const item of layer.ops) {
-    const pts = item.points;
-    if (!pts || pts.length < 2) continue;
-    const kind = item.kind || 'wall';
-    if (kind === 'wall') {
-      ctx.setLineDash([]);
-      ctx.strokeStyle = layer.color || '#20242c';
-      ctx.lineWidth = thick;
-      strokeRun(ctx, pts);
-      ctx.strokeStyle = 'rgba(255,255,255,.10)';
-      ctx.lineWidth = Math.max(1, thick * 0.3);
-      strokeRun(ctx, pts);
-    } else if (kind === 'window') {
-      ctx.setLineDash([]);
-      ctx.strokeStyle = layer.color || '#20242c';
-      ctx.lineWidth = thick;
-      strokeRun(ctx, pts);
-      ctx.strokeStyle = '#9fd0e8';
-      ctx.lineWidth = Math.max(1, thick * 0.45);
-      strokeRun(ctx, pts);
-    } else {
-      // a door: the wall is cut and a leaf drawn across the gap
-      ctx.setLineDash(kind === 'secret' ? [6, 5] : []);
-      ctx.strokeStyle = layer.doorColor || '#a8763c';
-      ctx.lineWidth = thick * 0.9;
-      strokeRun(ctx, pts);
-      ctx.setLineDash([]);
-      const a = pts[0], b = pts[pts.length - 1];
-      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-      const ang = Math.atan2(b.y - a.y, b.x - a.x);
-      const len = Math.hypot(b.x - a.x, b.y - a.y);
-      ctx.save();
-      ctx.translate(mx, my);
-      ctx.rotate(ang);
-      ctx.strokeStyle = layer.color || '#20242c';
-      ctx.lineWidth = Math.max(1, thick * 0.35);
-      ctx.strokeRect(-len / 2, -thick * 0.6, len, thick * 1.2);
-      ctx.restore();
-    }
+    drawWall(ctx, layer, item, thick);
   }
   ctx.setLineDash([]);
   ctx.restore();
+}
+
+/** One wall, door or window, in its layer's colours. The legend draws its
+ *  samples with this too, so a door in the key is the door on the map. */
+function drawWall(ctx, layer, item, thick) {
+  const pts = item.points;
+  if (!pts || pts.length < 2) return;
+  const kind = item.kind || 'wall';
+  if (kind === 'wall') {
+    ctx.setLineDash([]);
+    ctx.strokeStyle = layer.color || '#20242c';
+    ctx.lineWidth = thick;
+    strokeRun(ctx, pts);
+    ctx.strokeStyle = 'rgba(255,255,255,.10)';
+    ctx.lineWidth = Math.max(1, thick * 0.3);
+    strokeRun(ctx, pts);
+  } else if (kind === 'window') {
+    ctx.setLineDash([]);
+    ctx.strokeStyle = layer.color || '#20242c';
+    ctx.lineWidth = thick;
+    strokeRun(ctx, pts);
+    ctx.strokeStyle = '#9fd0e8';
+    ctx.lineWidth = Math.max(1, thick * 0.45);
+    strokeRun(ctx, pts);
+  } else {
+    // a door: the wall is cut and a leaf drawn across the gap
+    ctx.setLineDash(kind === 'secret' ? [6, 5] : []);
+    ctx.strokeStyle = layer.doorColor || '#a8763c';
+    ctx.lineWidth = thick * 0.9;
+    strokeRun(ctx, pts);
+    ctx.setLineDash([]);
+    const a = pts[0], b = pts[pts.length - 1];
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    const ang = Math.atan2(b.y - a.y, b.x - a.x);
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    ctx.save();
+    ctx.translate(mx, my);
+    ctx.rotate(ang);
+    ctx.strokeStyle = layer.color || '#20242c';
+    ctx.lineWidth = Math.max(1, thick * 0.35);
+    ctx.strokeRect(-len / 2, -thick * 0.6, len, thick * 1.2);
+    ctx.restore();
+  }
 }
 
 function strokeRun(ctx, pts) {
@@ -2802,21 +2809,38 @@ export const SCALE_PLACES = {
   'top-right':    { label: 'Top right' },
 };
 
+/* Where the legend sits: inside the band and the references, as the scale bar
+ * is. 'none' is the default, so a frame saved before legends existed draws as
+ * it did. */
+export const LEGEND_PLACES = {
+  none:           { label: 'No legend' },
+  'top-left':     { label: 'Top left' },
+  left:           { label: 'Left, half way down' },
+  'bottom-left':  { label: 'Bottom left' },
+  'top-right':    { label: 'Top right' },
+  right:          { label: 'Right, half way down' },
+  'bottom-right': { label: 'Bottom right' },
+};
+
 export const FRAME_DEFAULTS = {
   style: 'atlas', size: 1, margin: 1, color: '#3a2c1e', accent: '#efe3c6', mat: true,
   cartouche: 'none', title: '', subtitle: '', titleSize: 1,
   refs: 'none', refCols: 8,
   scaleBar: 'none', scaleSize: 1, dayTravel: 0,
+  legend: 'none', legendTitle: '', legendSize: 1,
+  legendSymbols: true, legendLines: true, legendRegions: false,
 };
 
 const FRAME_RANGE = {
   size: [0.4, 3], margin: [0, 4], titleSize: [0.5, 2], refCols: [2, 26],
-  scaleSize: [0.5, 2], dayTravel: [0, 100000],
+  scaleSize: [0.5, 2], dayTravel: [0, 100000], legendSize: [0.5, 2],
 };
 
 // Long enough for any real title; short enough that a pasted paragraph does
 // not become a plate wider than the map.
 const CARTOUCHE_MAX_CHARS = 80;
+const LEGEND_MAX_CHARS = 40;
+const shortText = (v, most) => (typeof v === 'string' ? Array.from(v.trim()).slice(0, most).join('') : '');
 
 /** A frame field as the renderer will use it: defaulted, and held to range so
  *  a hand-edited file cannot ask for a band wider than the map. */
@@ -2824,14 +2848,14 @@ export function frameValue(layer, key) {
   const v = layer[key];
   if (key === 'style') return FRAME_STYLES[v] ? v : FRAME_DEFAULTS.style;
   if (key === 'cartouche') return Object.hasOwn(CARTOUCHE_PLACES, v) ? v : FRAME_DEFAULTS.cartouche;
-  if (key === 'title' || key === 'subtitle') {
-    return typeof v === 'string' ? Array.from(v.trim()).slice(0, CARTOUCHE_MAX_CHARS).join('') : '';
-  }
+  if (key === 'title' || key === 'subtitle') return shortText(v, CARTOUCHE_MAX_CHARS);
+  if (key === 'legend') return Object.hasOwn(LEGEND_PLACES, v) ? v : FRAME_DEFAULTS.legend;
+  if (key === 'legendTitle') return shortText(v, LEGEND_MAX_CHARS);
   if (key === 'scaleBar') return Object.hasOwn(SCALE_PLACES, v) ? v : FRAME_DEFAULTS.scaleBar;
   if (key === 'refs') return Object.hasOwn(FRAME_REFS, v) ? v : FRAME_DEFAULTS.refs;
   // A count of squares has to be whole, or the last one is a sliver.
   if (key === 'refCols') return Number.isFinite(v) ? Math.round(clamp(v, 2, 26)) : FRAME_DEFAULTS.refCols;
-  if (key === 'mat') return v === undefined ? FRAME_DEFAULTS.mat : !!v;
+  if (typeof FRAME_DEFAULTS[key] === 'boolean') return v === undefined ? FRAME_DEFAULTS[key] : !!v;
   if (FRAME_RANGE[key]) {
     return Number.isFinite(v) ? clamp(v, FRAME_RANGE[key][0], FRAME_RANGE[key][1]) : FRAME_DEFAULTS[key];
   }
@@ -3036,7 +3060,10 @@ function lozenge(ctx, cx, cy, rx, ry, ink, accent, b) {
   ctx.strokeStyle = ink; ctx.lineWidth = Math.max(1, b * 0.1); ctx.stroke();
 }
 
-function renderFrame(layer, ctx) {
+function renderFrame(layer, ctx, { players = false } = {}) {
+  // Noted before anything can return early, or a frame with no room for its
+  // legend would look out of date, and be drawn again, at every composite.
+  if (!players) legendDrawn.set(layer.id, legendKey(layer, view.doc));
   const w = view.doc.width, h = view.doc.height;
   const g = frameBand(layer, w, h);
   const ink = frameValue(layer, 'color'), accent = frameValue(layer, 'accent');
@@ -3070,6 +3097,12 @@ function renderFrame(layer, ctx) {
   if (bar) {
     ctx.save();
     drawMapScale(ctx, bar, frameValue(layer, 'style'), ink, accent);
+    ctx.restore();
+  }
+  const legend = legendBox(layer, view.doc, { players });
+  if (legend) {
+    ctx.save();
+    drawLegend(ctx, legend, frameValue(layer, 'style'), ink, accent);
     ctx.restore();
   }
 }
@@ -3590,6 +3623,278 @@ function drawMapScale(ctx, s, style, ink, accent) {
   ctx.fillText(d.text, cx, s.y + size * 4.95);
 }
 
+/* ----------------------------------------------------------------- legend */
+
+/* What the marks on this map mean, made from the marks that are on it.
+ *
+ * Nobody keeps a hand-built legend up to date: a symbol is added, the box is
+ * not, and the two part company. So nothing about the contents is stored. The
+ * list is read from the layers when the frame draws, and all the frame keeps
+ * is what a person has said about it -- which lines to leave out, and what to
+ * call the rest.
+ *
+ * What that asks is that the frame is redrawn when the list changes, and there
+ * are dozens of routes that can change it: a stamp placed, a layer hidden, an
+ * undo, an extension. They have one thing in common, which is that the map is
+ * composited afterwards, so that is where it is checked (followLegend). */
+
+// The list as each frame last drew it, by layer id.
+const legendDrawn = new Map();
+
+// A compass rose is decoration and explains itself; it can be ticked back on.
+const LEGEND_SHY = new Set(['decor']);
+
+/** The symbol a variant is a drawing of: starter/pine for starter/pine-3. An
+ *  imported file that merely ends in a number, with nothing it could be a
+ *  variant of, is a symbol of its own. */
+function symbolOf(id) {
+  const base = id.replace(/-\d+$/, '');
+  return library.byId.has(base) ? base : id;
+}
+
+/** Everything on the map a legend could list, in the order it lists them:
+ *  symbols as the Stamp picker has them, then lines, then doors, then
+ *  territories. Each is `{ key, label, text, shown }` and what its sample is
+ *  drawn from; `label` is the program's word for it and `text` the one to
+ *  write. Exported for the panel, which needs the ones left out as well. */
+export function legendItems(layer, doc, { players = false } = {}) {
+  if (frameValue(layer, 'legend') === 'none' || !doc) return [];
+  const on = doc.layers.filter((l) => l.ops && l.ops.length && layerVisible(doc, l)
+    && layerAlpha(doc, l) > 0 && !(players && layerGM(doc, l)));
+  const found = new Map();
+
+  if (frameValue(layer, 'legendSymbols')) {
+    const seen = new Map();
+    for (const l of on) {
+      if (l.kind !== 'objects') continue;
+      for (const id of new Set(l.ops.map((op) => op.asset))) {
+        // Only what is drawn: renderObjects skips an image it does not have.
+        if (!id || !imageNow(id)) continue;
+        const base = symbolOf(id);
+        const was = seen.get(base);
+        // Of the variants in use, always the same one, whatever order they
+        // were put down in; and one in use, because only those are decoded
+        // when the map is next opened.
+        if (!was || id.length < was.asset.length || (id.length === was.asset.length && id < was.asset)) {
+          seen.set(base, { asset: id, tint: l.tintStrength > 0 ? l.tint : null, tintStrength: l.tintStrength || 0 });
+        }
+      }
+    }
+    if (seen.size) {
+      for (const [id, asset] of library.byId) {
+        const it = seen.get(id);
+        if (it) found.set('symbol:' + id, Object.assign(it, { sample: 'symbol',
+          label: asset.label || id, shy: LEGEND_SHY.has(asset.group) }));
+      }
+    }
+  }
+
+  if (frameValue(layer, 'legendLines')) {
+    const lines = new Map();
+    for (const l of on) {
+      if (l.kind !== 'paths') continue;
+      for (const op of l.ops) {
+        if (!op.points || op.points.length < 2) continue;
+        const style = PATH_STYLES[op.style] ? op.style : 'river';
+        // Two colours of one kind are two marks: a red border and a blue one
+        // are not the same border.
+        const key = 'path:' + style + ':' + (op.color || '');
+        const was = lines.get(key);
+        if (!was) lines.set(key, { sample: 'path', style, color: op.color, width: op.width || 0, label: PATH_STYLES[style].label });
+        else was.width = Math.max(was.width, op.width || 0);
+      }
+    }
+    for (const style of Object.keys(PATH_STYLES)) {
+      for (const key of [...lines.keys()].sort()) if (lines.get(key).style === style) found.set(key, lines.get(key));
+    }
+    for (const kind of Object.keys(WALL_KINDS)) {
+      // A wall is what the rest of the plan is made of and needs no telling.
+      if (kind === 'wall' || (players && kind === 'secret')) continue;
+      const l = on.find((x) => x.kind === 'walls' && x.ops.some((op) => op.kind === kind && op.points && op.points.length > 1));
+      if (l) found.set('wall:' + kind, { sample: 'wall', kind, color: l.color, doorColor: l.doorColor, label: WALL_KINDS[kind].label });
+    }
+  }
+
+  if (frameValue(layer, 'legendRegions')) {
+    for (const l of on) {
+      if (l.kind !== 'regions') continue;
+      for (const op of l.ops) {
+        const name = shortText(op.name, LEGEND_MAX_CHARS);
+        if (!name || !op.points || op.points.length < 3 || found.has('region:' + name)) continue;
+        found.set('region:' + name, { sample: 'region', color: op.color, opacity: op.opacity, fill: op.fill,
+          border: op.border, width: op.width, label: name });
+      }
+    }
+  }
+
+  const said = (bag, key) => (bag && typeof bag === 'object' && Object.hasOwn(bag, key) ? bag[key] : undefined);
+  return [...found].map(([key, it]) => {
+    const show = said(layer.legendShow, key);
+    return Object.assign(it, { key, text: shortText(said(layer.legendNames, key), LEGEND_MAX_CHARS) || it.label,
+      shown: typeof show === 'boolean' ? show : !it.shy });
+  });
+}
+
+/** What a legend is drawn from, as a string to compare. The lines left out
+ *  are in it too: the panel lists them, and is told by the same comparison. */
+function legendKey(layer, doc, opts) {
+  return JSON.stringify(legendItems(layer, doc, opts));
+}
+
+/** Redraw any frame whose legend no longer says what is on the map. True if
+ *  there was one, in which case the whole map has to be composited. */
+function followLegend() {
+  const doc = view.doc;
+  let did = false;
+  for (const l of doc.layers) {
+    if (l.kind !== 'frame' || !layerVisible(doc, l)) continue;
+    if (frameValue(l, 'legend') === 'none' || legendDrawn.get(l.id) === legendKey(l, doc)) continue;
+    rebuildLayer(l);
+    did = true;
+    if (view.onLegend) view.onLegend(l);
+  }
+  return did;
+}
+
+const legendFont = (px) => '400 ' + px.toFixed(2) + 'px Georgia, "Times New Roman", serif';
+
+/** The legend as it will be drawn, or null for none: its box, the size of its
+ *  lettering, its columns and rows, and the lines in it. Exported for the
+ *  tests and the panel. */
+export function legendBox(layer, doc, opts) {
+  const place = frameValue(layer, 'legend');
+  const items = legendItems(layer, doc, opts).filter((it) => it.shown);
+  if (place === 'none' || !items.length) return null;
+  const w = doc.width, h = doc.height;
+  const g = frameBand(layer, w, h);
+  if (g.inner * 2 >= Math.min(w, h)) return null;
+  const refs = frameRefs(layer, doc);
+  const inset = g.inner + (refs ? refs.strip : 0) + g.unit * 1.2;
+  const heading = frameValue(layer, 'legendTitle') || 'Legend';
+  if (!measureCtx) measureCtx = makeCanvas(4, 4).getContext('2d');
+  const m = measureCtx;
+
+  // The title and the scale bar were there first, and it stands clear of both.
+  const gap = g.unit * 0.6;
+  const taken = [cartoucheBox(layer, doc), scaleBarBox(layer, doc)].filter(Boolean).map((b) => {
+    const tail = b.title !== undefined && frameValue(layer, 'style') === 'ornate' ? b.h * 0.52 : 0;
+    return { x0: b.x - tail - gap, x1: b.x + b.w + tail + gap, y0: b.y - gap, y1: b.y + b.h + gap };
+  });
+  const stand = (bw, bh) => {
+    const x = place.endsWith('left') ? inset : w - inset - bw;
+    const want = place.startsWith('top') ? inset : place.startsWith('bottom') ? h - inset - bh : (h - bh) / 2;
+    const free = (y) => y >= inset - 0.01 && y + bh <= h - inset + 0.01
+      && taken.every((t) => x >= t.x1 || x + bw <= t.x0 || y >= t.y1 - 0.01 || y + bh <= t.y0 + 0.01);
+    const at = [want, ...taken.flatMap((t) => [t.y1, t.y0 - bh])].filter(free)
+      .sort((a, b) => Math.abs(a - want) - Math.abs(b - want))[0];
+    return at === undefined ? null : { x, y: at };
+  };
+
+  // As few columns as keep it to a little over half the height of the map,
+  // then as many as fit at all, then the same again with smaller lettering.
+  // Under half the width, so the map is still what the sheet is of.
+  const full = g.unit * 0.7 * frameValue(layer, 'legendSize');
+  const room = (w - 2 * inset) * 0.44;
+  for (let size = full; size >= Math.max(5, g.unit * 0.28); size *= 0.9) {
+    m.font = legendFont(size);
+    const text = Math.max(...items.map((it) => m.measureText(it.text).width));
+    m.font = scaleFont(size * 1.15);
+    const head = m.measureText(heading).width;
+    const pad = size * 1.2, row = size * 2.35, icon = size * 2.9, between = size * 1.5;
+    const colW = icon + size * 0.7 + text;
+    for (const tall of [0.6, 1]) {
+      for (let cols = 1; cols <= Math.min(4, items.length); cols++) {
+        const rows = Math.ceil(items.length / cols);
+        const bw = Math.max(head, cols * colW + (cols - 1) * between) + 2 * pad;
+        const bh = 2 * pad + size * 1.9 + rows * row;
+        if (bw > room || bh > (h - 2 * inset) * tall) continue;
+        const at = stand(bw, bh);
+        if (at) return Object.assign(at, { w: bw, h: bh, size, pad, row, icon, between, colW, cols, rows, heading, items, place });
+      }
+    }
+  }
+  return null;
+}
+
+/** One line's sample, centred on (cx, cy) in a space `iw` by `ih`. Each is
+ *  drawn by whatever draws the thing itself, never by a likeness of it. */
+function drawLegendSample(ctx, it, cx, cy, iw, ih) {
+  if (it.sample === 'symbol') {
+    const img = imageNow(it.asset);
+    if (!img) return;
+    const scale = Math.min(iw / img.width, ih / img.height);
+    drawSprite(ctx, img, { asset: it.asset, x: cx, y: cy + (img.height * scale) / 2, scale }, it);
+    return;
+  }
+  ctx.save();
+  ctx.beginPath(); ctx.rect(cx - iw / 2, cy - ih / 2, iw, ih); ctx.clip();
+  const x0 = cx - iw / 2, u = iw / 8;
+  if (it.sample === 'path') {
+    const style = PATH_STYLES[it.style];
+    // A broken line is thinned until there are a few dashes to see.
+    const most = it.style === 'trail' || it.style === 'border' ? 0.1 : 0.36;
+    const width = clamp(it.width || ih * 0.2, ih * 0.07, ih * most);
+    // A bend in it, because a river and a road are both a bar without one; a
+    // curtain wall straight, or its towers are all there is to see.
+    const bend = style.towered ? 0 : ih * 0.15, from = style.towered ? 1.2 : 0.6;
+    const points = Array.from({ length: 13 }, (_, k) => ({
+      x: x0 + (from + (8 - 2 * from) * k / 12) * u, y: cy - bend * Math.sin(k / 12 * Math.PI * 2 - 0.5) }));
+    style.draw(ctx, { id: 'legend', style: it.style, color: it.color, width, points }, points);
+  } else if (it.sample === 'wall') {
+    const thick = ih * 0.2;
+    const run = (kind, a, b) => drawWall(ctx, it, { kind, points: [{ x: x0 + a * u, y: cy }, { x: x0 + b * u, y: cy }] }, thick);
+    run('wall', 0.6, 2); run('wall', 6, 7.4); run(it.kind, 2, 6);
+  } else if (it.sample === 'region') {
+    const ry = ih * 0.36, rx = iw * 0.42;
+    ctx.beginPath(); ctx.rect(cx - rx, cy - ry, rx * 2, ry * 2);
+    ctx.fillStyle = ctx.strokeStyle = it.color || REGION_DEFAULTS.color;
+    if (it.fill !== false) {
+      ctx.globalAlpha = it.opacity != null ? it.opacity : REGION_DEFAULTS.opacity;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    const border = REGION_BORDERS[it.border] || REGION_BORDERS.dashed;
+    if (it.border !== 'none') {
+      const lw = ctx.lineWidth = clamp(it.width || REGION_DEFAULTS.width, 1, ih * 0.14);
+      if (border.dash) ctx.setLineDash(border.dash.map((d) => d * lw / 3));
+      ctx.lineCap = it.border === 'dotted' ? 'round' : 'butt';
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawLegend(ctx, b, style, ink, accent) {
+  const { x, y, size, pad, row, icon } = b;
+  // The title's plate, empty, so all three are a set; ruled where the title's
+  // has ribbon ends, as the scale bar's is.
+  drawCartouche(ctx, { x, y, w: b.w, h: b.h, size: size * 1.2 },
+    style === 'ornate' ? 'rule' : style, ink, accent);
+  ctx.fillStyle = ink;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  ctx.font = scaleFont(size * 1.15);
+  ctx.fillText(b.heading, x + b.w / 2, y + pad + size * 0.6);
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = Math.max(1, size * 0.06);
+  ctx.beginPath();
+  ctx.moveTo(x + pad, y + pad + size * 1.5); ctx.lineTo(x + b.w - pad, y + pad + size * 1.5);
+  ctx.stroke();
+  const top = y + pad + size * 1.9;
+  const left = x + (b.w - (b.cols * b.colW + (b.cols - 1) * b.between)) / 2;
+  b.items.forEach((it, i) => {
+    const ix = left + Math.floor(i / b.rows) * (b.colW + b.between);
+    const iy = top + (i % b.rows + 0.5) * row;
+    ctx.save();
+    drawLegendSample(ctx, it, ix + icon / 2, iy, icon, row * 0.84);
+    ctx.restore();
+    ctx.font = legendFont(size);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = ink;
+    ctx.fillText(it.text, ix + icon + size * 0.7, iy);
+  });
+}
+
 /* ------------------------------------------------------------------- notes */
 
 /* A numbered pin, drawn the same way on the map and in the exported key so
@@ -3663,6 +3968,9 @@ function renderNotes(layer, ctx) {
 /* ------------------------------------------------------------- compositing */
 
 export function compositeAll(box) {
+  // Before anything is copied: a legend that has changed is redrawn, and it
+  // can be anywhere on the map, so the caller's box no longer covers it.
+  if (followLegend()) box = undefined;
   const ctx = view.flatCtx;
   // Out to whole pixels. A box padded by an ink width of 2.5 has fractional
   // edges, and a fractional clip and clearRect half-blend the pixels along
@@ -3804,6 +4112,7 @@ export function forgetLayer(id) {
     layerCanvases.delete(key);
   }
   coastReach.delete(id);
+  legendDrawn.delete(id);
   return kept;
 }
 
@@ -3995,6 +4304,7 @@ const playersCache = new Map();
  *  whose shadows come from walls marked GM-only. */
 function playersCanvas(layer) {
   if (layer.kind === 'lights') return playersLights(layer);
+  if (layer.kind === 'frame') return playersFrame(layer);
   if (layer.kind !== 'walls') return canvasFor(layer);
   const ops = playersWalls(layer.ops);
   if (ops === layer.ops) return canvasFor(layer);
@@ -4033,6 +4343,21 @@ function playersLights(layer) {
   for (const id of playersCache.keys()) {
     if (!view.doc.layers.some((l) => l.id === id)) playersCache.delete(id);
   }
+  playersCache.set(layer.id, { key, canvas: c });
+  return c;
+}
+
+/** The frame with a legend of only what the players are shown. Sharing the one
+ *  on screen would list the secret doors, and every symbol on a GM-only layer,
+ *  beside the picture they were left out of. */
+function playersFrame(layer) {
+  if (legendKey(layer, view.doc, { players: true }) === legendKey(layer, view.doc)) return canvasFor(layer);
+  const key = JSON.stringify([view.doc.width, view.doc.height, view.doc.name, view.doc.scale,
+    gridLayer(view.doc), layer, legendKey(layer, view.doc, { players: true })]);
+  const hit = playersCache.get(layer.id);
+  if (hit && hit.key === key) return hit.canvas;
+  const c = makeCanvas(view.doc.width, view.doc.height);
+  renderFrame(layer, c.getContext('2d'), { players: true });
   playersCache.set(layer.id, { key, canvas: c });
   return c;
 }

@@ -20,7 +20,7 @@ import { copySelection, cutSelection, duplicateSelection, paste } from './clipbo
 import { mirrorSelection, turnSelection } from './transform.js';
 import * as R from './render.js';
 import { TOOLS, clearSelection, selectAll, setTool } from './tools.js';
-import { addFrame, addPathsLayer, addScaleBar, addTrace, armsForAll, regionArms, renderAssetPicker, renderToolOptions, suggestName } from './ui.js';
+import { addFrame, addLegend, addPathsLayer, addScaleBar, addTrace, armsForAll, regionArms, renderAssetPicker, renderToolOptions, suggestName } from './ui.js';
 import { $, el, modalOpen, toast } from './util.js';
 
 let root = null;
@@ -99,6 +99,9 @@ const BUILT_IN = [
   { id: 'add-scale-bar', group: 'Map', title: 'Put the scale on the map, as a bar',
     detail: 'Part of the picture, so it is in the export and the print; set from the map\'s scale',
     run: () => addScaleBar() },
+  { id: 'add-legend', group: 'Map', title: 'Add a legend to the map',
+    detail: 'The symbols, lines and doors in use and what they mean, kept up as the map changes',
+    run: () => addLegend() },
   { id: 'add-paths', group: 'Map', title: 'Add a paths layer',
     detail: 'For fences, hedges, stone walls and palisades on a battle map, or a second set of roads',
     run: () => addPathsLayer() },

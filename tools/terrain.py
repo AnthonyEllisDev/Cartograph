@@ -465,6 +465,26 @@ TERRAINS = {
         stops=[(26, 25, 28), (40, 39, 43), (58, 57, 62)],
         joint=(14, 13, 15), gloss=(150, 156, 170), cells=11,
         grain=[(160, (12, 12, 14), 0.3, 0.4, 1.4), (70, (110, 112, 122), 0.2, 0.3, 0.8)]),
+
+    # A shipyard: a ship's deck, the floor of the yard that builds her, and the
+    # canvas laid out on the loft floor. Added 2026-12-16 (art version 19),
+    # with the legend.
+    "deck-planks": dict(
+        group="floor", label="Ship's Deck", pattern="deck",
+        stops=[(168, 140, 102), (190, 164, 124), (208, 186, 148)],
+        pitch=(38, 32, 28), peg=(122, 94, 62), strakes=16, butts=4,
+        grain=[(150, (110, 84, 56), 0.16, 0.4, 1.2), (70, (232, 216, 184), 0.14, 0.4, 1.2)]),
+    "wood-shavings": dict(
+        group="floor", label="Wood Shavings", pattern="shavings",
+        stops=[(92, 74, 54), (116, 94, 68), (138, 114, 84)],
+        chips=[(214, 180, 128), (198, 156, 102), (228, 202, 156), (180, 136, 88)],
+        under=(58, 44, 32), dust=(206, 174, 126), curls=210, flakes=520,
+        grain=[(260, (222, 194, 148), 0.25, 0.4, 1.2)]),
+    "sailcloth": dict(
+        group="floor", label="Sailcloth", pattern="sailcloth",
+        stops=[(196, 182, 150), (216, 204, 174), (232, 222, 196)],
+        seam=(134, 116, 84), stitch=(112, 92, 62), cloths=3,
+        grain=[(26, (164, 142, 102), 0.12, 2.0, 6.0)]),
 }
 
 
@@ -2660,6 +2680,145 @@ def _coal(spec, size, rng):
     return px
 
 
+def _deck(spec, size, rng):
+    """A ship's deck, holystoned pale: narrow planks run fore and aft, the
+    seams between them payed with pitch, the butts shifted from one strake to
+    the next so that no two joints lie side by side, and a pair of pegs
+    either side of every joint where the plank is fastened to its beam."""
+    lo, mid, hi = spec["stops"]
+    n, beams = spec["strakes"], spec["butts"] * 2
+    bh = size / n
+    # A joint comes down on a beam, and three strakes pass before another
+    # does on the same one: the shipwright's rule, and what makes it a deck
+    # and not a floor.
+    butts, tones = [], []
+    start = rng.randrange(beams)
+    for b in range(n):
+        at = (start + b * 3) % beams
+        butts.append([((at + k * spec["butts"]) % beams + 0.5) * size / beams for k in range(2)])
+        tones.append([rng.random(), rng.random(), rng.random()])
+    tone = fbm(size, 4, 3, rng)
+    # The grain is noise drawn out along the plank: each strake reads a short
+    # stretch of its row there and back, which also closes it on itself.
+    fine = fbm(size, 32, 2, rng)
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        b = int(y / bh) % n
+        yy = y - b * bh
+        a0, a1 = sorted(butts[b])
+        for x in range(size):
+            i = y * size + x
+            if yy < 1.5:
+                _put(px, i, _shade(spec["pitch"], 0.10 * tone[i]))
+                continue
+            if min(_wrap_gap(x, a0, size), _wrap_gap(x, a1, size)) < 1.0:
+                _put(px, i, spec["pitch"])
+                continue
+            t = tones[b][0 if a0 <= x < a1 else 1]
+            g = fine[y * size + int(size / 2 * (1 + math.sin(2 * math.pi * x / size)) * 0.2 + tones[b][2] * size) % size]
+            v = clamp(0.5 + (t - 0.5) * 0.75 + (tone[i] - 0.5) * 0.5 + (g - 0.5) * 0.5)
+            rgb = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+            if yy < 2.7:
+                rgb = _shade(rgb, 0.14)
+            elif yy > bh - 1.2:
+                rgb = _shade(rgb, -0.16)
+            _put(px, i, rgb)
+    for b in range(n):
+        for a in butts[b]:
+            for dx in (-4.5, 4.5):
+                for dy in (0.34, 0.74):
+                    _blob(px, size, a + dx, b * bh + 1.4 + (bh - 1.4) * dy, 1.5, spec["peg"], 0.85, 0.4)
+    return px
+
+
+def _shavings(spec, size, rng):
+    """The floor of a yard where timber is being worked: trodden earth under
+    sawdust, the square chips an adze throws, and over them the long curls
+    off a plane, each rolled up on itself and lit along the top of the roll."""
+    lo, mid, hi = spec["stops"]
+    field, dust = fbm(size, 5, 4, rng), fbm(size, 3, 4, rng)
+    scale = size / 256.0
+    px = bytearray(size * size * 4)
+    for i in range(size * size):
+        v = clamp(0.5 + (field[i] - 0.5) * 1.4)
+        rgb = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+        _put(px, i, mix_rgb(rgb, spec["dust"], clamp((dust[i] - 0.36) * 2.4) * 0.6))
+    for _ in range(spec["flakes"]):
+        x, y, a = rng.random() * size, rng.random() * size, rng.uniform(0, math.pi)
+        ln, wide = rng.uniform(1.5, 4.5) * scale, rng.uniform(1.0, 1.9) * scale
+        rgb = _shade(rng.choice(spec["chips"]), rng.uniform(-0.22, 0.08))
+        for k in range(3):
+            t = (k - 1) * ln * 0.5
+            _blob(px, size, x + math.cos(a) * t + 0.9, y + math.sin(a) * t + 1.2, wide, spec["under"], 0.3, 0.6)
+        for k in range(3):
+            t = (k - 1) * ln * 0.5
+            _blob(px, size, x + math.cos(a) * t, y + math.sin(a) * t, wide, rgb, 0.85, 0.35)
+    for _ in range(spec["curls"]):
+        x, y, a = rng.random() * size, rng.random() * size, rng.uniform(0, 2 * math.pi)
+        r, turn = rng.uniform(2.6, 6.4) * scale, rng.choice((-1, 1))
+        rgb, wide = rng.choice(spec["chips"]), rng.uniform(1.2, 2.1) * scale
+        sweep = rng.uniform(3.6, 7.6)
+        steps = int(sweep * r / (0.8 * scale)) + 2
+        course = []
+        for k in range(steps):
+            t = k / (steps - 1)
+            rr = r * (1.25 - 0.8 * t)
+            course.append((x + math.cos(a + turn * sweep * t) * rr, y + math.sin(a + turn * sweep * t) * rr, t))
+        for cx, cy, _t in course:
+            _blob(px, size, cx + 1.3 * scale, cy + 1.7 * scale, wide, spec["under"], 0.28, 0.7)
+        for cx, cy, t in course:
+            lit = ((x - cx) + (y - cy)) / (r * 2.5)
+            _blob(px, size, cx, cy, wide, _shade(rgb, clamp(lit * 0.4, -0.35, 0.35)), 0.9, 0.35)
+    return px
+
+
+def _sailcloth(spec, size, rng):
+    """Canvas spread out to be cut: cloths a couple of feet wide lapped and
+    sewn edge to edge with two rows of stitching, the weave just showing, and
+    the soft creases of a sail that has been folded and unfolded."""
+    lo, mid, hi = spec["stops"]
+    n = spec["cloths"]
+    cw = size / n
+    tone, warped = fbm(size, 3, 4, rng), fbm(size, 4, 2, rng)
+    weave = fbm(size, 64, 1, rng)
+    tones = [rng.uniform(-0.12, 0.12) for _ in range(n)]
+    # Creases: lines at whole wave numbers, so they meet themselves at the
+    # edge of the tile, bent a little by the noise.
+    folds = [(0, 2, rng.random()), (1, 1, rng.random()), (1, -2, rng.random())]
+    lap = 9.0 * size / 256.0
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        for x in range(size):
+            i = y * size + x
+            c = int(x / cw) % n
+            u = x - c * cw
+            v = 0.5 + tones[c] + (tone[i] - 0.5) * 0.7 + (weave[i] - 0.5) * 0.22
+            v += 0.05 if (x + y) % 2 else -0.05
+            for kx, ky, ph in folds:
+                f = (kx * x + ky * y) / size + ph + (warped[i] - 0.5) * 0.10
+                f = (f - math.floor(f)) - 0.5
+                if abs(f) < 0.030:
+                    v += (0.30 if f < 0 else -0.34) * (1 - abs(f) / 0.030)
+            v = clamp(v)
+            rgb = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+            if u < lap:
+                # Two thicknesses: a shade darker, a hard edge each side.
+                rgb = _shade(rgb, -0.07)
+                if u < 1.0 or lap - 1.0 <= u:
+                    rgb = mix_rgb(rgb, spec["seam"], 0.7)
+            elif u < lap + 3:
+                rgb = _shade(rgb, -0.10 * (1 - (u - lap) / 3))
+            _put(px, i, rgb)
+    pitch = size / 42.0
+    for c in range(n):
+        for side in (0.27, 0.73):
+            x = c * cw + lap * side
+            for k in range(42):
+                y = (k + 0.5 * (side > 0.5)) * pitch
+                _line(px, size, x - 1.2, y, x + 1.2, y + pitch * 0.5, spec["stitch"], 0.8)
+    return px
+
+
 PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava": _lava,
             "brick": _brick, "carpet": _carpet, "marble": _marble,
             "ashlar": _ashlar, "straw": _straw, "ice": _ice,
@@ -2675,7 +2834,8 @@ PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava
             "churned": _churned, "slush": _slush, "charred": _charred,
             "rushmat": _rushmat, "leaves": _leaves, "saltflat": _saltflat,
             "ledger": _ledger, "moss": _moss, "bones": _bones,
-            "hewn": _hewn, "vein": _vein, "coal": _coal}
+            "hewn": _hewn, "vein": _vein, "coal": _coal,
+            "deck": _deck, "shavings": _shavings, "sailcloth": _sailcloth}
 
 
 def render(name, size, seed):

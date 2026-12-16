@@ -5,6 +5,108 @@ starts, so it knows what has already been done and does not do it twice.
 
 ---
 
+## 2026-12-16 -- a legend made from the map, and the shipyard art
+
+Anthony's working copy matched `origin/main` across all 113 tracked source
+files (every one staged and compared with line endings normalised, the
+committed `.pyc` files aside). A feature day.
+
+**Baseline: green.** 1,609 of 1,609 across the forty-one suites, plus `battle`
+and `demo` with no errors, against a pristine clone on port 7871 while today's
+work went into a second clone on 7872.
+
+**Review.** `node --check` on every module, extension and test, `py_compile` on
+every Python file, the non-ASCII scan of the diff and the new suite (nothing),
+the `layer.visible`/`layer.opacity` grep in `render.js` (only the comment that
+says not to), the Origin and Host checks and `_refuse` in `server/http.py`. The
+reading was aimed at what today's feature touches, not the whole tree: the
+frame, its title and scale bar, `compositeAll` and everything that calls it,
+the players' copy, the path and wall drawing, the asset caches, the frame's
+panel. No defect found in the existing tree.
+
+**The feature: a legend made from what is on the map.** The natural next piece
+after the title, the references and the scale bar. Research: in the mapping
+tools looked at, a legend is laid out by hand (ProFantasy's forum has people
+asking how, and World Anvil has a request, declined, for a legend generated
+from the pins in use); Watabou's city generator does make one, whose lines can
+be renamed and deleted, which is where the panel's two controls come from.
+Passed over: multi-leg measuring (at the desk, not on the page), keeping path
+names apart, elevation (as before).
+
+- On the **frame layer**: `legend` (one of `LEGEND_PLACES`, default `none`, so
+  an older frame draws as it did), `legendTitle`, `legendSize` (0.5-2),
+  `legendSymbols` / `legendLines` / `legendRegions` (which sorts to list;
+  territories off to begin with, being named on the map), all through
+  `frameValue`; and two bags by key, `legendNames` and `legendShow`, holding
+  only what differs from the default.
+- **What it lists is not stored.** `legendItems(layer, doc, { players })`
+  reads it from the layers. Keys are `symbol:<id>` (variants folded together),
+  `path:<kind>:<colour>`, `wall:<kind>` and `region:<name>`.
+- **Following the map** is done in one place. Dozens of routes can change the
+  list and they share only that the map is composited afterwards, so
+  `compositeAll` calls `followLegend()`, which compares the list (as JSON) with
+  the one the frame last drew and, when it differs, rebuilds the frame and
+  composites the whole map whatever box it was handed. Nothing to remember when
+  adding a route. No measurable cost at 5,000 stamps.
+- The symbol shown for a set of variants is the lowest of those *in use*, not
+  the base one: only used images are decoded when a map is opened, so the base
+  might have been there before a reload and not after.
+- Samples are drawn by the real thing: `drawSprite`, `PATH_STYLES[..].draw`,
+  and `drawWall`, split out of `renderWalls` unchanged for this.
+- `legendBox` takes as few columns as fit a little over half the height, then
+  the full height, then smaller lettering; stands clear of the title, the scale
+  bar and the references; and is null, with the panel saying so, when nothing
+  fits.
+- **The players' copy** has its own (`playersFrame`): a secret door, or a
+  symbol only on a GM-only layer, would otherwise have been listed beside the
+  picture it was left out of.
+- Panel: a row per line with a tick and a name. Renaming does not rebuild the
+  panel, or Tab would lose the row it was on its way to. The panel redraws when
+  the list changes (`view.onLegend`). *Add a legend to the map* in the palette;
+  `addScaleBar` and `addLegend` share `addToFrame`.
+- No extension API change; `API_VERSION` stays 1.
+
+Found by the new suite while building it: the comparison first covered only the
+lines shown, so a symbol that starts unticked (a compass rose) never reached
+the panel where it could be ticked.
+
+Limits (in the README too): painted ground is not listed, since paint can be
+painted over and nothing knows what still shows -- hex paint's whole hexes
+would be the way in; one legend to a map; no order of your own; recolouring a
+renamed path makes it a new line.
+
+**Art version 19.** The shipyard, from the hand-off's list. Textures, all
+`floor`: `deck-planks` (*Ship's Deck*, `_deck`: butts shifted three beams a
+strake, so no two joints lie side by side), `wood-shavings` (`_shavings`) and
+`sailcloth` (`_sailcloth`). Stamps, new group `shipyard` (in `VARIED`), battle
+scale: `ship-ribs` (*Hull in Frame*), `ship-mast` (*Mast and Yard*),
+`ships-wheel`, `deck-cannon` (*Deck Gun*), `cargo-hatch`, `saw-pit`,
+`pitch-pot`, `timber-stack`. New constants `BRASS_LIGHT GUN_IRON GUN_LIGHT
+PITCH PITCH_SHINE SAWDUST`. The duplicate-name scan earned its keep: the first
+draft redefined `BRASS`, as it happened to the same colour. The first deck's
+seams were too heavy and were thinned. The ship's wheel is drawn tipped towards
+the eye, a wheel from dead overhead being a plank on edge. Old and new bakes at
+the same seed: all 537 old files byte-identical; 564 assets at v19. The new
+textures render at 16, 32 and 512 px. `ASSETS.md` now says seventy-one textures
+and a hundred and seventy-three symbols.
+
+**Tests.** New suite `legend.mjs`, 57 checks (`npm run legend`). After every
+route that changes the map it compares the frame on screen, and the flat map,
+with a fresh rebuild. Proved against broken code three ways: with the legend
+not following, ten checks fail; with the players sharing the GM's, the check
+for it fails; with the caller's box kept, nothing failed at first -- no tool in
+the program changes a listed layer through a small box, though the extension
+API can -- so two checks were added that do. Screenshots looked at: a region map
+with every kind of path, with and without the atlas frame, title, references
+and scale bar; a battle map in the GM's and the players' copy; the editor with
+the panel open; the three textures tiled; all 24 shipyard variants; and a yard
+laid out with them under a rope frame.
+Two full rounds of all forty-two suites after the last change to the code, back
+to back: both green and identical, 1,666 of 1,666, plus `battle` and `demo`
+with no errors.
+
+---
+
 ## 2026-12-15 -- a scale bar on the map, and the mine art
 
 Anthony's working copy matched `origin/main` across all 112 tracked source

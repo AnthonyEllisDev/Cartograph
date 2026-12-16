@@ -996,43 +996,53 @@ export function addFrame(extra = {}) {
   return layer;
 }
 
-/** Put a scale bar on the map. It lives on the frame, so a map without one
- *  gets a frame with no border -- asking for a scale is not asking for an
- *  atlas band round the land. */
-export function addScaleBar() {
+/* A scale bar or a legend lives on the frame, so a map without one gets a
+ * frame with no border: asking for a scale is not asking for an atlas band
+ * round the land. */
+function addToFrame(key, place, name, label) {
   if (!app.doc) return null;
   const had = app.doc.layers.find((l) => l.kind === 'frame');
-  if (!had) return addFrame({ name: 'Scale bar', style: 'none', scaleBar: 'bottom-left' });
+  if (!had) return addFrame({ name, style: 'none', [key]: place });
   setActiveLayer(had.id);
-  if (R.frameValue(had, 'scaleBar') !== 'none') {
-    toast('This map already has a scale bar -- its settings are under Frame in the Layers panel');
+  if (R.frameValue(had, key) !== 'none') {
+    toast('This map already has a ' + name.toLowerCase() + ' -- its settings are under Frame in the Layers panel');
     return had;
   }
-  const was = had.scaleBar;
+  const was = had[key];
   const put = (v) => {
-    if (v === undefined) delete had.scaleBar; else had.scaleBar = v;
+    if (v === undefined) delete had[key]; else had[key] = v;
     R.invalidate(had);
     if (activeLayer() === had) renderLayerProps();
   };
-  put('bottom-left');
-  pushEntry({ label: 'Scale bar place', bytes: 0, undo() { put(was); }, redo() { put('bottom-left'); } });
+  put(place);
+  pushEntry({ label, bytes: 0, undo() { put(was); }, redo() { put(place); } });
   markDirty(); scheduleAutosave();
   return had;
+}
+
+/** Put a scale bar on the map. */
+export function addScaleBar() {
+  return addToFrame('scaleBar', 'bottom-left', 'Scale bar', 'Scale bar place');
+}
+
+/** Put a legend on the map, across from where a scale bar goes. */
+export function addLegend() {
+  return addToFrame('legend', 'bottom-right', 'Legend', 'Legend place');
 }
 
 /* The frame's panel. Every change is one undo entry holding the one field it
  * touched, as the walls' hatching does, and a change to nothing makes none. */
 function renderFrameProps(root, layer) {
-  const set = (key, value, label) => {
+  const set = (key, value, label, rebuild = true) => {
     const was = layer[key];
     if (was === value) return;
-    const put = (v) => {
+    const put = (v, panel) => {
       if (v === undefined) delete layer[key]; else layer[key] = v;
       R.invalidate(layer); R.requestDraw();
-      if (activeLayer() === layer) renderLayerProps();
+      if (panel && activeLayer() === layer) renderLayerProps();
     };
-    put(value);
-    pushEntry({ label, bytes: 0, undo() { put(was); }, redo() { put(value); } });
+    put(value, rebuild);
+    pushEntry({ label, bytes: 0, undo() { put(was, true); }, redo() { put(value, true); } });
     markDirty(); scheduleAutosave();
   };
   const v = (key) => R.frameValue(layer, key);
@@ -1123,6 +1133,8 @@ function renderFrameProps(root, layer) {
             ? ' Even a quarter of a day\'s travel is longer than the bar has room for, so it is left off.' : '') }));
   }
 
+  renderLegendProps(root, layer, set);
+
   // Grid references. Read from the grid when the frame draws, so the only
   // setting kept here is which kind and, for a divided sheet, how many.
   root.appendChild(el('h3', { text: 'Grid references' }));
@@ -1152,6 +1164,83 @@ function renderFrameProps(root, layer) {
     'Measured from the short side of the map, so the frame keeps its shape when the canvas is '
     + 'resized. Leave "Include the paper and border" unticked on export to leave it off.' }));
 }
+
+/* The legend's part of it. What is listed comes off the map, through the same
+ * function the picture is drawn from; what can be set here is where the box
+ * goes, which sorts of thing it lists, and for each line whether to have it
+ * and what to call it. */
+function renderLegendProps(root, layer, set) {
+  const v = (key) => R.frameValue(layer, key);
+  const add = (key, node) => { node.dataset.frame = key; root.appendChild(node); };
+  root.appendChild(el('h3', { text: 'Legend' }));
+  add('legend', field({ type: 'select', label: 'Place', value: v('legend'),
+    options: Object.entries(R.LEGEND_PLACES).map(([id, s]) => [id, s.label]) },
+    (x) => set('legend', x, 'Legend place')));
+  if (v('legend') === 'none') return;
+  const title = field({ type: 'text', label: 'Heading', value: v('legendTitle') },
+    (x) => set('legendTitle', x.trim() || undefined, 'Legend heading'));
+  title.querySelector('input').placeholder = 'Legend';
+  add('legendTitle', title);
+  add('legendSize', field({ type: 'range', label: 'Legend size', min: 0.5, max: 2, step: 0.05,
+    value: v('legendSize'), suffix: '\u00d7', commit: true }, (x) => set('legendSize', x, 'Legend size')));
+  for (const [key, label] of [['legendSymbols', 'Symbols'], ['legendLines', 'Lines, doors and windows'],
+    ['legendRegions', 'Territories']]) {
+    add(key, field({ type: 'toggle', label, value: v(key) }, (x) => set(key, x, 'Legend: ' + label.toLowerCase())));
+  }
+
+  // A new bag each time rather than a change to the old one: the undo entry
+  // is holding the old one.
+  const say = (bag, key, value, label, rebuild) => {
+    const next = Object.assign({}, layer[bag]);
+    if (value === undefined) delete next[key]; else next[key] = value;
+    set(bag, Object.keys(next).length ? next : undefined, label, rebuild);
+  };
+  const items = R.legendItems(layer, app.doc);
+  const note = el('p', { class: 'empty', 'data-frame-note': 'legend' });
+  const tell = () => {
+    note.textContent = !items.length
+      ? 'Nothing on the map to list yet. Stamps, paths, doors and territories appear here as they are drawn.'
+      : !items.some((it) => it.shown) ? 'Every line is unticked, so there is no legend to draw.'
+        : !R.legendBox(layer, app.doc) ? 'There is no room for all of it here. Untick some lines, or try it smaller or in another place.'
+          : 'Made from what is on the map, and kept up as that changes. Type over a name to change it here only.';
+  };
+  for (const it of items) {
+    const box = el('input', { type: 'checkbox', title: 'List it in the legend' });
+    box.checked = it.shown;
+    box.addEventListener('change', () => say('legendShow', it.key, box.checked, 'Legend: ' + it.text));
+    const name = el('input', { type: 'text', value: it.text === it.label ? '' : it.text,
+      placeholder: it.label, maxlength: 40, title: 'What the legend calls it' });
+    name.addEventListener('change', () => {
+      const text = name.value.trim();
+      if ((text || it.label) !== it.text) {
+        // The panel stays as it is: this fires on the way to the next name,
+        // and rebuilding it would take that box away from under the cursor.
+        say('legendNames', it.key, text && text !== it.label ? text : undefined, 'Legend: ' + it.text, false);
+        it.text = text || it.label;
+        tell();
+      }
+      name.value = it.text === it.label ? '' : it.text;
+    });
+    root.appendChild(el('div', { class: 'legend-row', 'data-legend': it.key }, [box, name]));
+  }
+  tell();
+  root.appendChild(note);
+}
+
+// Something was drawn, hidden or undone that the legend lists. Left a frame,
+// because this comes from the middle of a composite, and not done at all
+// while someone is typing one of the names.
+let legendQueued = false;
+R.view.onLegend = () => {
+  if (legendQueued) return;
+  legendQueued = true;
+  requestAnimationFrame(() => {
+    legendQueued = false;
+    const at = document.activeElement;
+    if (at && at.closest && at.closest('.legend-row') && at.type === 'text') return;
+    if (activeLayer() && activeLayer().kind === 'frame') renderLayerProps();
+  });
+};
 
 /* ------------------------------------------------------------------ trace */
 

@@ -4858,6 +4858,398 @@ def crystals(rng):
     return _svg(w, h, "".join(parts))
 
 
+# ---------------------------------------------------------------- shipyard
+#
+# Seen from above, at five feet to seventy pixels: what is being built in the
+# yard and how, and what stands on the deck of the one already afloat. Added
+# 2026-12-16 (art version 19), with the legend.
+
+BRASS_LIGHT = "#ecd08a"
+GUN_IRON = "#46464a"
+GUN_LIGHT = "#8c8c90"
+PITCH = "#241e1a"
+PITCH_SHINE = "#6e6258"
+SAWDUST = "#dcbd88"
+
+
+def ship_ribs(rng):
+    w, h = 132, 290
+    parts = []
+    body, light, dark = _wood(rng)
+    # A hull on the slip before her planks go on, bow at the top: keel and
+    # keelson down the middle, the ribs springing from it in pairs, and the
+    # blocks and shores that hold her up. Bare ground shows between the ribs.
+    n = 13
+    planked = rng.choice((0, 3, 5))
+
+    def half(t):
+        # Fine at the bow, full amidships, drawn in a little at the stern.
+        return 58 * (math.sin(math.pi * min(1.0, 0.04 + t * 0.62)) ** 0.75) * (1 - 0.28 * max(0.0, t - 0.65) / 0.35)
+
+    def outline(inset, y0=10, y1=276):
+        left, right = [], []
+        for k in range(25):
+            t = k / 24
+            y = y0 + (y1 - y0) * t
+            d = max(0.0, half(t) - inset)
+            left.append((66 - d, y))
+            right.append((66 + d, y))
+        return left, right
+
+    left, right = outline(0)
+    parts.append('<polygon points="%s" fill="%s" opacity="0.22" transform="translate(5 6)"/>' % (_pts(left + right[::-1]), SHADOW))
+    for k in range(4):
+        y = 52 + k * 60 + rng.uniform(-6, 6)
+        d = half((y - 10) / 266)
+        for s in (-1, 1):
+            x0 = 66 + s * (d - 2)
+            parts.append(_beam(x0, y, min(130, max(2, x0 + s * 22)), y + rng.uniform(-5, 5), 4.5, dark))
+    for k in range(n):
+        t = (k + 0.7) / n
+        y = 10 + 266 * t
+        d = half(t)
+        c = rng.choice((body, light, _shade_hex(body, -0.1)))
+        for s in (-1, 1):
+            # A rib seen from over it: it runs out from the keel and up, so
+            # its head is nearer and is drawn the heavier end.
+            path = "M66,%.1f Q%.1f,%.1f %.1f,%.1f" % (y, 66 + s * d * 0.6, y - 1.5, 66 + s * d, y - 6)
+            parts.append('<path d="%s" stroke="%s" stroke-width="8.6" stroke-linecap="butt"/>' % (path, INK))
+            parts.append('<path d="%s" stroke="%s" stroke-width="6.4" stroke-linecap="butt"/>' % (path, c))
+            parts.append('<path d="%s" stroke="%s" stroke-width="1.4" opacity="0.75" transform="translate(0 -1.8)"/>' % (path, _shade_hex(light, 0.12)))
+            parts.append('<rect x="%.1f" y="%.1f" width="5" height="9" rx="1" fill="%s" stroke="%s" stroke-width="1"/>'
+                         % (66 + s * d - 2.5, y - 10.5, light, INK))
+    # The wales: a light batten round the rib heads that keeps them in line,
+    # and the first strakes of planking where the shipwrights have begun.
+    for j in range(planked):
+        a, b = outline(j * 5.2 + 2)
+        for side in (a, b):
+            run = side[int(3 + j * 1.6):int(22 - j * 0.8)]
+            parts.append('<polyline points="%s" stroke="%s" stroke-width="5.4" stroke-linecap="butt"/>' % (_pts(run), INK))
+            parts.append('<polyline points="%s" stroke="%s" stroke-width="3.9" stroke-linecap="butt"/>' % (_pts(run), light if j % 2 else body))
+    if not planked:
+        for side in outline(1):
+            parts.append('<polyline points="%s" stroke="%s" stroke-width="3.6"/>' % (_pts(side), INK))
+            parts.append('<polyline points="%s" stroke="%s" stroke-width="2"/>' % (_pts(side), light))
+    parts.append(_beam(66, 8, 66, 284, 10, dark))
+    parts.append(_beam(66, 18, 66, 278, 4.5, light))
+    for k in range(n):
+        parts.append('<circle cx="66" cy="%.1f" r="1.3" fill="%s"/>' % (10 + 266 * (k + 0.7) / n, INK))
+    # The stem at the bow, the transom across the stern.
+    parts.append('<path d="M59,24 Q62,8 66,3 Q70,8 73,24 Z" fill="%s" stroke="%s" stroke-width="1.5"/>' % (body, INK))
+    d = half(1.0)
+    parts.append(_beam(66 - d, 275, 66 + d, 275, 7, body))
+    return _svg(w, h, "".join(parts))
+
+
+def ship_mast(rng):
+    w, h = 270, 96
+    body, light, dark = _wood(rng)
+    canvas = rng.choice(CANVAS[:3])
+    parts = ['<path d="M14,56 Q135,74 256,56 L250,68 Q135,84 20,68 Z" fill="%s" opacity="0.25"/>' % SHADOW]
+    # A mast from overhead: the round of it coming up through its collar on
+    # the deck, the yard slung across in front with the sail furled along it
+    # under its gaskets, and the stays running out to the rails.
+    for x in (6, 264):
+        for dy in (-40, -28):
+            parts.append('<line x1="135" y1="46" x2="%d" y2="%d" stroke="%s" stroke-width="2.2"/>' % (x, 48 + dy, INK_SOFT))
+            parts.append('<line x1="135" y1="46" x2="%d" y2="%d" stroke="%s" stroke-width="1.1"/>' % (x, 48 + dy, HEMP))
+    parts.append('<circle cx="135" cy="42" r="25" fill="%s" stroke="%s" stroke-width="1.5"/>' % (dark, INK))
+    for k in range(8):
+        a = k * math.pi / 4 + 0.2
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="4.4"/>'
+                     % (135 + math.cos(a) * 19, 42 + math.sin(a) * 19, 135 + math.cos(a) * 24, 42 + math.sin(a) * 24, light))
+    # The yard, thick in the slings and tapering to its arms.
+    parts.append('<path d="M6,57 Q135,47 264,57 L264,62 Q135,71 6,62 Z" fill="%s" stroke="%s" stroke-width="1.4"/>' % (body, INK))
+    # The furled sail: a long lumpy roll, bagged out between the gaskets.
+    ties = 11
+    edge_a, edge_b = [], []
+    for k in range(ties):
+        x0, x1 = 22 + k * 226 / ties, 22 + (k + 1) * 226 / ties
+        fat = 6 + 5 * math.sin(math.pi * (k + 0.5) / ties) + rng.uniform(-0.8, 1.8)
+        edge_a.append("Q%.1f,%.1f %.1f,62" % ((x0 + x1) / 2, 66 - fat * 1.7, x1))
+        edge_b.insert(0, "Q%.1f,%.1f %.1f,70" % ((x0 + x1) / 2, 69 + fat * 1.5, x0))
+    parts.append('<path d="M22,62 %s L248,70 %s Z" fill="%s" stroke="%s" stroke-width="1.4"/>'
+                 % (" ".join(edge_a), " ".join(edge_b), canvas, INK))
+    for k in range(34):
+        x, ln = rng.uniform(26, 222), rng.uniform(9, 22)
+        y = rng.uniform(62, 74)
+        parts.append('<path d="M%.1f,%.1f q%.1f,%.1f %.1f,0" stroke="%s" stroke-width="0.9" opacity="0.6"/>'
+                     % (x, y, ln / 2, rng.uniform(-2, 2), ln, _shade_hex(canvas, -0.32)))
+    for k in range(1, ties):
+        x = 22 + k * 226 / ties
+        parts.append('<path d="M%.1f,54 Q%.1f,64 %.1f,76" stroke="%s" stroke-width="3.6"/>' % (x, x + 2.5, x, INK))
+        parts.append('<path d="M%.1f,54 Q%.1f,64 %.1f,76" stroke="%s" stroke-width="2.1"/>' % (x, x + 2.5, x, HEMP))
+    # The mast itself, hooped with iron, its grain in rings.
+    parts.append('<circle cx="135" cy="42" r="16" fill="%s" stroke="%s" stroke-width="1.6"/>' % (body, INK))
+    parts.append('<circle cx="135" cy="42" r="13.6" stroke="%s" stroke-width="2"/>' % IRON)
+    for r in (9.6, 6.2, 3):
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" stroke="%s" stroke-width="1" opacity="0.8"/>'
+                     % (135 + rng.uniform(-0.8, 0.8), 42 + rng.uniform(-0.8, 0.8), r, dark))
+    parts.append('<path d="M124,32 A15,15 0 0 1 138,27" stroke="%s" stroke-width="2" opacity="0.9"/>' % light)
+    return _svg(w, h, "".join(parts))
+
+
+def ships_wheel(rng):
+    w, h = 88, 98
+    body, light, dark = _wood(rng)
+    metal = rng.random() < 0.6
+    hub, shine = (BRASS, BRASS_LIGHT) if metal else (IRON, STEEL_LIGHT)
+    parts = ['<circle cx="48" cy="48" r="34" fill="%s" opacity="0.22"/>' % SHADOW]
+    # The helm, tipped back towards the eye so it can be read for what it is:
+    # from dead overhead a ship's wheel is a plank on edge. The pedestal and
+    # the grating the helmsman stands on are square below it.
+    parts.append('<rect x="18" y="72" width="52" height="22" rx="2" fill="%s" stroke="%s" stroke-width="1.4"/>' % (dark, INK))
+    for k in range(1, 6):
+        parts.append('<line x1="%.1f" y1="74" x2="%.1f" y2="92" stroke="%s" stroke-width="2.6"/>' % (18 + k * 8.7, 18 + k * 8.7, _shade_hex(dark, -0.45)))
+    parts.append('<line x1="20" y1="83" x2="68" y2="83" stroke="%s" stroke-width="2.4"/>' % dark)
+    parts.append('<rect x="34" y="40" width="20" height="38" rx="2" fill="%s" stroke="%s" stroke-width="1.4"/>' % (_shade_hex(body, -0.2), INK))
+    spokes = rng.choice((8, 8, 10))
+    turn = rng.uniform(0, 2 * math.pi / spokes)
+    for k in range(spokes):
+        a = turn + k * 2 * math.pi / spokes
+        ca, sa = math.cos(a), math.sin(a)
+        for colour, width in ((INK, 6.2), (body, 4)):
+            parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="%.1f"/>'
+                         % (44 + ca * 8, 42 + sa * 8, 44 + ca * 36, 42 + sa * 36, colour, width))
+        # The handle swells past the rim.
+        parts.append('<ellipse cx="%.1f" cy="%.1f" rx="5" ry="2.7" transform="rotate(%.1f %.1f %.1f)" fill="%s" stroke="%s" stroke-width="1"/>'
+                     % (44 + ca * 35.5, 42 + sa * 35.5, math.degrees(a), 44 + ca * 35.5, 42 + sa * 35.5, light, INK))
+    parts.append('<circle cx="44" cy="42" r="25" stroke="%s" stroke-width="9.4"/>' % INK)
+    parts.append('<circle cx="44" cy="42" r="25" stroke="%s" stroke-width="7"/>' % body)
+    parts.append('<circle cx="44" cy="42" r="25" stroke="%s" stroke-width="1.5"/>' % hub)
+    parts.append('<path d="M20.5,33 A25,25 0 0 1 35,18.6" stroke="%s" stroke-width="2.2" opacity="0.9"/>' % light)
+    for k in range(spokes):
+        a = turn + (k + 0.5) * 2 * math.pi / spokes
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.9" opacity="0.8"/>'
+                     % (44 + math.cos(a) * 21.6, 42 + math.sin(a) * 21.6, 44 + math.cos(a) * 28.4, 42 + math.sin(a) * 28.4, INK))
+    parts.append('<circle cx="44" cy="42" r="9" fill="%s" stroke="%s" stroke-width="1.5"/>' % (body, INK))
+    parts.append('<circle cx="44" cy="42" r="5.4" fill="%s" stroke="%s" stroke-width="1"/>' % (hub, INK))
+    parts.append('<circle cx="42.4" cy="40.4" r="1.7" fill="%s"/>' % shine)
+    return _svg(w, h, "".join(parts))
+
+
+def deck_gun(rng):
+    w, h = 74, 136
+    body, light, dark = _wood(rng)
+    bronze = rng.random() > 0.6
+    metal, shine = ("#9a7436", "#d8b468") if bronze else (GUN_IRON, GUN_LIGHT)
+    parts = ['<path d="M16,44 h48 v86 h-48 Z" fill="%s" opacity="0.28"/>' % SHADOW]
+    # A gun on its truck carriage, run out, the muzzle at the top: two cheeks
+    # on four small wheels, the barrel between them, the breeching rope round
+    # the knob, and shot and a rammer to hand.
+    for y in (56, 106):
+        parts.append('<rect x="8" y="%d" width="50" height="6" fill="%s" stroke="%s" stroke-width="1"/>' % (y + 5, IRON, INK))
+        for x in (5, 52):
+            parts.append(_wheel(x + 4.5, y + 8, 9, 17, dark))
+    parts.append('<path d="M16,48 L27,44 L27,122 L16,124 Z" fill="%s" stroke="%s" stroke-width="1.4"/>' % (body, INK))
+    parts.append('<path d="M50,48 L39,44 L39,122 L50,124 Z" fill="%s" stroke="%s" stroke-width="1.4"/>' % (body, INK))
+    for y in (82, 98, 112):
+        for x in (17, 40):
+            parts.append('<line x1="%d" y1="%d" x2="%d" y2="%d" stroke="%s" stroke-width="1.4" opacity="0.8"/>' % (x, y, x + 9, y, dark))
+    parts.append('<rect x="27" y="108" width="12" height="10" fill="%s" stroke="%s" stroke-width="1"/>' % (light, INK))
+    # The barrel: muzzle swell, reinforce rings, breech and its knob.
+    parts.append('<path d="M25,8 Q33,4 41,8 L40,18 L42,58 L45,96 Q45,108 33,110 Q21,108 21,96 L24,58 L26,18 Z" '
+                 'fill="%s" stroke="%s" stroke-width="1.6"/>' % (metal, INK))
+    parts.append('<path d="M29.5,14 L28,58 L26,98" stroke="%s" stroke-width="2.6" opacity="0.85"/>' % shine)
+    parts.append('<path d="M39.6,20 L42.4,96 Q42,104 37,107" stroke="#000000" stroke-width="3" opacity="0.28"/>')
+    for y, half in ((17, 7.6), (40, 8.8), (60, 9.8), (88, 12)):
+        parts.append('<line x1="%.1f" y1="%d" x2="%.1f" y2="%d" stroke="%s" stroke-width="3.6" stroke-linecap="butt"/>' % (33 - half, y, 33 + half, y, INK))
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.4" stroke-linecap="butt"/>'
+                     % (33 - half + 1, y - 0.3, 33 + half - 1, y - 0.3, shine))
+    parts.append('<rect x="14" y="66" width="38" height="5.4" rx="2" fill="%s" stroke="%s" stroke-width="1.1"/>' % (metal, INK))
+    parts.append('<ellipse cx="33" cy="7.6" rx="6" ry="2.6" fill="#0e0c0b" stroke="%s" stroke-width="1"/>' % INK)
+    parts.append('<circle cx="33" cy="96" r="1.6" fill="#0e0c0b"/>')
+    rope = "M8,78 Q4,124 33,118 Q62,124 58,78"
+    parts.append('<path d="%s" stroke="%s" stroke-width="4.2"/>' % (rope, INK))
+    parts.append('<path d="%s" stroke="%s" stroke-width="2.7"/>' % (rope, HEMP))
+    parts.append('<circle cx="33" cy="115" r="4.6" fill="%s" stroke="%s" stroke-width="1.3"/>' % (metal, INK))
+    extra = rng.randrange(3)
+    if extra == 0:
+        for x, y in ((64, 30), (70, 38), (62, 40)):
+            parts.append('<circle cx="%d" cy="%d" r="4.4" fill="%s" stroke="%s" stroke-width="1.1"/>' % (x - 1, y, GUN_IRON, INK))
+            parts.append('<circle cx="%.1f" cy="%.1f" r="1.2" fill="%s"/>' % (x - 2.4, y - 1.4, GUN_LIGHT))
+    elif extra == 1:
+        parts.append(_beam(66, 22, 69, 126, 2.8, light))
+        parts.append('<rect x="61.5" y="14" width="8.5" height="15" rx="3" fill="%s" stroke="%s" stroke-width="1.1"/>' % (CANVAS[0], INK))
+    return _svg(w, h, "".join(parts))
+
+
+def cargo_hatch(rng):
+    w, h = 142, 142
+    body, light, dark = _wood(rng)
+    parts = ['<rect x="10" y="12" width="130" height="128" rx="2" fill="%s" opacity="0.28"/>' % SHADOW]
+    # A hatch in the deck, two squares each way: the coaming round it, and
+    # over the hold either a grating, or the grating with a corner lifted
+    # off and a ladder going down.
+    parts.append('<rect x="3" y="3" width="136" height="136" rx="2" fill="%s" stroke="%s" stroke-width="1.6"/>' % (body, INK))
+    parts.append('<path d="M3,3 H139 L127,15 H15 V127 L3,139 Z" fill="#ffffff" opacity="0.2"/>')
+    parts.append('<path d="M139,3 V139 H3 L15,127 H127 V15 Z" fill="#000000" opacity="0.16"/>')
+    for a, b, c, d in ((3, 3, 15, 15), (139, 3, 127, 15), (3, 139, 15, 127), (139, 139, 127, 127)):
+        parts.append('<line x1="%d" y1="%d" x2="%d" y2="%d" stroke="%s" stroke-width="1.1"/>' % (a, b, c, d, INK))
+    for x in (9, 133):
+        for y in (9, 71, 133):
+            parts.append('<circle cx="%d" cy="%d" r="2" fill="%s" stroke="%s" stroke-width="0.6"/>' % (x, y, IRON, INK))
+    parts.append('<rect x="15" y="15" width="112" height="112" fill="#17120e" stroke="%s" stroke-width="1.5"/>' % INK)
+    open_at = rng.choice((None, (0, 0), (1, 0), None))
+    for qx in (0, 1):
+        for qy in (0, 1):
+            x0, y0 = 16 + qx * 55.5, 16 + qy * 55.5
+            if open_at == (qx, qy):
+                # The ladder narrows as it drops into the dark.
+                parts.append('<path d="M%.1f,%.1f l5,38 M%.1f,%.1f l-5,38" stroke="%s" stroke-width="3.2"/>' % (x0 + 14, y0 + 6, x0 + 40, y0 + 6, light))
+                for k in range(5):
+                    parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2.6" opacity="%.2f"/>'
+                                 % (x0 + 15 + k, y0 + 10 + k * 7.5, x0 + 39 - k, y0 + 10 + k * 7.5, light, 1 - k * 0.17))
+                parts.append('<rect x="%.1f" y="%.1f" width="54.5" height="10" fill="#000000" opacity="0.35"/>' % (x0, y0))
+                continue
+            for k in range(6):
+                v = 4.6 + k * 9.06
+                parts.append(_beam(x0, y0 + v, x0 + 54.5, y0 + v, 3.6, body))
+            for k in range(6):
+                v = 4.6 + k * 9.06
+                parts.append(_beam(x0 + v, y0, x0 + v, y0 + 54.5, 3.6, light))
+    parts.append(_beam(71, 15, 71, 127, 4.4, dark))
+    parts.append(_beam(15, 71, 127, 71, 4.4, dark))
+    for x, y in ((43, 43), (99, 43), (43, 99), (99, 99)):
+        if open_at == (int(x > 71), int(y > 71)):
+            continue
+        parts.append('<circle cx="%d" cy="%d" r="4.6" stroke="%s" stroke-width="3"/>' % (x, y, INK))
+        parts.append('<circle cx="%d" cy="%d" r="4.6" stroke="%s" stroke-width="1.5"/>' % (x, y, STEEL_LIGHT))
+    return _svg(w, h, "".join(parts))
+
+
+def saw_pit(rng):
+    w, h = 92, 214
+    body, light, dark = _wood(rng)
+    parts = []
+    # A pit with a log across it for two men and one long saw: the top sawyer
+    # stands on the log, the other in the hole in the dust. The kerf runs
+    # from the near end as far as they have got.
+    for _ in range(90):
+        a, d = rng.uniform(0, 2 * math.pi), rng.uniform(0.86, 1.06)
+        x = 46 + max(-30, min(30, math.cos(a) * 44)) * d + rng.gauss(0, 3)
+        y = 107 + max(-90, min(90, math.sin(a) * 140)) * d + rng.gauss(0, 3)
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.7"/>'
+                     % (max(3, min(89, x)), max(3, min(211, y)), rng.uniform(0.9, 2.6), SAWDUST))
+    parts.append('<rect x="16" y="18" width="60" height="178" rx="3" fill="%s" stroke="%s" stroke-width="1.6"/>' % (SOIL_DARK, INK))
+    parts.append('<rect x="21" y="23" width="50" height="168" rx="2" fill="#2a2018"/>')
+    parts.append('<path d="M21,23 H71 L64,34 H28 V180 L21,191 Z" fill="#000000" opacity="0.4"/>')
+    for _ in range(70):
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.75"/>'
+                     % (rng.uniform(26, 66), rng.gauss(124, 26), rng.uniform(0.9, 2.2), SAWDUST))
+    for y in (40, 107, 174):
+        parts.append(_beam(5, y, 87, y + rng.uniform(-2, 2), 9, dark))
+    # The log, squared or still in the round.
+    squared = rng.random() < 0.5
+    top, foot = 6, 208
+    parts.append('<rect x="36" y="%d" width="26" height="%d" fill="%s" opacity="0.35"/>' % (top + 4, foot - top, SHADOW))
+    if squared:
+        parts.append('<rect x="33" y="%d" width="26" height="%d" fill="%s" stroke="%s" stroke-width="1.5"/>' % (top, foot - top, light, INK))
+        parts.append('<rect x="34" y="%d" width="4" height="%d" fill="#ffffff" opacity="0.25"/>' % (top + 1, foot - top - 2))
+        grain = body
+    else:
+        bark = _shade_hex(dark, -0.15)
+        pts_l = [(32 + rng.uniform(-1.6, 1.2), top + k * (foot - top) / 10) for k in range(11)]
+        pts_r = [(60 + rng.uniform(-1.2, 1.6), top + k * (foot - top) / 10) for k in range(11)]
+        parts.append('<polygon points="%s" fill="%s" stroke="%s" stroke-width="1.5"/>' % (_pts(pts_l + pts_r[::-1]), bark, INK))
+        parts.append('<rect x="36" y="%d" width="5" height="%d" rx="2" fill="%s" opacity="0.5"/>' % (top + 3, foot - top - 6, light))
+        grain = _shade_hex(bark, -0.35)
+    for _ in range(16):
+        x, y, ln = rng.uniform(35, 57), rng.uniform(12, 170), rng.uniform(12, 34)
+        parts.append('<path d="M%.1f,%.1f q%.1f,%.1f 0,%.1f" stroke="%s" stroke-width="0.9" opacity="0.65"/>'
+                     % (x, y, rng.uniform(-2, 2), ln / 2, ln, grain))
+    cut = rng.uniform(96, 146)
+    parts.append('<line x1="46" y1="%d" x2="46" y2="%.1f" stroke="#17120e" stroke-width="2.6" stroke-linecap="butt"/>' % (foot, cut))
+    # The saw, edge on in the cut, its tiller standing across the top.
+    parts.append('<line x1="46" y1="%.1f" x2="46" y2="%.1f" stroke="%s" stroke-width="3.6"/>' % (cut + 1, cut + 16, INK))
+    parts.append('<line x1="46" y1="%.1f" x2="46" y2="%.1f" stroke="%s" stroke-width="2"/>' % (cut + 1, cut + 16, STEEL_LIGHT))
+    parts.append(_beam(30, cut + 8, 62, cut + 8, 4.4, body))
+    # Dogs holding the log to its bearers.
+    for y in (40, 174):
+        for s in (-1, 1):
+            parts.append('<path d="M%.1f,%d l%d,0 l0,5" stroke="%s" stroke-width="2"/>' % (46 + s * 9, y - 3, s * 12, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def pitch_pot(rng):
+    w, h = 96, 92
+    body, light, dark = _wood(rng)
+    parts = ['<ellipse cx="46" cy="48" rx="38" ry="36" fill="#3b3029" opacity="0.55"/>']
+    # Pitch for the seams, kept just short of boiling over a ring of coals: an
+    # iron pot on three stones, the stuff itself black and shining, and the
+    # mop that puts it on laid across.
+    for k in range(17):
+        a = k * 2 * math.pi / 17 + rng.uniform(-0.1, 0.1)
+        d = rng.uniform(29, 34)
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.9"/>'
+                     % (44 + math.cos(a) * d, 46 + math.sin(a) * d, rng.uniform(3.4, 5.6), rng.choice((EMBER, EMBER, COAL_GLOW, COAL))))
+        if rng.random() < 0.5:
+            parts.append('<circle cx="%.1f" cy="%.1f" r="1.7" fill="%s"/>' % (44 + math.cos(a) * d, 46 + math.sin(a) * d, FLAME))
+    base = rng.uniform(0, 2)
+    for k in range(3):
+        a = base + k * 2 * math.pi / 3
+        parts.append(_rock(rng, 44 + math.cos(a) * 31, 46 + math.sin(a) * 31, 10, None, rng.choice((STONE, STONE_DARK)), INK, 1.2))
+    parts.append('<circle cx="44" cy="46" r="28" fill="%s" stroke="%s" stroke-width="1.6"/>' % (IRON, INK))
+    parts.append('<path d="M19,42 A26,26 0 0 1 42,20.5" stroke="%s" stroke-width="2.2" opacity="0.8"/>' % STEEL_LIGHT)
+    parts.append('<circle cx="44" cy="46" r="22" fill="%s" stroke="#0e0b09" stroke-width="1.4"/>' % PITCH)
+    parts.append('<path d="M28,42 Q34,29 48,30 Q38,34 34,44 Q31,50 28,42 Z" fill="%s" opacity="0.75"/>' % PITCH_SHINE)
+    for _ in range(rng.randint(5, 8)):
+        a, d, r = rng.uniform(0, 2 * math.pi), rng.uniform(3, 16), rng.uniform(1.4, 3.6)
+        x, y = 44 + math.cos(a) * d, 46 + math.sin(a) * d
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" stroke="%s" stroke-width="0.9"/>' % (x, y, r, PITCH_SHINE))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="0.7" fill="#b8aca0"/>' % (x - r * 0.4, y - r * 0.4))
+    # A dribble over the lip.
+    a = rng.uniform(1.0, 2.2)
+    parts.append('<path d="M%.1f,%.1f L%.1f,%.1f" stroke="%s" stroke-width="5"/>'
+                 % (44 + math.cos(a) * 21, 46 + math.sin(a) * 21, 44 + math.cos(a) * 30, 46 + math.sin(a) * 30, PITCH))
+    tip = (40 + rng.uniform(-4, 4), 50 + rng.uniform(-4, 4))
+    end = (91, rng.uniform(8, 26))
+    parts.append(_beam(tip[0], tip[1], end[0], end[1], 3.6, light))
+    for _ in range(12):
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s"/>'
+                     % (tip[0] + rng.gauss(0, 2.6), tip[1] + rng.gauss(0, 2.6), rng.uniform(2, 3.4), rng.choice((PITCH, "#3a302a", "#4c4038"))))
+    return _svg(w, h, "".join(parts))
+
+
+def timber_stack(rng):
+    w, h = 206, 104
+    parts = ['<rect x="12" y="16" width="188" height="82" fill="%s" opacity="0.26"/>' % SHADOW]
+    # Ship timber seasoning: baulks stacked on bearers with air between them,
+    # and the grown crooks -- knees and ribs cut from where a branch leaves
+    # the tree -- thrown on top, which is what says it is for a ship.
+    for x in (34, 103, 172):
+        parts.append(_beam(x, 6, x, 100, 8, WOOD_DARK))
+    y = 10
+    while y < 88:
+        body, light, dark = _wood(rng)
+        wide = rng.uniform(11, 16)
+        x0, x1 = rng.uniform(5, 14), rng.uniform(188, 200)
+        mid = y + wide / 2
+        parts.append(_beam(x0, mid, x1, mid, wide, body))
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2" opacity="0.8"/>'
+                     % (x0 + 1, mid - wide / 2 + 1.6, x1 - 1, mid - wide / 2 + 1.6, light))
+        for _ in range(4):
+            gx, ln = rng.uniform(20, 130), rng.uniform(24, 60)
+            parts.append('<path d="M%.1f,%.1f q%.1f,%.1f %.1f,0" stroke="%s" stroke-width="0.9" opacity="0.65"/>'
+                         % (gx, mid + rng.uniform(-wide * 0.2, wide * 0.36), ln / 2, rng.uniform(-2, 2), ln, dark))
+        # The sawn end, daubed with paint to keep it from splitting.
+        parts.append('<rect x="%.1f" y="%.1f" width="5" height="%.1f" fill="%s" stroke="%s" stroke-width="1"/>'
+                     % (x1 - 4, mid - wide / 2, wide, rng.choice(("#a8443a", "#a8443a", "#d8d0bc")), INK))
+        y += wide + rng.uniform(1.5, 3)
+    for _ in range(rng.randint(2, 3)):
+        body, light, dark = _wood(rng)
+        cx, cy, turn = rng.uniform(48, 158), rng.uniform(40, 64), rng.uniform(-50, 50)
+        s = rng.choice((-1, 1))
+        path = "M-30,%d Q-2,%d 4,%d Q8,%d 8,%d" % (12 * s, 14 * s, 2 * s, -8 * s, -26 * s)
+        parts.append('<g transform="translate(%.1f %.1f) rotate(%.0f)">' % (cx, cy, turn))
+        parts.append('<path d="%s" stroke="%s" stroke-width="13" opacity="0.3" transform="translate(3 4)"/>' % (path, SHADOW))
+        parts.append('<path d="%s" stroke="%s" stroke-width="12.4" stroke-linecap="butt"/>' % (path, INK))
+        parts.append('<path d="%s" stroke="%s" stroke-width="9.8" stroke-linecap="butt"/>' % (path, light))
+        parts.append('<path d="%s" stroke="%s" stroke-width="1.2" opacity="0.8" transform="translate(-1.5 2.4)"/>' % (path, dark))
+        parts.append('<path d="%s" stroke="%s" stroke-width="1" opacity="0.7" transform="translate(1.4 -2)"/></g>' % (path, dark))
+    return _svg(w, h, "".join(parts))
+
+
 CATALOGUE = [
     ("mountain-peak", "Mountain", "terrain", lambda r: mountain(r, False, 1)),
     ("mountain-range", "Mountain Range", "terrain", lambda r: mountain(r, False, 3)),
@@ -5024,13 +5416,21 @@ CATALOGUE = [
     ("sluice-box", "Sluice Box", "mine", sluice),
     ("powder-kegs", "Powder Kegs", "mine", powder_kegs),
     ("crystal-cluster", "Crystal Cluster", "mine", crystals),
+    ("ship-ribs", "Hull in Frame", "shipyard", ship_ribs),
+    ("ship-mast", "Mast and Yard", "shipyard", ship_mast),
+    ("ships-wheel", "Ship's Wheel", "shipyard", ships_wheel),
+    ("deck-cannon", "Deck Gun", "shipyard", deck_gun),
+    ("cargo-hatch", "Cargo Hatch", "shipyard", cargo_hatch),
+    ("saw-pit", "Saw Pit", "shipyard", saw_pit),
+    ("pitch-pot", "Pitch Pot", "shipyard", pitch_pot),
+    ("timber-stack", "Timber Stack", "shipyard", timber_stack),
 ]
 
 # Symbols drawn in three random variants, which the Stamp tool mixes so a
 # scatter of them does not look stencilled.
 VARIED = ("terrain", "flora", "furnishing", "underground", "fittings", "camp", "coast", "farm", "river",
           "town", "workshop", "wilds", "keep", "garden", "harbour", "siege",
-          "road", "graveyard", "mine")
+          "road", "graveyard", "mine", "shipyard")
 
 
 def build(seed):
