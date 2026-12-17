@@ -57,7 +57,9 @@ PACK_ID = "starter"
 #      mine's workings
 #  19  2026-12-16: a ship's deck, wood shavings, sailcloth; eight shipyard
 #      symbols
-ART_VERSION = 19
+#  20  2026-12-17: savanna, mangrove swamp, autumn forest; eight more symbols
+#      for the wilds
+ART_VERSION = 20
 
 
 def build(out_dir, seed="v1", size=256, log=print):

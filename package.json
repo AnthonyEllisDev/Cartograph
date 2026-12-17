@@ -41,6 +41,7 @@
     "pathnames": "node test/pathnames.mjs",
     "scalebar": "node test/scalebar.mjs",
     "legend": "node test/legend.mjs",
+    "ground": "node test/ground.mjs",
     "demo": "node test/demo.mjs"
   },
   "devDependencies": {

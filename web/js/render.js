@@ -10,6 +10,7 @@ import { imageNow, library, pattern } from './assets.js';
 import { LAYER_KINDS, NOTE_DEFAULTS, gridLayer, gridStepPx, layerAlpha, layerGM, layerVisible } from './doc.js';
 import * as hex from './hex.js';
 import * as light from './light.js';
+import { forgetGround, groundShowing } from './ground.js';
 import { ARMS_DEFAULTS, drawArms } from './arms.js';
 import { drawTrace } from './trace.js';
 import { clamp, makeCanvas, rng } from './util.js';
@@ -87,6 +88,7 @@ export function setDocument(doc) {
   layerCanvases.clear();
   coastReach.clear();
   legendDrawn.clear();
+  forgetGround();
   view.flat = makeCanvas(doc.width, doc.height);
   view.flatCtx = view.flat.getContext('2d');
   view.live = makeCanvas(doc.width, doc.height);
@@ -557,6 +559,7 @@ export function drawSprite(ctx, img, item, style) {
 /* ------------------------------------------------------------ layer drawing */
 
 export function rebuildLayer(layer) {
+  forgetGround();
   const c = canvasFor(layer);
   const ctx = c.getContext('2d');
   ctx.clearRect(0, 0, c.width, c.height);
@@ -2828,7 +2831,7 @@ export const FRAME_DEFAULTS = {
   refs: 'none', refCols: 8,
   scaleBar: 'none', scaleSize: 1, dayTravel: 0,
   legend: 'none', legendTitle: '', legendSize: 1,
-  legendSymbols: true, legendLines: true, legendRegions: false,
+  legendGround: true, legendSymbols: true, legendLines: true, legendRegions: false,
 };
 
 const FRAME_RANGE = {
@@ -3653,15 +3656,28 @@ function symbolOf(id) {
 }
 
 /** Everything on the map a legend could list, in the order it lists them:
- *  symbols as the Stamp picker has them, then lines, then doors, then
- *  territories. Each is `{ key, label, text, shown }` and what its sample is
+ *  hexes of terrain as the texture picker has them, symbols as the Stamp
+ *  picker does, then lines, then doors, then territories. Each is `{ key, label, text, shown }` and what its sample is
  *  drawn from; `label` is the program's word for it and `text` the one to
  *  write. Exported for the panel, which needs the ones left out as well. */
 export function legendItems(layer, doc, { players = false } = {}) {
   if (frameValue(layer, 'legend') === 'none' || !doc) return [];
-  const on = doc.layers.filter((l) => l.ops && l.ops.length && layerVisible(doc, l)
+  const drawn = doc.layers.filter((l) => l.ops && layerVisible(doc, l)
     && layerAlpha(doc, l) > 0 && !(players && layerGM(doc, l)));
+  const on = drawn.filter((l) => l.ops.length);
   const found = new Map();
+
+  // Of the ground, only what was painted by the hex: ground.js says why. The
+  // layers with no ops are asked about too, a sea or a floor being one.
+  if (frameValue(layer, 'legendGround')) {
+    const ground = groundShowing(doc, drawn);
+    if (ground.size) {
+      for (const [id, asset] of library.byId) {
+        const it = ground.get(id);
+        if (it && imageNow(id)) found.set('ground:' + id, { sample: 'ground', tex: id, grid: it.grid, scale: it.scale, label: asset.label || id });
+      }
+    }
+  }
 
   if (frameValue(layer, 'legendSymbols')) {
     const seen = new Map();
@@ -3826,6 +3842,7 @@ function drawLegendSample(ctx, it, cx, cy, iw, ih) {
     drawSprite(ctx, img, { asset: it.asset, x: cx, y: cy + (img.height * scale) / 2, scale }, it);
     return;
   }
+  if (it.sample === 'ground') return drawGroundSample(ctx, it, cx, cy, iw, ih);
   ctx.save();
   ctx.beginPath(); ctx.rect(cx - iw / 2, cy - ih / 2, iw, ih); ctx.clip();
   const x0 = cx - iw / 2, u = iw / 8;
@@ -3861,6 +3878,29 @@ function drawLegendSample(ctx, it, cx, cy, iw, ih) {
       ctx.stroke();
     }
   }
+  ctx.restore();
+}
+
+/** One hex of the ground, the way up its grid has it. The texture is brought
+ *  down with the hex, but only so far: at a third of its size a wood is green
+ *  and a marsh is green, and the two lines say the same thing. */
+function drawGroundSample(ctx, it, cx, cy, iw, ih) {
+  const [size, orientation] = it.grid.split(' ');
+  const grid = { type: 'hex', size: Number(size) > 0 ? Number(size) : 110, orientation };
+  const at = hex.toPixel(grid, 0, 0), corners = hex.corners(grid, 0, 0);
+  const rx = Math.max(...corners.map((p) => Math.abs(p.x - at.x))), ry = Math.max(...corners.map((p) => Math.abs(p.y - at.y)));
+  const k = Math.min(iw / 2 / rx, ih / 2 / ry) * 0.97;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.beginPath();
+  for (const p of corners) ctx.lineTo((p.x - at.x) * k, (p.y - at.y) * k);
+  ctx.closePath();
+  ctx.fillStyle = pattern(ctx, it.tex, it.scale * clamp(k, 0.5, 1)) || '#888';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(40,30,18,.7)';
+  ctx.lineWidth = Math.max(1, ih * 0.035);
+  ctx.lineJoin = 'round';
+  ctx.stroke();
   ctx.restore();
 }
 

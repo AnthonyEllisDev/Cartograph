@@ -19,7 +19,7 @@ pack's `pack.json`, so a pack you liked can always be rebuilt.
 The generated pack is **CC0 1.0** — public domain. Maps you make with it are
 yours, commercially or otherwise.
 
-Seventy-one terrain tiles: parchment, ocean, shallows, a coral reef, a stony
+Seventy-four terrain tiles: parchment, ocean, shallows, a coral reef, a stony
 riverbed, grass,
 meadow, broadleaf and pine forest, sand, dunes, rock, highland, snow, tundra,
 marsh, a reed bed, a mudflat, farmland, a vineyard, a wheat field, ashland, a
@@ -35,9 +35,10 @@ and kelp wrack for a harbour; churned mud, trampled snow and charred
 boards for a siege; rush matting, fallen leaves and a salt flat for the
 road to a town's gate; ledger stones, moss and a floor of scattered bones
 for a churchyard and what lies under it; hewn rock, an ore vein and a coal
-seam for a mine; and a ship's deck, wood shavings and sailcloth for a shipyard.
+seam for a mine; a ship's deck, wood shavings and sailcloth for a shipyard;
+and savanna, mangrove swamp and autumn forest for a hex crawl.
 
-A hundred and seventy-three symbols. Drawn side-on, the way an atlas draws them: mountains,
+A hundred and eighty-one symbols. Drawn side-on, the way an atlas draws them: mountains,
 hills, volcanoes, caves, standing stones, five kinds of tree, villages, towns,
 cities, castles, towers, ruins, windmills, lighthouses, mines, bridges, ships,
 a sea serpent and a compass rose. Drawn from above, at five feet to seventy
@@ -70,8 +71,9 @@ length of rails, an ore cart, a shaft with its windlass, an ore heap, a timber
 set, a sluice box, powder kegs and a crystal cluster; and, in the shipyard and
 aboard, a hull in frame, a mast and yard, a ship's wheel, a deck gun, a cargo
 hatch, a saw pit, a pitch pot and a timber stack. Side-on again, for a hex crawl: a barrow, a
-temple, an obelisk, a monster's lair, a mesa, an oasis, a crater and a wayside
-inn. Everything but the settlements, the ships, the sea serpent and the
+temple, an obelisk, a monster's lair, a mesa, an oasis, a crater, a wayside
+inn, a ziggurat, a great tree, a sinkhole, an old battlefield, a hamlet, a
+geyser, a giant's bones and a wizard's tower. Everything but the settlements, the ships, the sea serpent and the
 compass rose comes in three random variants each.
 
 ## Adding to the generated art

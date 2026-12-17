@@ -5250,6 +5250,326 @@ def timber_stack(rng):
     return _svg(w, h, "".join(parts))
 
 
+# ------------------------------------------------------- further into the wilds
+#
+# Side-on again, at the size of one hex: what a hex crawl's key has in it that
+# the first eight did not cover. Added 2026-12-17 (art version 20), with
+# terrain in the legend.
+
+STEAM = "#eef3f4"
+AMBER = "#d98a3c"
+
+
+def ziggurat(rng):
+    w, h = 60, 42
+    base = h - 3
+    tiers = rng.choice((3, 4, 4))
+    grown = rng.random() < 0.5
+    tall = (base - 11) / tiers
+    parts = []
+    for k in range(tiers):
+        half = 27 - k * (19.0 / tiers)
+        y1 = base - k * tall
+        y0 = y1 - tall
+        batter = 1.6
+        left = [(30 - half, y1), (30 - half + batter, y0), (30, y0), (30, y1)]
+        right = [(30, y1), (30, y0), (30 + half - batter, y0), (30 + half, y1)]
+        parts.append('<polygon points="%s" fill="%s"/>' % (_pts(left), SAND))
+        parts.append('<polygon points="%s" fill="%s"/>' % (_pts(right), SAND_DARK))
+        parts.append(_hatch(right, 2.6, math.pi / 2.6, INK_SOFT, 0.6, 0.35))
+        # A course of brick, broken where it has fallen.
+        parts.append('<path d="M%.1f,%.1f H%.1f" stroke="%s" stroke-width="0.6" stroke-dasharray="3.2 1.4" opacity="0.6"/>'
+                     % (30 - half + 2, (y0 + y1) / 2, 30 + half - 2, INK_SOFT))
+        parts.append('<polygon points="%s" stroke="%s" stroke-width="1.2"/>' % (_pts(left[:2] + right[2:]), INK))
+    top = base - tiers * tall
+    parts.append('<rect x="24.5" y="%.1f" width="11" height="7" fill="%s" stroke="%s" stroke-width="1.1"/>' % (top - 7, FILL_LIGHT, INK))
+    parts.append('<rect x="28.2" y="%.1f" width="3.6" height="5" fill="%s"/>' % (top - 5, SHADOW))
+    parts.append('<path d="M23,%.1f h14" stroke="%s" stroke-width="1.8"/>' % (top - 7.4, INK))
+    # The stair, straight up the front and narrowing as it goes.
+    stair = [(26, base), (28.4, top), (31.6, top), (34, base)]
+    parts.append('<polygon points="%s" fill="%s" stroke="%s" stroke-width="1"/>' % (_pts(stair), FILL_LIGHT, INK))
+    n = 9
+    for k in range(1, n):
+        t = k / n
+        d = 4 - 2.4 * t
+        parts.append('<path d="M%.1f,%.1f h%.1f" stroke="%s" stroke-width="0.6" opacity="0.75"/>' % (30 - d, base + (top - base) * t, 2 * d, INK_SOFT))
+    if grown:
+        for k in range(rng.randint(4, 6)):
+            tier = rng.randrange(tiers)
+            s = rng.choice((-1, 1))
+            x = 30 + s * rng.uniform(8, max(9, 25 - tier * 19.0 / tiers))
+            y = base - (tier + (0 if abs(x - 30) > 25 - tier * 19.0 / tiers - 2 else 1)) * tall
+            parts.append('<ellipse cx="%.1f" cy="%.1f" rx="%.1f" ry="1.8" fill="%s" stroke="%s" stroke-width="0.7"/>'
+                         % (x, y, rng.uniform(2.2, 3.6), rng.choice((LEAF, LEAF_DARK)), INK))
+    parts.append('<path d="M1,%d h58" stroke="%s" stroke-width="1.1" opacity="0.7"/>' % (base, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def great_tree(rng):
+    w, h = 60, 62
+    base = h - 4
+    leaf, light, dark = rng.choice(((LEAF, LEAF_LIGHT, LEAF_DARK), (LEAF, LEAF_LIGHT, LEAF_DARK),
+                                    (AMBER, "#e8b45c", "#a8602c")))
+    parts = []
+    # One tree as big as the hex it stands in: a trunk the width of a house,
+    # buttressed out into roots, with a little stand of ordinary trees at its
+    # foot to say how big that is.
+    trunk = ("M30,%d Q22,%d 12,%d Q22,%d 24,%d Q26,36 23,26 H37 Q34,36 36,%d Q38,%d 48,%d Q38,%d 30,%d Z"
+             % (base - 1, base - 1, base + 1, base - 4, base - 14, base - 14, base - 4, base + 1, base - 1, base - 1))
+    lobes = []
+    for k in range(9):
+        a = math.pi * (0.02 + 0.96 * k / 8)
+        lobes.append((30 - math.cos(a) * 19, 25 - math.sin(a) * 11 + rng.uniform(-1.5, 1.5), rng.uniform(7.5, 9.5)))
+    lobes += [(20, 27, 8), (40, 27, 8), (30, 22, 11)]
+    for x, y, r in lobes:
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="2.4"/>' % (x, y, r, dark, INK))
+    parts.append('<path d="%s" fill="%s" stroke="%s" stroke-width="1.3"/>' % (trunk, TRUNK, INK))
+    parts.append('<path d="M27,%d Q28.5,42 27,33 M32,%d Q32,44 33,34 M24,%d Q26,%d 27,%d" stroke="%s" stroke-width="0.9" opacity="0.7"/>'
+                 % (base - 5, base - 3, base - 4, base - 8, base - 14, INK))
+    parts.append('<path d="M30,38 L20,28 M30,36 L41,27 M30,36 L30,24" stroke="%s" stroke-width="2.6"/>' % TRUNK)
+    for x, y, r in lobes:
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s"/>' % (x, y, r - 0.6, leaf))
+    for x, y, r in lobes[1:8]:
+        parts.append('<path d="M%.1f,%.1f a%.1f,%.1f 0 0 1 %.1f,%.1f" stroke="%s" stroke-width="1" opacity="0.6"/>'
+                     % (x - r * 0.7, y + r * 0.45, r * 0.9, r * 0.9, r * 1.4, 0, dark))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.55"/>' % (x - 1.8, y - 2.2, r * 0.45, light))
+    for s in (-1, 1):
+        for k in range(rng.randint(1, 2)):
+            x = 30 + s * (21 + k * 5 + rng.uniform(-1, 1))
+            parts.append('<path d="M%.1f,%d v-2" stroke="%s" stroke-width="1"/>' % (x, base + 1, TRUNK))
+            parts.append('<polygon points="%s" fill="%s" stroke="%s" stroke-width="0.8"/>'
+                         % (_pts([(x - 2.2, base - 0.5), (x, base - 7), (x + 2.2, base - 0.5)]), LEAF_DARK, INK))
+    if rng.random() < 0.4:
+        # Somebody lives in it.
+        parts.append('<path d="M28.2,%d v-4 a1.8,1.8 0 0 1 3.6,0 v4 Z" fill="#f2d98a" stroke="%s" stroke-width="0.8"/>' % (base - 2, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def sinkhole(rng):
+    w, h = 54, 34
+    cx, cy = 27, 15
+    rx, ry = rng.uniform(19, 21), rng.uniform(8, 9.5)
+    n = 18
+    rim = []
+    for k in range(n):
+        a = k * 2 * math.pi / n
+        d = rng.uniform(0.9, 1.07)
+        rim.append((cx + math.cos(a) * rx * d, cy + math.sin(a) * ry * d))
+    parts = ['<ellipse cx="%d" cy="%.1f" rx="%.1f" ry="%.1f" fill="%s"/>' % (cx, cy + 0.6, rx + 4, ry + 3.4, rng.choice((LEAF_LIGHT, FILL_MID)))]
+    # The far wall is what can be seen of the inside, going down into the dark;
+    # the near edge hides the rest. No raised lip: that is the crater's.
+    clip = "s%d" % rng.randrange(100000)
+    parts.append('<clipPath id="%s"><polygon points="%s"/></clipPath>' % (clip, _pts(rim)))
+    parts.append('<polygon points="%s" fill="%s"/>' % (_pts(rim), SHADOW))
+    parts.append('<g clip-path="url(#%s)">' % clip)
+    for drop, c in ((7, STONE_DARK), (4.4, STONE), (2, FILL_MID)):
+        # Each band is the rim's own far edge, let down into the hole.
+        lip = [(x, y) for x, y in rim if y <= cy + 0.1]
+        lip.sort()
+        parts.append('<polygon points="%s" fill="%s"/>'
+                     % (_pts([(x, y - 3) for x, y in lip] + [(x, y + drop + rng.uniform(-0.6, 0.6)) for x, y in reversed(lip)]), c))
+    for _ in range(11):
+        x = cx + rng.uniform(-0.8, 0.8) * rx
+        y = cy - ry * math.sqrt(max(0, 1 - ((x - cx) / rx) ** 2))
+        parts.append('<path d="M%.1f,%.1f v%.1f" stroke="%s" stroke-width="0.7" opacity="0.7"/>' % (x, y + 0.5, rng.uniform(3, 7), INK))
+    wet = rng.random() < 0.5
+    if wet:
+        x = cx + rng.uniform(-8, 8)
+        y = cy - ry * math.sqrt(max(0, 1 - ((x - cx) / rx) ** 2))
+        parts.append('<path d="M%.1f,%.1f q1,7 0,16" stroke="#a9ccd8" stroke-width="2.4"/>' % (x, y - 1))
+        parts.append('<path d="M%.1f,%.1f q1,7 0,16" stroke="#ffffff" stroke-width="0.8" opacity="0.8"/>' % (x - 0.5, y - 1))
+    parts.append('</g>')
+    parts.append('<polygon points="%s" stroke="%s" stroke-width="1.4"/>' % (_pts(rim), INK))
+    for _ in range(5):
+        a = rng.uniform(0.15, math.pi - 0.15)
+        x0, y0 = cx + math.cos(a) * rx * 1.04, cy + math.sin(a) * ry * 1.08
+        parts.append('<path d="M%.1f,%.1f l%.1f,%.1f l%.1f,%.1f" stroke="%s" stroke-width="0.8" opacity="0.8"/>'
+                     % (x0, y0, math.cos(a) * 2.6, 1.8, rng.uniform(-1.6, 1.6), 1.8, INK_SOFT))
+    for _ in range(rng.randint(2, 3)):
+        x = rng.choice((rng.uniform(4, 12), rng.uniform(42, 50)))
+        parts.append('<path d="M%.1f,30 v-3" stroke="%s" stroke-width="1"/>' % (x, TRUNK))
+        parts.append('<circle cx="%.1f" cy="25" r="2.8" fill="%s" stroke="%s" stroke-width="0.8"/>' % (x, LEAF, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def battlefield(rng):
+    w, h = 58, 36
+    base = h - 4
+    tinct = rng.sample(TINCTURE[:4], 2)
+    parts = ['<path d="M2,%d Q14,%d 28,%d Q44,%d 56,%d Q44,%d 28,%d Q12,%d 2,%d Z" fill="%s" opacity="0.75"/>'
+             % (base, base - 6, base - 5, base - 7, base, base + 3, base + 2, base + 3, base, EARTH)]
+    # What is left of it: one standard still up and one down, spears and
+    # arrows where they fell, a shield, and the crows.
+    x = rng.uniform(19, 25)
+    lean = rng.uniform(2, 5)
+    parts.append('<path d="M%.1f,%d L%.1f,4" stroke="%s" stroke-width="1.6"/>' % (x, base - 1, x + lean, INK))
+    tx = x + lean
+    parts.append('<path d="M%.1f,5 q6,-2 9,1 q3,1 6,-1 l-2.5,4.5 l3,4 q-4,1.6 -7,0 q-4,-2 -9.6,0.4 Z" fill="%s" stroke="%s" stroke-width="1"/>' % (tx, tinct[0], INK))
+    parts.append('<path d="M%.1f,9.5 q7,-2 12,0" stroke="%s" stroke-width="1.4"/>' % (tx + 0.5, METAL[rng.randrange(2)]))
+    for _ in range(rng.randint(4, 6)):
+        sx = rng.uniform(7, 51)
+        a = rng.uniform(-0.6, 0.6)
+        ln = rng.uniform(8, 14)
+        ex, ey = sx + math.sin(a) * ln, base - 1 - math.cos(a) * ln
+        parts.append('<path d="M%.1f,%d L%.1f,%.1f" stroke="%s" stroke-width="1.1"/>' % (sx, base - 1, ex, ey, TRUNK))
+        # Fletched at the top: it went in by the point.
+        fx, fy = ex + (sx - ex) * 0.3, ey + (base - 1 - ey) * 0.3
+        parts.append('<path d="M%.1f,%.1f L%.1f,%.1f" stroke="%s" stroke-width="3.6" stroke-linecap="butt"/>' % (ex, ey, fx, fy, INK))
+        parts.append('<path d="M%.1f,%.1f L%.1f,%.1f" stroke="%s" stroke-width="2" stroke-linecap="butt"/>'
+                     % (ex + (fx - ex) * 0.12, ey + (fy - ey) * 0.12, ex + (fx - ex) * 0.88, ey + (fy - ey) * 0.88, FILL_LIGHT))
+    sx = rng.uniform(34, 44)
+    parts.append('<g transform="translate(%.1f %d) rotate(%.0f)">' % (sx, base - 3, rng.uniform(-30, 30)))
+    parts.append('<path d="M-4.4,-5 H4.4 V0 Q4,4.4 0,6 Q-4,4.4 -4.4,0 Z" fill="%s" stroke="%s" stroke-width="1.1"/>' % (tinct[1], INK))
+    parts.append('<path d="M0,-5 V6 M-4.4,-0.6 H4.4" stroke="%s" stroke-width="1.2"/></g>' % METAL[1])
+    bx = rng.uniform(9, 14)
+    parts.append('<circle cx="%.1f" cy="%d" r="2.4" fill="%s" stroke="%s" stroke-width="0.8"/>' % (bx, base - 1, BONE, INK))
+    parts.append('<circle cx="%.1f" cy="%.1f" r="0.6" fill="%s"/><circle cx="%.1f" cy="%.1f" r="0.6" fill="%s"/>'
+                 % (bx - 0.8, base - 1.2, INK, bx + 0.9, base - 1.2, INK))
+    parts.append('<path d="M%.1f,%d l7,1.4 M%.1f,%d l6,-1.6" stroke="%s" stroke-width="1.5"/>' % (bx + 4, base, bx + 4, base + 2, BONE))
+    # Clear of the standard, or they read as a tear in it.
+    for cx, cy in rng.sample([(51, 5), (49, 16), (8, 7), (13, 14)], rng.randint(2, 3)):
+        cx, cy = cx + rng.uniform(-2, 2), cy + rng.uniform(-1.5, 1.5)
+        parts.append('<path d="M%.1f,%.1f q1.6,-2.2 3,0 q1.4,-2.2 3,0" stroke="%s" stroke-width="1.1"/>' % (cx - 3, cy, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def hamlet(rng):
+    w, h = 50, 34
+    base = h - 5
+    parts = ['<path d="M2,%d Q25,%d 48,%d" stroke="%s" stroke-width="1.1" opacity="0.7"/>' % (base + 1, base + 3, base, INK)]
+    # Two or three thatched cots and a tree: smaller than the village, and
+    # thatch where the village has tiles, so the two are told apart at a glance.
+    spots = [(6, 11, 8), (31, 12, 8)]
+    if rng.random() < 0.4:
+        spots.insert(0, (19, 10, 7))
+    for k, (x, bw, bh) in enumerate(spots):
+        y = base - bh - (4 if len(spots) == 3 and k == 0 else 0)
+        parts.append('<rect x="%d" y="%d" width="%d" height="%d" fill="%s" stroke="%s" stroke-width="1.1"/>' % (x, y, bw, bh, FILL_LIGHT, INK))
+        rh = rng.uniform(7, 9)
+        parts.append('<path d="M%.1f,%.1f Q%.1f,%.1f %.1f,%.1f Q%.1f,%.1f %.1f,%.1f Q%.1f,%.1f %.1f,%.1f Z" fill="%s" stroke="%s" stroke-width="1.1"/>'
+                     % (x - 2.5, y + 2, x + bw * 0.15, y - rh * 0.7, x + bw / 2, y - rh, x + bw * 0.85, y - rh * 0.7,
+                        x + bw + 2.5, y + 2, x + bw / 2, y + 0.4, x - 2.5, y + 2, SKEP, INK))
+        for j in range(4):
+            sx = x + bw * (0.1 + 0.26 * j)
+            parts.append('<path d="M%.1f,%.1f l%.1f,-4" stroke="%s" stroke-width="0.7" opacity="0.8"/>' % (sx, y + 0.4, (x + bw / 2 - sx) * 0.3, SKEP_DARK))
+        parts.append('<rect x="%.1f" y="%.1f" width="3" height="%.1f" fill="%s"/>' % (x + bw * rng.uniform(0.2, 0.55), y + bh - 5, 5, INK_SOFT))
+    sx, sw, sh = rng.choice(spots)
+    top = base - sh - 8 - (4 if len(spots) == 3 and sx == 19 else 0)
+    parts.append('<path d="M%.1f,%.1f q-2.6,-3 0.6,-5 q2.4,-2 0,-5" stroke="%s" stroke-width="1.1" opacity="0.65"/>' % (sx + sw / 2, top - 0.5, INK_SOFT))
+    tx = rng.choice((25, 46)) if len(spots) == 2 else 47
+    parts.append('<path d="M%d,%d v-5" stroke="%s" stroke-width="1.6"/>' % (tx, base, TRUNK))
+    parts.append('<circle cx="%d" cy="%d" r="4" fill="%s" stroke="%s" stroke-width="1"/>' % (min(tx, 45), base - 8, LEAF, INK))
+    # A bit of fence along the front.
+    fx = rng.uniform(16, 20)
+    parts.append('<path d="M%.1f,%d h13 M%.1f,%d v-4 M%.1f,%d v-4 M%.1f,%d v-4" stroke="%s" stroke-width="1"/>'
+                 % (fx, base + 0, fx + 1, base + 2, fx + 6.5, base + 2, fx + 12, base + 2, TRUNK))
+    return _svg(w, h, "".join(parts))
+
+
+def geyser(rng):
+    w, h = 44, 56
+    base = h - 5
+    tall = rng.uniform(34, 42)
+    top = base - 5 - tall
+    parts = ['<ellipse cx="22" cy="%d" rx="20" ry="4.6" fill="%s" stroke="%s" stroke-width="0.8"/>' % (base, "#a9ccd8", WATER)]
+    # The column and its plume, steam behind and water in front.
+    for _ in range(9):
+        t = rng.uniform(0, 1)
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="#b9c6ca" stroke-width="0.9"/>'
+                     % (22 + rng.uniform(-9, 9) * (1 - t * 0.5), top + 7 + t * 12, rng.uniform(4, 6.4), STEAM))
+    parts.append('<path d="M19.4,%d Q20.6,%.1f 17,%.1f Q22,%.1f 27,%.1f Q23.4,%.1f 24.6,%d Z" fill="#cfe4ea" stroke="%s" stroke-width="1"/>'
+                 % (base - 5, base - tall * 0.5, top + 8, top, top + 8, base - tall * 0.5, base - 5, WATER))
+    for dx in (-1, 1.2):
+        parts.append('<path d="M%.1f,%d L%.1f,%.1f" stroke="#ffffff" stroke-width="1" opacity="0.9"/>' % (22 + dx * 0.8, base - 7, 22 + dx, top + 8))
+    for s in (-1, 1):
+        for k in range(2):
+            x1 = 22 + s * (9 + k * 5 + rng.uniform(-1, 1))
+            parts.append('<path d="M%.1f,%.1f Q%.1f,%.1f %.1f,%.1f" stroke="%s" stroke-width="1" opacity="0.9"/>'
+                         % (22 + s * 2, top + 9 + k * 3, x1, top + 4 + k * 4, x1 + s * 1.5, top + 22 + k * 8, WATER))
+    # The cone it has built itself, terraced in sinter.
+    parts.append('<path d="M9,%d Q16,%d 18.6,%d H25.4 Q28,%d 35,%d Z" fill="%s" stroke="%s" stroke-width="1.2"/>'
+                 % (base + 1, base - 1, base - 6, base - 1, base + 1, FILL_LIGHT, INK))
+    parts.append('<path d="M13,%.1f Q22,%.1f 31,%.1f M16,%.1f Q22,%.1f 28,%.1f" stroke="%s" stroke-width="0.8" opacity="0.8"/>'
+                 % (base - 0.6, base + 1.2, base - 0.6, base - 3, base - 1.6, base - 3, AMBER))
+    for _ in range(rng.randint(3, 5)):
+        a = rng.uniform(0, math.pi * 2)
+        parts.append(_rock(rng, 22 + math.cos(a) * 17, base + math.sin(a) * 3.2, rng.uniform(1.4, 2.4), None, STONE, INK, 0.7))
+    return _svg(w, h, "".join(parts))
+
+
+def giant_bones(rng):
+    w, h = 62, 32
+    base = h - 4
+    parts = ['<path d="M2,%d Q30,%d 60,%d Q30,%d 2,%d Z" fill="%s" opacity="0.7"/>' % (base + 1, base - 5, base + 1, base + 4, base + 1, SAND)]
+    # Something enormous that died here: the ribs standing out of the ground
+    # like the timbers of a boat, the spine going under, the skull at one end.
+    n = rng.randint(5, 7)
+    flip = rng.random() < 0.5
+    inner = []
+    for k in range(n):
+        t = k / (n - 1)
+        x = 25 + t * 31
+        tall = 19 * math.sin(math.pi * (0.28 + t * 0.62)) + rng.uniform(-1, 1)
+        if rng.random() < 0.2:
+            tall *= 0.55
+        for dx, width, colour in ((4.4, 1.9, FILL_DARK), (0, 2.5, BONE)):
+            path = "M%.1f,%d q%.1f,%.1f %.1f,%.1f" % (x + dx, base, 4.5, -tall * 0.7, -1.4, -tall)
+            inner.append((dx, '<path d="%s" stroke="%s" stroke-width="%.1f"/><path d="%s" stroke="%s" stroke-width="%.1f"/>'
+                          % (path, INK, width + 1.7, path, colour, width)))
+    parts += [p for dx, p in inner if dx] + [p for dx, p in inner if not dx]
+    for k in range(5):
+        x = 20 + k * 3.2
+        parts.append('<ellipse cx="%.1f" cy="%.1f" rx="2.2" ry="1.7" fill="%s" stroke="%s" stroke-width="0.8"/>' % (x, base - 3 + k * 0.5, BONE, INK))
+    horned = rng.random() < 0.5
+    if horned:
+        parts.append('<path d="M15,%d q5,-3 4,-10" stroke="%s" stroke-width="3.6"/>' % (base - 11, INK))
+        parts.append('<path d="M15,%d q5,-3 4,-10" stroke="%s" stroke-width="2.1"/>' % (base - 11, FILL_MID))
+    parts.append('<path d="M3,%d Q2,%d 7,%d Q10,%d 15,%d Q20,%d 19,%d Q18,%d 14,%d L13,%d H5 Q2.6,%d 3,%d Z" fill="%s" stroke="%s" stroke-width="1.3"/>'
+                 % (base - 4, base - 8, base - 9, base - 14, base - 13, base - 10, base - 6, base - 2, base - 2, base, base, base - 4, BONE, INK))
+    parts.append('<ellipse cx="12.6" cy="%.1f" rx="2.3" ry="2" fill="%s"/>' % (base - 8, SHADOW))
+    parts.append('<circle cx="5.4" cy="%.1f" r="0.8" fill="%s"/>' % (base - 6, SHADOW))
+    parts.append('<path d="M4,%.1f H13 M6,%.1f v2.2 M8.4,%.1f v2.2 M10.8,%.1f v2.2" stroke="%s" stroke-width="0.8"/>' % (base - 2.6, base - 2.6, base - 2.6, base - 2.6, INK))
+    parts.append('<path d="M1,%d Q30,%d 61,%d" stroke="%s" stroke-width="1" opacity="0.6"/>' % (base + 1, base - 0, base + 1, INK))
+    body = "".join(parts)
+    if flip:
+        body = '<g transform="translate(%d 0) scale(-1 1)">%s</g>' % (w, body)
+    return _svg(w, h, body)
+
+
+def wizard_tower(rng):
+    w, h = 36, 60
+    base = h - 5
+    roof = rng.choice(("#5a4a86", "#3f5a7a", "#3f6a5c"))
+    glow = rng.choice(("#f2d98a", "#9fe0d0", "#d7a8ea"))
+    bend = rng.uniform(1.5, 3) * rng.choice((-1, 1))
+    # On its crag, built by somebody who did not hold with plumb lines: it
+    # leans one way and then the other, and the top storey is wider than it
+    # has any business to be.
+    parts = ['<path d="M3,%d L8,%d L12,%d L24,%d L28,%d L33,%d Z" fill="%s" stroke="%s" stroke-width="1.2"/>'
+             % (base + 2, base - 5, base - 8, base - 9, base - 4, base + 2, STONE_DARK, INK)]
+    parts.append('<path d="M12,%d l2,5 M20,%d l-1,6 M25,%d l1,4" stroke="%s" stroke-width="0.8" opacity="0.7"/>' % (base - 6, base - 7, base - 5, INK))
+    body = "M13,%d Q%.1f,38 %.1f,27 H%.1f Q%.1f,38 23,%d Z" % (base - 8, 13 + bend, 13.4, 22.6, 22 + bend, base - 8)
+    parts.append('<path d="%s" fill="%s" stroke="%s" stroke-width="1.2"/>' % (body, STONE, INK))
+    parts.append('<path d="M19.5,%d Q%.1f,38 19.6,27 H22.4 Q%.1f,38 22.6,%d Z" fill="%s" opacity="0.6"/>' % (base - 8.4, 19 + bend, 21.6 + bend, base - 8.4, STONE_DARK))
+    for y in (base - 13, base - 19, base - 24):
+        x = 15 + rng.uniform(0, 4)
+        parts.append('<path d="M%.1f,%d h2.6" stroke="%s" stroke-width="0.8" opacity="0.7"/>' % (x + bend * 0.5, y, INK_SOFT))
+    parts.append('<path d="M16,%d v-3.6 a2,2 0 0 1 4,0 v3.6 Z" fill="%s" stroke="%s" stroke-width="0.8"/>' % (base - 8, INK_SOFT, INK))
+    parts.append('<path d="M11,28 L9,25 V18 H27 V25 L25,28 Z" fill="%s" stroke="%s" stroke-width="1.2"/>' % (FILL_MID, INK))
+    for x in (12, 16.5, 21):
+        parts.append('<path d="M%.1f,25 v-3 a1.4,1.4 0 0 1 2.8,0 v3 Z" fill="%s" stroke="%s" stroke-width="0.8"/>' % (x, glow, INK))
+    tip = 18 + bend
+    parts.append('<path d="M6.5,18.5 Q15,14 %.1f,2.5 Q21,14 29.5,18.5 Q18,21 6.5,18.5 Z" fill="%s" stroke="%s" stroke-width="1.2"/>' % (tip, roof, INK))
+    parts.append('<path d="M20,17.6 Q21.4,12 %.1f,5 Q21.6,14 27,18 Z" fill="%s" opacity="0.5"/>' % (tip + 0.3, SHADOW))
+    parts.append('<circle cx="%.1f" cy="2.6" r="1.7" fill="%s" stroke="%s" stroke-width="0.8"/>' % (tip, glow, INK))
+    if rng.random() < 0.7:
+        s = rng.choice((-1, 1))
+        for k in range(3):
+            x, y = tip + s * (6 + k * 2.6), 5 + k * 4 + rng.uniform(-1, 1)
+            parts.append('<path d="M%.1f,%.1f v3 M%.1f,%.1f h3" stroke="%s" stroke-width="1"/>' % (x, y - 1.5, x - 1.5, y, _shade_hex(glow, -0.2)))
+    return _svg(w, h, "".join(parts))
+
+
 CATALOGUE = [
     ("mountain-peak", "Mountain", "terrain", lambda r: mountain(r, False, 1)),
     ("mountain-range", "Mountain Range", "terrain", lambda r: mountain(r, False, 3)),
@@ -5360,6 +5680,14 @@ CATALOGUE = [
     ("oasis", "Oasis", "wilds", oasis),
     ("crater", "Crater", "wilds", crater),
     ("inn", "Wayside Inn", "wilds", inn),
+    ("ziggurat", "Ziggurat", "wilds", ziggurat),
+    ("great-tree", "Great Tree", "wilds", great_tree),
+    ("sinkhole", "Sinkhole", "wilds", sinkhole),
+    ("battlefield", "Old Battlefield", "wilds", battlefield),
+    ("hamlet", "Hamlet", "wilds", hamlet),
+    ("geyser", "Geyser", "wilds", geyser),
+    ("giant-bones", "Giant's Bones", "wilds", giant_bones),
+    ("wizard-tower", "Wizard's Tower", "wilds", wizard_tower),
     ("throne", "Throne", "keep", throne),
     ("pew", "Pew", "keep", pew),
     ("lectern", "Lectern", "keep", lectern),

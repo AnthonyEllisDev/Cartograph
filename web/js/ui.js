@@ -7,6 +7,7 @@ import { app, activeLayer, emit, markDirty, on, saveSettings, scheduleAutosave,
          setActiveLayer, setToolSetting } from './app.js';
 import { LAYER_KINDS, NOTE_DEFAULTS, OBJECT_NOUNS, gridLayer, gridStepPx, groupOf, kindOf, layerGM, layerVisible, makeLayer, membersOf } from './doc.js';
 import * as hex from './hex.js';
+import { hexGrid, isHexFill } from './hexpaint.js';
 import { clearHistory, history, jumpTo, pushEntry, timeline } from './history.js';
 import { applyPreset, deletePreset, presetsFor, savePreset } from './presets.js';
 import { extensions } from './extensions.js';
@@ -1183,8 +1184,10 @@ function renderLegendProps(root, layer, set) {
   add('legendTitle', title);
   add('legendSize', field({ type: 'range', label: 'Legend size', min: 0.5, max: 2, step: 0.05,
     value: v('legendSize'), suffix: '\u00d7', commit: true }, (x) => set('legendSize', x, 'Legend size')));
-  for (const [key, label] of [['legendSymbols', 'Symbols'], ['legendLines', 'Lines, doors and windows'],
-    ['legendRegions', 'Territories']]) {
+  // Only asked about where the map has hexes to paint, or has had.
+  const hexes = hexGrid(app.doc) || app.doc.layers.some((l) => l.ops && l.ops.some(isHexFill));
+  for (const [key, label] of [...(hexes ? [['legendGround', 'Terrain, by the hex']] : []),
+    ['legendSymbols', 'Symbols'], ['legendLines', 'Lines, doors and windows'], ['legendRegions', 'Territories']]) {
     add(key, field({ type: 'toggle', label, value: v(key) }, (x) => set(key, x, 'Legend: ' + label.toLowerCase())));
   }
 
@@ -1199,7 +1202,8 @@ function renderLegendProps(root, layer, set) {
   const note = el('p', { class: 'empty', 'data-frame-note': 'legend' });
   const tell = () => {
     note.textContent = !items.length
-      ? 'Nothing on the map to list yet. Stamps, paths, doors and territories appear here as they are drawn.'
+      ? 'Nothing on the map to list yet. ' + (hexes ? 'Painted hexes, stamps' : 'Stamps')
+        + ', paths, doors and territories appear here as they are drawn.'
       : !items.some((it) => it.shown) ? 'Every line is unticked, so there is no legend to draw.'
         : !R.legendBox(layer, app.doc) ? 'There is no room for all of it here. Untick some lines, or try it smaller or in another place.'
           : 'Made from what is on the map, and kept up as that changes. Type over a name to change it here only.';

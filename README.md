@@ -69,6 +69,7 @@ web/                  the editor itself — plain ES modules, no build step
   js/rivers.js          seeded rivers run downhill over the land, the dialog
   js/dungeon.js         seeded dungeons: rooms and corridors or caverns, walls, the key
   js/rooms.js           rooms dragged out by hand: cells, the floor, the walls, doors
+  js/ground.js          which painted hexes still show, for the legend
   js/hexpaint.js        terrain painted a whole hex at a time: reading and writing the fills
   js/arms.js            coats of arms for regions: the tables, the generator, the drawing, the dialog
   js/clipboard.js       copy, cut, paste and duplicate
@@ -115,6 +116,7 @@ test/gates.mjs        57 more, for gatehouses in a city wall and the road art
 test/pathnames.mjs    53 more, for names along paths and the churchyard art
 test/scalebar.mjs     45 more, for a scale bar on the map and the mine art
 test/legend.mjs       57 more, for a legend made from the map and the shipyard art
+test/ground.mjs       51 more, for terrain in the legend and more art for the wilds
 docs/DAILY-LOG.md     what changed, day by day
 EXTENSIONS.md         how to write your own extension
 ASSETS.md             how to add your own art
@@ -723,8 +725,16 @@ of the title, the scale bar and the references, and is left off, with the panel
 saying so, when it will not fit. **The players' copy gets a legend of its own**,
 without secret doors or anything that is only on a *GM only* layer.
 
-Its limits: painted ground is not listed, because paint can be painted over and
-the map does not know what still shows; there is one legend to a map; its lines
+**On a hex crawl it lists the terrain too**, one hex of each kind of country
+[Hex paint](#hex-crawls) has laid down, above the symbols and in the texture
+picker's order, so *Pine Forest* can be renamed *The Mirkwold* in its row like
+anything else. A terrain is listed for as long as any of it shows: paint over
+its last hex, rub it out, or cover it from a layer above, and the line goes;
+undo, and it is back. A thin stroke, a glaze or a scatter across a hex does not
+count as covering it. *Terrain, by the hex* in the panel turns the sort off.
+
+Its limits: ground painted freehand is not listed, only whole hexes, because a
+brush stroke can be half painted over in ways that only the pixels know; there is one legend to a map; its lines
 cannot be put in an order of your own; and recolouring a path you have renamed
 in the legend makes it a new line with the plain name again.
 
@@ -969,6 +979,16 @@ furled sail, a ship's wheel, a deck gun on its carriage, a cargo hatch
 (sometimes with a grating off and a ladder down), a saw pit, a pitch pot over
 its coals and a timber stack.
 
+Art version 20 goes back out into the wilds, for the hex crawls: **savanna**,
+gold grass worn to red earth with flat-topped thorn trees standing apart on it,
+**mangrove swamp**, low dark trees wading on their roots along mud banks, and
+**autumn forest**, a wood turning in drifts of amber and russet, all among the
+land textures; and under *wilds* in the stamp picker, side-on and about the size
+of a hex, a ziggurat (overgrown, sometimes), a great tree with ordinary ones at
+its foot to measure it by, a sinkhole, some with a stream falling in, an old
+battlefield, a thatched hamlet, a geyser, a giant's bones and a wizard's tower,
+three variants of each.
+
 ## Adding your own art
 
 See [ASSETS.md](ASSETS.md). Short version: drop a folder of PNGs into
@@ -1048,7 +1068,13 @@ settings surviving a restart, presets round-tripping, the history panel winding
 a map back and replaying it to exactly the same pixels, the scale bar, and the
 extension host loading all three examples and rendering a custom layer kind.
 
-There are narrower scripts beside it, 1,666 assertions in all: `legend.mjs`
+There are narrower scripts beside it, 1,717 assertions in all: `ground.mjs`
+(terrain in the legend: hexes painted with the mouse, covered by every kind of
+shape, stroke, eraser and layer and uncovered again, with what only seems to
+cover them left alone; hexes cut by the edge of the map or laid on another
+grid; the players' copy; the panel; and reloading pixel-identical; then the
+savanna, mangrove and autumn-forest textures tiling and the eight new symbols
+for the wilds), `legend.mjs`
 (a legend made from the map: every route that changes what is on it, from a
 stamp put down with the mouse to a layer hidden, an undo and a redo, leaving
 the frame on screen the same as one drawn afresh; lines renamed, left out and

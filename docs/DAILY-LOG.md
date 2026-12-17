@@ -5,6 +5,88 @@ starts, so it knows what has already been done and does not do it twice.
 
 ---
 
+## 2026-12-17 -- terrain in the legend, and more art for the wilds
+
+Anthony's working copy matched `origin/main` across all 114 tracked source
+files (every one staged and compared with line endings normalised, the
+committed `.pyc` files aside). A feature day.
+
+**Baseline: green.** 1,666 of 1,666 across the forty-two suites, plus `battle`
+and `demo` with no errors, against a pristine clone on port 7871 while today's
+work went into a second clone on 7872.
+
+**Review.** `node --check` on every module, extension and test, `py_compile` on
+every Python file, the non-ASCII scan of the diff and the new files (nothing),
+the `layer.visible`/`layer.opacity` grep (only the toggles and sliders that own
+the fields, and the comment that says not to), the Origin and Host checks and
+`_refuse` in `server/http.py`. The reading was aimed at what today's feature
+touches, not the whole tree: the legend, hex paint and its tool, every kind of
+stroke and mask the paint and land layers can hold, the canvas resize. No
+defect found in the existing tree.
+
+**The feature: terrain in the legend, for hex paint.** Yesterday's legend left
+out painted ground, because paint can be painted over and the map does not know
+what still shows; on a hex crawl that is the half of the legend people look for.
+Hexographer makes a map key from the symbols a map uses, and Cartograph's own
+hexes are countable in a way free paint is not. Passed over: multi-leg measuring
+(still good, still at the desk and not on the page), listing free paint by
+reading pixels back (a whole map at every composite), elevation (as before).
+
+- New module `web/js/ground.js`. `groundShowing(doc, layers)` answers from the
+  ops, not the pixels: for each hex the hex brush filled it tests seven points
+  (the middle, brought onto the map when the edge cuts the hex, and six inside
+  the corners) against everything laid over them -- later ops on the layer,
+  paint and land layers above, a sea or a floor above. A texture is listed while
+  one point of one of its hexes shows.
+- It leans towards "still there". Only paint at 95% or more, in Normal, hides
+  what is under it, and only the solid core of a soft stroke; dabs never do. A
+  line too many does less harm than a country left out.
+- Asked at every composite, so the last answer is kept with what it was worked
+  out from, ops compared by identity; `rebuildLayer` and `setDocument` drop it.
+  About 0.2 ms to ask again with 400 strokes on the layer.
+- In `legendItems` the sort is `ground`, keys `ground:<texture>`, first in the
+  list and in the texture picker's order, through the same names, ticks and
+  players' copy as the rest. Frame field `legendGround`, **default on**: a legend
+  put on a hex map yesterday gains its terrain lines, which is the one change
+  to how a saved map draws.
+- The sample is one hex the way up its own grid has it, with the texture
+  brought down to no less than half size, or a wood and a marsh are both green.
+- The panel's *Terrain, by the hex* toggle is shown only on a map with hexes.
+- No extension API change; `API_VERSION` stays 1.
+
+Found while building it: a hex with only a sliver on the map had all seven
+points off it and was not counted; that is why the middle is brought to the
+edge.
+
+Limits (in the README too): ground painted freehand is still not listed.
+
+**Art version 20.** The hex-crawl ideas from the hand-off's list, to go with the
+legend. Textures, all `land`: `savanna` (`_savanna`), `mangrove` (*Mangrove
+Swamp*, `_mangrove`: every tree's roots before any tree's leaves) and
+`autumn-forest` (`_autumn`: neighbours turn together, in drifts). Stamps, in the
+existing `wilds` group, side-on: `ziggurat`, `great-tree`, `sinkhole`,
+`battlefield` (*Old Battlefield*), `hamlet`, `geyser`, `giant-bones`,
+`wizard-tower`. New constants `STEAM AMBER`. Redrawn after looking: the
+battlefield's arrows read as bare twigs and its crows as a tear in the
+standard; the mangroves stood in one stripe down the tile; the autumn wood was
+half bare ground. Old and new bakes at the same seed: all 564 old assets
+byte-identical; 591 at v20. The new textures render at 16, 32 and 512 px.
+`ASSETS.md` now says seventy-four textures and a hundred and eighty-one symbols.
+
+**Tests.** New suite `ground.mjs`, 51 checks (`npm run ground`): hexes painted
+with the mouse, each way of covering one and of only seeming to, the layers
+above, the players' copy, the edge of the map, another grid, the panel, reload,
+and the art. Proved against broken code two ways: with nothing ever counted as
+covering, eleven checks fail; with the kept answer never dropped, fifteen.
+Screenshots looked at: a hex crawl in eight terrains with all eight new symbols
+and the legend, in the editor and at full size; the three textures tiled; all
+24 stamp variants.
+Two full rounds of all forty-three suites after the last change to the code,
+back to back: both green and identical, 1,717 of 1,717, plus `battle` and
+`demo` with no errors.
+
+---
+
 ## 2026-12-16 -- a legend made from the map, and the shipyard art
 
 Anthony's working copy matched `origin/main` across all 113 tracked source

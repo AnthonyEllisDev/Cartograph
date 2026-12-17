@@ -485,6 +485,27 @@ TERRAINS = {
         stops=[(196, 182, 150), (216, 204, 174), (232, 222, 196)],
         seam=(134, 116, 84), stitch=(112, 92, 62), cloths=3,
         grain=[(26, (164, 142, 102), 0.12, 2.0, 6.0)]),
+    # Three more countries for a hex crawl, from as high up as the first ones.
+    # Added 2026-12-17 (art version 20), with terrain in the legend.
+    "savanna": dict(
+        group="land", label="Savanna", pattern="savanna",
+        stops=[(170, 144, 76), (196, 170, 96), (216, 194, 122)],
+        green=(150, 148, 78), earth=(178, 124, 78),
+        crowns=[(98, 112, 52), (112, 122, 58), (86, 102, 52)],
+        tussocks=420, trees=26,
+        blades=[(226, 206, 138), (148, 122, 62), (204, 180, 104)]),
+    "mangrove": dict(
+        group="land", label="Mangrove Swamp", pattern="mangrove",
+        stops=[(38, 72, 70), (58, 94, 86), (88, 118, 98)],
+        mud=(104, 92, 66), root=(86, 70, 50),
+        crowns=[(46, 88, 52), (62, 104, 58), (38, 78, 56), (78, 114, 62)],
+        crowns_n=250),
+    "autumn-forest": dict(
+        group="land", label="Autumn Forest", pattern="autumn",
+        stops=[(82, 56, 32), (106, 72, 38), (126, 88, 46)],
+        crowns=[(184, 104, 40), (204, 142, 52), (162, 70, 40), (214, 172, 74),
+                (128, 116, 56), (190, 122, 44)],
+        crowns_n=680, bare=22, twig=(116, 92, 66)),
 }
 
 
@@ -2819,6 +2840,117 @@ def _sailcloth(spec, size, rng):
     return px
 
 
+def _savanna(spec, size, rng):
+    """Open grassland from a long way up: dry gold grass, greener where the
+    ground dips and worn to red earth in places, combed into tussocks, and
+    dotted about it the flat crowns of thorn trees standing well apart, each
+    with its shadow lying clear of it -- which is what says they are trees on
+    a plain and not bushes in a wood."""
+    lo, mid, hi = spec["stops"]
+    field, damp = fbm(size, 4, 5, rng), fbm(size, 3, 4, rng)
+    px = bytearray(size * size * 4)
+    for i in range(size * size):
+        v = clamp(0.5 + (field[i] - 0.5) * 1.5)
+        c = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+        c = mix_rgb(c, spec["green"], clamp((damp[i] - 0.52) * 4.0) * 0.6)
+        c = mix_rgb(c, spec["earth"], clamp((0.40 - damp[i]) * 5.0) * 0.55)
+        _put(px, i, c)
+    scale = size / 256.0
+    for _ in range(int(spec["tussocks"] * scale * scale) + 10):
+        cx, cy = rng.random() * size, rng.random() * size
+        for _ in range(rng.randint(2, 4)):
+            a = -math.pi / 2 + rng.gauss(0, 0.5)
+            ln = rng.uniform(2.5, 5.0) * max(0.6, scale)
+            x = cx + rng.uniform(-2, 2) * scale
+            _line(px, size, x, cy, x + math.cos(a) * ln, cy + math.sin(a) * ln, rng.choice(spec["blades"]), 0.5)
+    # Kept apart from each other, round the seam as well as across the tile.
+    trees = []
+    for _ in range(400):
+        if len(trees) >= int(spec["trees"] * scale * scale) + 3:
+            break
+        x, y = rng.random() * size, rng.random() * size
+        if all(math.hypot(_wrap_gap(x, u, size), _wrap_gap(y, w, size)) > 27 * scale for u, w in trees):
+            trees.append((x, y))
+    for x, y in trees:
+        r = rng.uniform(5.5, 9.5) * max(0.5, scale)
+        c = rng.choice(spec["crowns"])
+        _blob(px, size, x + r * 0.75, y + r * 0.85, r, (84, 68, 38), 0.5, 0.35)
+        for k in range(5):
+            a = k * 2 * math.pi / 5 + rng.uniform(-0.4, 0.4)
+            bx, by = x + math.cos(a) * r * 0.45, y + math.sin(a) * r * 0.4
+            _blob(px, size, bx, by, r * 0.62, _shade(c, rng.uniform(-0.14, 0.06)), 0.95, 0.25)
+        _blob(px, size, x - r * 0.3, y - r * 0.3, r * 0.5, _shade(c, 0.3), 0.55, 0.7)
+    return px
+
+
+def _mangrove(spec, size, rng):
+    """A mangrove coast: still green water and mud banks with low dark trees
+    wading in it, their roots arching out all round them into the water, so
+    the channels between wander and never quite close."""
+    lo, mid, hi = spec["stops"]
+    field, bank = fbm(size, 5, 4, rng), fbm(size, 7, 3, rng)
+    px = bytearray(size * size * 4)
+    for i in range(size * size):
+        v = clamp(0.5 + (field[i] - 0.5) * 1.4)
+        c = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+        _put(px, i, mix_rgb(c, spec["mud"], clamp((bank[i] - 0.50) * 7.0) * 0.7))
+    scale = size / 256.0
+    crowns = []
+    for _ in range(int(spec["crowns_n"] * scale * scale) + 8):
+        x, y = rng.random() * size, rng.random() * size
+        if bank[(int(y) % size) * size + int(x) % size] > 0.45:
+            crowns.append((x, y, rng.uniform(5.0, 10.0) * max(0.5, scale), rng.choice(spec["crowns"])))
+    # Every tree's roots before any tree's leaves, or a root lies on a crown.
+    for x, y, r, _ in crowns:
+        for k in range(9):
+            a = k * 2 * math.pi / 9 + rng.uniform(-0.25, 0.25)
+            ln = r * rng.uniform(1.25, 1.65)
+            x1, y1 = x + math.cos(a) * ln, y + math.sin(a) * ln
+            _line(px, size, x, y + 1, x1, y1 + 1, _shade(lo, -0.4), 0.5)
+            _line(px, size, x, y, x1, y1, spec["root"], 0.9)
+    for x, y, r, c in crowns:
+        _blob(px, size, x + r * 0.2, y + r * 0.3, r, _shade(lo, -0.4), 0.55, 0.4)
+        _blob(px, size, x, y, r * 0.86, c, 0.9, 0.35)
+        _blob(px, size, x - r * 0.3, y - r * 0.3, r * 0.4, _shade(c, 0.28), 0.5, 0.7)
+    return px
+
+
+def _autumn(spec, size, rng):
+    """The broadleaf wood in its turn: crowns shoulder to shoulder in amber,
+    russet and gold with a few still green, and here and there a tree already
+    bare, its branches grey over the fallen leaves."""
+    lo, mid, hi = spec["stops"]
+    field, turn = fbm(size, 6, 4, rng), fbm(size, 3, 3, rng)
+    px = bytearray(size * size * 4)
+    for i in range(size * size):
+        v = clamp(0.5 + (field[i] - 0.5) * 1.6)
+        _put(px, i, mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0))
+    scale = size / 256.0
+    n = len(spec["crowns"])
+    for _ in range(int(spec["crowns_n"] * scale * scale) + 4):
+        x, y = rng.random() * size, rng.random() * size
+        r = rng.uniform(5.0, 11.0) * max(0.5, scale)
+        # Neighbours tend to turn together, so the wood is in drifts of colour
+        # rather than evenly speckled.
+        v = turn[(int(y) % size) * size + int(x) % size]
+        c = spec["crowns"][int(clamp(0.5 + (v - 0.5) * 2.4 + rng.gauss(0, 0.16), 0.0, 0.999) * n)]
+        c = _shade(c, rng.uniform(-0.1, 0.08))
+        _blob(px, size, x + r * 0.25, y + r * 0.4, r, _shade(lo, -0.4), 0.6, 0.4)
+        _blob(px, size, x, y, r * 0.88, c, 0.88, 0.35)
+        _blob(px, size, x - r * 0.3, y - r * 0.3, r * 0.42, _shade(c, 0.28), 0.5, 0.7)
+    for _ in range(int(spec["bare"] * scale * scale) + 1):
+        x, y = rng.random() * size, rng.random() * size
+        r = rng.uniform(5.0, 8.0) * max(0.5, scale)
+        _blob(px, size, x, y, r * 1.1, lo, 0.75, 0.6)
+        for k in range(7):
+            a = k * 2 * math.pi / 7 + rng.uniform(-0.3, 0.3)
+            x1, y1 = x + math.cos(a) * r * 0.6, y + math.sin(a) * r * 0.6
+            _line(px, size, x, y, x1, y1, spec["twig"], 0.9)
+            for s in (-0.45, 0.45):
+                _line(px, size, x1, y1, x1 + math.cos(a + s) * r * 0.5, y1 + math.sin(a + s) * r * 0.5, spec["twig"], 0.75)
+    return px
+
+
 PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava": _lava,
             "brick": _brick, "carpet": _carpet, "marble": _marble,
             "ashlar": _ashlar, "straw": _straw, "ice": _ice,
@@ -2835,7 +2967,8 @@ PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava
             "rushmat": _rushmat, "leaves": _leaves, "saltflat": _saltflat,
             "ledger": _ledger, "moss": _moss, "bones": _bones,
             "hewn": _hewn, "vein": _vein, "coal": _coal,
-            "deck": _deck, "shavings": _shavings, "sailcloth": _sailcloth}
+            "deck": _deck, "shavings": _shavings, "sailcloth": _sailcloth,
+            "savanna": _savanna, "mangrove": _mangrove, "autumn": _autumn}
 
 
 def render(name, size, seed):
