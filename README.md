@@ -117,6 +117,7 @@ test/pathnames.mjs    53 more, for names along paths and the churchyard art
 test/scalebar.mjs     45 more, for a scale bar on the map and the mine art
 test/legend.mjs       57 more, for a legend made from the map and the shipyard art
 test/ground.mjs       51 more, for terrain in the legend and more art for the wilds
+test/routes.mjs       43 more, for routes in legs and days and the art for the long road
 docs/DAILY-LOG.md     what changed, day by day
 EXTENSIONS.md         how to write your own extension
 ASSETS.md             how to add your own art
@@ -410,6 +411,29 @@ with one texture. **Shape** draws rectangles and ellipses, snapped to the grid
 if you want them to be. **Soften** blurs whatever is under it, for taking the
 hard edge off a coastline or a texture join. **Measure** reads out a distance in
 the map's own units and stays on screen until you press Esc.
+
+**A route, in legs and in days.** A journey is never one straight line, so the
+Measure tool measures routes: drag for the first leg as before, then click to
+add a stop from where the route ends -- round the hills, over the pass, along
+the coast road. Each stop shows the running total, and the end shows the whole
+and how many legs it took; on a hex map each leg counts its hexes and shades
+them, so a dog-leg of three and four hexes is seven, not the five between its
+ends. Backspace takes the last stop off, Esc clears the route, and a fresh drag
+starts another. Set *A day's travel* under *Scale* in the Map panel (in the
+map's own units) and every route is read in days as well: *115 mi · 2 legs ·
+5.7 days*. Left empty, a scale bar's day is used, and the panel says so.
+Measuring changes nothing on the map, so none of it is in the history; the day
+is saved with the map.
+
+**The length of a path.** Hold a road, river or wall with Select and the panel
+says how long it is, along the line as drawn -- a river from point to point,
+a road round its curves -- and, with a day's travel set, how many days it is
+on foot. It changes as you reshape the path.
+
+Limits: a route is not saved and is not drawn on an export (draw it as a
+path, which then reports its own length); every leg moves at the same pace,
+so a day in the mountains is a day on the plain -- hex paint now knows which
+country each hex is, which is where terrain costs would come from.
 
 Whichever tool is selected, the panel says in words which layer it is about to
 draw on — and offers to select that layer, or to make one, if the tool cannot
@@ -989,6 +1013,17 @@ its foot to measure it by, a sinkhole, some with a stream falling in, an old
 battlefield, a thatched hamlet, a geyser, a giant's bones and a wizard's tower,
 three variants of each.
 
+Art version 21 is for the long road across a hex crawl: **steppe**, short grass
+combed one way by the wind, with low shrubs and grey stones, a **glacier**,
+blue-white ice carrying a stripe of moraine with a field of crevasses opening
+across the flow, and **canyon country**, a warm plateau cut by winding gorges
+with one wall in the sun and one in shadow and water at the bottom, all among
+the land textures; and under *wilds* in the stamp picker, side-on, a caravan of
+pack camels, a mountain pass with the road zigzagging up to the saddle, a ford
+with its stones showing and a signpost on the bank, a waymark cairn, a rope
+bridge slung over a gorge, a walled caravanserai, a grassed-over hill fort and
+a camp of round felt tents with a horse-tail standard, three variants of each.
+
 ## Adding your own art
 
 See [ASSETS.md](ASSETS.md). Short version: drop a folder of PNGs into
@@ -1068,7 +1103,15 @@ settings surviving a restart, presets round-tripping, the history panel winding
 a map back and replaying it to exactly the same pixels, the scale bar, and the
 extension host loading all three examples and rendering a custom layer kind.
 
-There are narrower scripts beside it, 1,717 assertions in all: `ground.mjs`
+There are narrower scripts beside it, 1,760 assertions in all: `routes.mjs`
+(routes in the Measure tool, driven with the mouse: a drag as one leg saying
+what it always said, clicks adding stops with the total the legs added up and
+a running total at each, a double click, Backspace, Esc and a fresh drag;
+the day's travel on the map, emptied, refused when negative, taken from a
+scale bar when the map has none and saved with the map; hex legs counted and
+shaded end to end; a held river's and a held road's length along the line as
+drawn, and after reshaping; then the steppe, glacier and canyon textures
+tiling and the eight symbols for the long road), `ground.mjs`
 (terrain in the legend: hexes painted with the mouse, covered by every kind of
 shape, stroke, eraser and layer and uncovered again, with what only seems to
 cover them left alone; hexes cut by the edge of the map or laid on another

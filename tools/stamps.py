@@ -5570,6 +5570,294 @@ def wizard_tower(rng):
     return _svg(w, h, "".join(parts))
 
 
+# --------------------------------------------------------------- the long road
+#
+# Side-on again, at the size of one hex: the stops and the obstacles on a long
+# journey, for a map whose routes are now counted in days. Added 2026-12-18
+# (art version 21).
+
+CAMEL = "#c49a62"
+CAMEL_DARK = "#94703e"
+FELT = "#e6dcc6"
+FELT_DARK = "#b8ab90"
+
+
+def _camel(x, base, s, load, flip=1):
+    """One pack camel, walking: a hump, a long neck carried forward, and a
+    bundle slung either side of the hump."""
+    def X(v):
+        return x + v * s * flip
+    def Y(v):
+        return base - v * s
+    legs = "".join('<path d="M%.1f,%.1f L%.1f,%.1f" stroke="%s" stroke-width="%.1f"/>'
+                   % (X(a), Y(7), X(a + d), Y(0), INK, 1.1 * s) for a, d in ((-4, -1), (-2.6, 0.8), (3, -0.6), (4.4, 1)))
+    body = ("M%.1f,%.1f Q%.1f,%.1f %.1f,%.1f Q%.1f,%.1f %.1f,%.1f Q%.1f,%.1f %.1f,%.1f L%.1f,%.1f Q%.1f,%.1f %.1f,%.1f Q%.1f,%.1f %.1f,%.1f Z"
+            % (X(-5.5), Y(7), X(-6), Y(11), X(-2), Y(13.5), X(1), Y(15.5), X(4), Y(12),
+               X(6.4), Y(10.5), X(7.4), Y(13), X(9), Y(16.5), X(11.2), Y(16.6), X(11.4), Y(15), X(9.2), Y(12), X(6.4), Y(7)))
+    parts = [legs, '<path d="%s" fill="%s" stroke="%s" stroke-width="%.1f"/>' % (body, CAMEL, INK, 0.9 * s)]
+    parts.append('<path d="M%.1f,%.1f q%.1f,%.1f %.1f,%.1f" stroke="%s" stroke-width="%.1f" opacity="0.7"/>'
+                 % (X(-4.6), Y(8.2), 4 * s * flip, 1.2 * s, 9 * s * flip, 0, CAMEL_DARK, 0.9 * s))
+    if load:
+        parts.append('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="%.1f" fill="%s" stroke="%s" stroke-width="%.1f"/>'
+                     % (min(X(-3.6), X(1.8)), Y(12.5), 5.4 * s, 4.6 * s, 1 * s, load, INK, 0.8 * s))
+    return "".join(parts)
+
+
+def caravan(rng):
+    w, h = 62, 30
+    base = h - 4
+    flip = rng.choice((1, -1))
+    n = rng.choice((3, 3, 4))
+    loads = [rng.choice((HEMP, "#8c4a3a", "#3f5a7a", FELT_DARK, "#6b7a3a")) for _ in range(n)]
+    parts = ['<path d="M2,%d Q31,%d 60,%d" stroke="%s" stroke-width="1" opacity="0.6"/>' % (base + 1, base - 1, base + 1, INK)]
+    # Strung nose to tail, each a little smaller as the line goes off, which is
+    # all the perspective a side-on symbol needs.
+    step = 52.0 / n
+    for k in range(n):
+        s = 1.0 - k * 0.06
+        x = (8 + k * step) if flip == 1 else (54 - k * step)
+        parts.append(_camel(x, base, s, loads[k], flip))
+    # The lead rope.
+    for k in range(n - 1):
+        a = (8 + k * step + 9.5) if flip == 1 else (54 - k * step - 9.5)
+        b = (8 + (k + 1) * step - 5) if flip == 1 else (54 - (k + 1) * step + 5)
+        parts.append('<path d="M%.1f,%.1f Q%.1f,%.1f %.1f,%.1f" stroke="%s" stroke-width="0.6"/>'
+                     % (a, base - 15, (a + b) / 2, base - 9, b, base - 10, INK_SOFT))
+    return _svg(w, h, "".join(parts))
+
+
+def mountain_pass(rng):
+    w, h = 64, 46
+    base = h - 3
+    lh, rh = rng.uniform(32, 40), rng.uniform(30, 38)
+    notch = rng.uniform(20, 24)
+    parts = []
+    # Two shoulders of one range with the saddle between them, and the road
+    # going over it in zigzags: the notch is the symbol.
+    left = [(1, base), (9, base - lh * 0.55), (17, base - lh), (24, base - notch - 3), (32, base - notch)]
+    right = [(32, base - notch), (40, base - notch - 4), (47, base - rh), (55, base - rh * 0.5), (63, base)]
+    poly = left + right[1:]
+    parts.append('<polygon points="%s" fill="%s" stroke="%s" stroke-width="1.3"/>' % (_pts(poly), FILL_MID, INK))
+    for peak, side in (((17, base - lh), (24, base - notch - 3)), ((47, base - rh), (55, base - rh * 0.5))):
+        shade = [peak, side, (side[0] + 3, base), (peak[0] + 1, base)]
+        parts.append('<polygon points="%s" fill="%s" opacity="0.8"/>' % (_pts(shade), FILL_DARK))
+        parts.append(_hatch(shade, 2.6, math.pi / 2.6, INK_SOFT, 0.6, 0.4))
+    for px_, py_ in ((17, base - lh), (47, base - rh)):
+        cap = [(px_ - 4.5, py_ + 6), (px_, py_), (px_ + 4.2, py_ + 5.5), (px_ + 1.5, py_ + 4), (px_ - 1.5, py_ + 5)]
+        parts.append('<polygon points="%s" fill="%s" stroke="%s" stroke-width="0.8"/>' % (_pts(cap), SNOW, INK))
+    road = [(22, base), (36, base - 5), (26, base - 9), (37, base - 13), (29, base - 17), (32, base - notch)]
+    parts.append('<polyline points="%s" stroke="%s" stroke-width="2.4"/>' % (_pts(road), INK))
+    parts.append('<polyline points="%s" stroke="%s" stroke-width="1.2"/>' % (_pts(road), SAND))
+    if rng.random() < 0.6:
+        # A shelter or a cairn at the top, where the road crests.
+        parts.append('<path d="M29.4,%.1f v-3 l2.6,-2.4 l2.6,2.4 v3 Z" fill="%s" stroke="%s" stroke-width="0.8"/>'
+                     % (base - notch, STONE, INK))
+    parts.append('<polyline points="%s" stroke="%s" stroke-width="1.3"/>' % (_pts(poly), INK))
+    return _svg(w, h, "".join(parts))
+
+
+def ford(rng):
+    w, h = 56, 32
+    cy = 15
+    parts = []
+    # A river seen from the side of the map, wide and shallow where the road
+    # goes into it on one bank and comes out on the other, with stones showing
+    # through and the water broken white over them.
+    bank = '<path d="M1,%.1f Q14,%.1f 28,%.1f T55,%.1f" stroke="%s" stroke-width="1.1"/>'
+    parts.append('<path d="M1,%.1f Q14,%.1f 28,%.1f T55,%.1f L55,%.1f Q42,%.1f 28,%.1f T1,%.1f Z" fill="%s"/>'
+                 % (cy - 6, cy - 8, cy - 6, cy - 5, cy + 6, cy + 8, cy + 6, cy + 6, RIVER))
+    parts.append('<path d="M1,%.1f Q14,%.1f 28,%.1f T55,%.1f" stroke="%s" stroke-width="2.2" opacity="0.5"/>' % (cy - 1, cy - 3, cy - 1, cy, RIVER_DEEP))
+    parts.append(bank % (cy - 6, cy - 8, cy - 6, cy - 5, INK))
+    parts.append('<path d="M1,%.1f Q14,%.1f 28,%.1f T55,%.1f" stroke="%s" stroke-width="1.1"/>' % (cy + 6, cy + 4, cy + 6, cy + 7, INK))
+    road = '<path d="M%.1f,0 L%.1f,%.1f M%.1f,%.1f L%.1f,%d" stroke="%s" stroke-width="%.1f"/>'
+    x0, x1 = 24 + rng.uniform(-3, 3), 30 + rng.uniform(-3, 3)
+    for width, colour in ((5.2, INK), (3.4, SAND)):
+        parts.append(road % (x0 - 3, x0, cy - 6.6, x1, cy + 6.6, x1 + 3, h, colour, width))
+    for k in range(rng.randint(5, 7)):
+        t = (k + 0.5) / 6.5
+        x = x0 + (x1 - x0) * t + rng.uniform(-3, 3)
+        y = cy - 5 + 10 * t
+        parts.append('<ellipse cx="%.1f" cy="%.1f" rx="%.1f" ry="1" fill="%s" stroke="%s" stroke-width="0.6"/>'
+                     % (x, y, rng.uniform(1.2, 2), STONE, INK))
+        parts.append('<path d="M%.1f,%.1f q1.5,-1 3,0" stroke="%s" stroke-width="0.7"/>' % (x + 1.5, y + 0.4, SEA_FOAM))
+    for k in range(4):
+        x = rng.choice((rng.uniform(5, 18), rng.uniform(38, 51)))
+        parts.append(_ripple(x, cy + rng.uniform(-3, 3), 3, 0.8, 0.6))
+    if rng.random() < 0.5:
+        # A post on the far bank with its board pointing across: the board's
+        # point is what keeps it from reading as a grave.
+        x = x1 + 9
+        parts.append('<path d="M%.1f,%.1f v-9" stroke="%s" stroke-width="1.1"/>' % (x, cy + 9, INK))
+        parts.append('<polygon points="%s" fill="%s" stroke="%s" stroke-width="0.7"/>'
+                     % (_pts([(x - 0.5, cy - 1.6), (x + 5, cy - 1.6), (x + 7, cy), (x + 5, cy + 1.6), (x - 0.5, cy + 1.6)]), WOOD_LIGHT, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def cairn(rng):
+    w, h = 26, 34
+    base = h - 3
+    parts = ['<path d="M1,%d h24" stroke="%s" stroke-width="1" opacity="0.6"/>' % (base, INK)]
+    # Stones piled to show the way, each set down on the ones below so the
+    # heap narrows to a point; a big one at the foot, a flat one near the top.
+    y, half = base, 10.0
+    rows = rng.randint(5, 7)
+    for r in range(rows):
+        n = max(1, int(round(half / 4.2)))
+        th = rng.uniform(3.6, 5.0) * (1 - r * 0.05)
+        for k in range(n):
+            cx = 13 - half + (k + 0.5) * (2 * half / n) + rng.uniform(-0.8, 0.8)
+            rx = half / n + rng.uniform(0.2, 0.9)
+            fill = rng.choice((STONE, STONE, STONE_LIGHT, STONE_DARK))
+            parts.append('<ellipse cx="%.1f" cy="%.1f" rx="%.1f" ry="%.1f" fill="%s" stroke="%s" stroke-width="0.9"/>'
+                         % (cx, y - th / 2, rx, th / 2 + 0.2, fill, INK))
+        y -= th * 0.85
+        half *= rng.uniform(0.7, 0.8)
+    parts.append('<ellipse cx="13" cy="%.1f" rx="2.2" ry="1.8" fill="%s" stroke="%s" stroke-width="0.9"/>' % (y - 1, STONE_LIGHT, INK))
+    if rng.random() < 0.4:
+        parts.append('<path d="M13,%.1f v-6 l5,1.6 l-5,1.6" fill="%s" stroke="%s" stroke-width="0.8"/>' % (y - 2.5, "#b0372c", INK))
+    return _svg(w, h, "".join(parts))
+
+
+def rope_bridge(rng):
+    w, h = 64, 40
+    top = 12
+    parts = []
+    # A gorge in section: two cliff edges and the drop between them, with the
+    # bridge slung across in a long sag. The sag is what says rope.
+    lw, rw = rng.uniform(14, 17), rng.uniform(14, 17)
+    lc = [(0, top), (lw, top), (lw - 2, top + 8), (lw + 1, top + 16), (lw - 1, h), (0, h)]
+    rc = [(64, top + 2), (64 - rw, top + 2), (66 - rw, top + 10), (63 - rw, top + 19), (65 - rw, h), (64, h)]
+    # The far wall of the gorge, going down into the dark: lit at the top,
+    # shadowed below, so the drop has depth and is not a hole in the paper.
+    parts.append('<rect x="%.1f" y="%d" width="%.1f" height="%d" fill="%s"/>' % (lw - 2, top + 2, 68 - rw - lw, h - top, CAVE_LIGHT))
+    parts.append('<rect x="%.1f" y="%d" width="%.1f" height="%d" fill="%s"/>' % (lw - 2, top + 9, 68 - rw - lw, h - top - 7, CAVE))
+    parts.append('<rect x="%.1f" y="%d" width="%.1f" height="%d" fill="%s"/>' % (lw - 2, top + 17, 68 - rw - lw, h - top - 15, CAVE_DARK))
+    for k in range(4):
+        x = lw + 2 + k * (60 - rw - lw) / 4.0 + rng.uniform(0, 4)
+        parts.append('<path d="M%.1f,%d l%.1f,%.1f" stroke="%s" stroke-width="0.7" opacity="0.6"/>' % (x, top + 3, rng.uniform(-2, 2), rng.uniform(8, 16), INK))
+    parts.append('<path d="M%.1f,%d Q32,%d %.1f,%d" stroke="%s" stroke-width="2.2" opacity="0.7"/>' % (lw + 2, h - 2, h - 5, 62 - rw, h - 2, RIVER))
+    for cliff in (lc, rc):
+        parts.append('<polygon points="%s" fill="%s" stroke="%s" stroke-width="1.2"/>' % (_pts(cliff), FILL_MID, INK))
+        parts.append(_hatch(cliff, 2.8, math.pi / 2.2, INK_SOFT, 0.6, 0.35))
+    a, b = (lw - 1, top - 1), (65 - rw, top + 1)
+    sag = rng.uniform(6, 9)
+    mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + sag * 2)
+    for dy, colour, width in ((0, INK, 2.2), (0, WOOD_LIGHT, 1.1)):
+        parts.append('<path d="M%.1f,%.1f Q%.1f,%.1f %.1f,%.1f" stroke="%s" stroke-width="%.1f"/>'
+                     % (a[0], a[1] + dy, mid[0], mid[1], b[0], b[1] + dy, colour, width))
+    hand = (a[1] - 6, b[1] - 6)
+    parts.append('<path d="M%.1f,%.1f Q%.1f,%.1f %.1f,%.1f" stroke="%s" stroke-width="0.8"/>'
+                 % (a[0], hand[0], mid[0], mid[1] - 6, b[0], hand[1], ROPE))
+    for k in range(1, 10):
+        t = k / 10.0
+        x = (1 - t) ** 2 * a[0] + 2 * (1 - t) * t * mid[0] + t * t * b[0]
+        y = (1 - t) ** 2 * a[1] + 2 * (1 - t) * t * mid[1] + t * t * b[1]
+        yh = (1 - t) ** 2 * hand[0] + 2 * (1 - t) * t * (mid[1] - 6) + t * t * hand[1]
+        parts.append('<path d="M%.1f,%.1f V%.1f" stroke="%s" stroke-width="0.6"/>' % (x, y, yh, ROPE))
+    for x, y in (a, b):
+        parts.append('<path d="M%.1f,%.1f v-8" stroke="%s" stroke-width="2.4"/>' % (x, y, INK))
+        parts.append('<path d="M%.1f,%.1f v-8" stroke="%s" stroke-width="1.2"/>' % (x, y, WOOD))
+    if rng.random() < 0.35:
+        # A plank gone.
+        t = rng.uniform(0.3, 0.7)
+        x = (1 - t) ** 2 * a[0] + 2 * (1 - t) * t * mid[0] + t * t * b[0]
+        y = (1 - t) ** 2 * a[1] + 2 * (1 - t) * t * mid[1] + t * t * b[1]
+        parts.append('<path d="M%.1f,%.1f h3" stroke="%s" stroke-width="2.4"/>' % (x - 1.5, y, SHADOW))
+    return _svg(w, h, "".join(parts))
+
+
+def caravanserai(rng):
+    w, h = 60, 40
+    base = h - 3
+    parts = []
+    # A square of blank walls with towers at the corners and one great arched
+    # gate: shut up for the night, with the camels inside.
+    wall_top = base - 14
+    parts.append('<rect x="6" y="%d" width="48" height="14" fill="%s" stroke="%s" stroke-width="1.2"/>' % (wall_top, SAND, INK))
+    parts.append('<polygon points="6,%d 14,%d 46,%d 54,%d" fill="%s" stroke="%s" stroke-width="1"/>'
+                 % (wall_top, wall_top - 6, wall_top - 6, wall_top, SAND_DARK, INK))
+    for x in (2, 50):
+        parts.append('<rect x="%d" y="%d" width="8" height="%d" fill="%s" stroke="%s" stroke-width="1.2"/>' % (x, wall_top - 5, base - wall_top + 5, SAND, INK))
+        parts.append('<path d="M%d,%d h8" stroke="%s" stroke-width="1.8"/>' % (x, wall_top - 5, INK))
+        parts.append('<rect x="%d" y="%d" width="2" height="3" fill="%s"/>' % (x + 3, wall_top - 1, SHADOW))
+    gate_h = rng.uniform(10, 12)
+    parts.append('<rect x="22" y="%d" width="16" height="%d" fill="%s" stroke="%s" stroke-width="1.2"/>' % (base - 18, 18, SAND_DARK, INK))
+    parts.append('<path d="M25,%d v-%.1f a5,5 0 0 1 10,0 v%.1f Z" fill="%s" stroke="%s" stroke-width="0.9"/>'
+                 % (base, gate_h - 5, gate_h - 5, INK_SOFT if rng.random() < 0.5 else SHADOW, INK))
+    parts.append('<path d="M22,%d h16" stroke="%s" stroke-width="1.6"/>' % (base - 18, INK))
+    for x in (11, 16, 43, 48):
+        parts.append('<path d="M%d,%d v-2.4 a1.2,1.2 0 0 1 2.4,0 v2.4 Z" fill="%s"/>' % (x, wall_top + 6, SHADOW))
+    if rng.random() < 0.6:
+        # A dome showing over the wall.
+        parts.append('<path d="M38,%d a6,5 0 0 1 12,0 Z" fill="%s" stroke="%s" stroke-width="1"/>' % (wall_top - 6, rng.choice((FILL_LIGHT, "#6f9fa8")), INK))
+    for x in (rng.uniform(16, 20), rng.uniform(40, 44)):
+        parts.append('<path d="M%.1f,%d v-6" stroke="%s" stroke-width="0.9"/>' % (x, wall_top - 6, TRUNK))
+        parts.append('<path d="M%.1f,%d q-4,-1 -6,2 M%.1f,%d q4,-1 6,2 M%.1f,%d q-2,-3 -5,-3 M%.1f,%d q2,-3 5,-3"'
+                     ' stroke="%s" stroke-width="1.3"/>' % (x, wall_top - 12, x, wall_top - 12, x, wall_top - 12, x, wall_top - 12, PALM_LEAF))
+    parts.append('<path d="M1,%d h58" stroke="%s" stroke-width="1.1" opacity="0.7"/>' % (base, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def hill_fort(rng):
+    w, h = 62, 38
+    base = h - 3
+    parts = []
+    # An old fort on a hilltop, long since grassed over: the hill, two rings
+    # of bank and ditch round its crown, and a palisade on the inner ring.
+    top = base - rng.uniform(22, 26)
+    hill = "M1,%d Q12,%d 22,%.1f Q31,%.1f 40,%.1f Q50,%d 61,%d Z" % (base, base - 4, top + 6, top - 1, top + 6, base - 4, base)
+    parts.append('<path d="%s" fill="%s" stroke="%s" stroke-width="1.3"/>' % (hill, LEAF_LIGHT, INK))
+    for k, (dy, half) in enumerate(((13, 24), (6, 15))):
+        y = top + dy
+        parts.append('<path d="M%.1f,%.1f Q31,%.1f %.1f,%.1f" stroke="%s" stroke-width="2.6" opacity="0.6"/>'
+                     % (31 - half, y + 2, y - 3, 31 + half, y + 2, LEAF_DARK))
+        parts.append('<path d="M%.1f,%.1f Q31,%.1f %.1f,%.1f" stroke="%s" stroke-width="1"/>'
+                     % (31 - half, y + 0.6, y - 4.4, 31 + half, y + 0.6, INK))
+    n = rng.randint(9, 12)
+    for k in range(n):
+        x = 20 + k * 22.0 / (n - 1)
+        y = top + 4.6 - 3.5 * (1 - ((x - 31) / 12) ** 2)
+        parts.append('<path d="M%.1f,%.1f v-3.6 l0.7,-0.8 l0.7,0.8 v3.6" fill="%s" stroke="%s" stroke-width="0.6"/>' % (x - 0.7, y, WOOD, INK))
+    if rng.random() < 0.6:
+        parts.append('<rect x="28" y="%.1f" width="6" height="4.5" fill="%s" stroke="%s" stroke-width="0.8"/>' % (top - 2, WOOD_LIGHT, INK))
+        parts.append('<polygon points="27,%.1f 31,%.1f 35,%.1f" fill="%s" stroke="%s" stroke-width="0.8"/>' % (top - 2, top - 5, top - 2, HAY_DARK, INK))
+    parts.append('<path d="M10,%d q8,-6 17,-8" stroke="%s" stroke-width="1.6" opacity="0.8"/>' % (base - 1, SAND))
+    return _svg(w, h, "".join(parts))
+
+
+def nomad_camp(rng):
+    w, h = 60, 30
+    base = h - 3
+    parts = ['<path d="M1,%d h58" stroke="%s" stroke-width="1" opacity="0.6"/>' % (base, INK)]
+    # Round felt tents, a few to a family, with smoke from the middle one and
+    # the horses picketed by them -- a camp that will be somewhere else in a
+    # week, which is why it goes on a hex map at all.
+    n = rng.choice((3, 3, 4))
+    # Spaced along the ground with room at each end for a tent's whole width.
+    gap = 44.0 / n
+    xs = [9 + gap * (k + 0.5) + rng.uniform(-2, 2) for k in range(n)]
+    for x in xs:
+        r = min(gap * 0.5, rng.uniform(6, 8))
+        wall = r * 0.7
+        parts.append('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="%s" stroke="%s" stroke-width="1"/>'
+                     % (x - r, base - wall, 2 * r, wall, FELT, INK))
+        parts.append('<path d="M%.1f,%.1f Q%.1f,%.1f %.1f,%.1f Q%.1f,%.1f %.1f,%.1f Z" fill="%s" stroke="%s" stroke-width="1"/>'
+                     % (x - r - 0.6, base - wall, x - r * 0.5, base - wall - r * 0.8, x, base - wall - r * 0.85,
+                        x + r * 0.5, base - wall - r * 0.8, x + r + 0.6, base - wall, FELT_DARK, INK))
+        parts.append('<path d="M%.1f,%.1f h%.1f" stroke="%s" stroke-width="0.9" opacity="0.8"/>' % (x - r, base - wall * 0.5, 2 * r, rng.choice(("#b0372c", "#2d5896", "#3b7838"))))
+        parts.append('<rect x="%.1f" y="%.1f" width="3" height="%.1f" fill="%s" stroke="%s" stroke-width="0.7"/>' % (x - 1.5, base - wall * 0.85, wall * 0.85, "#b5813e", INK))
+    mid = xs[len(xs) // 2]
+    parts.append('<path d="M%.1f,%.1f q-2,-4 1,-8 q3,-3 0,-7" stroke="%s" stroke-width="1" opacity="0.6"/>' % (mid, base - 12, INK_SOFT))
+    if rng.random() < 0.7:
+        # A horse-tail standard planted at the edge of the camp.
+        x = rng.choice((4, 56))
+        parts.append('<path d="M%d,%d v-18" stroke="%s" stroke-width="1.1"/>' % (x, base, TRUNK))
+        parts.append('<path d="M%d,%d l1.4,-2.4 l1.4,2.4 Z" fill="%s" stroke="%s" stroke-width="0.6"/>' % (x - 1.4, base - 18, BRASS, INK))
+        parts.append('<path d="M%d,%d q-2,4 -1,8 M%d,%d q0,4 0,9 M%d,%d q2,4 1,8" stroke="%s" stroke-width="1.2"/>'
+                     % (x, base - 17, x, base - 17, x, base - 17, rng.choice((INK_SOFT, CAMEL_DARK, SNOW))))
+    return _svg(w, h, "".join(parts))
+
+
 CATALOGUE = [
     ("mountain-peak", "Mountain", "terrain", lambda r: mountain(r, False, 1)),
     ("mountain-range", "Mountain Range", "terrain", lambda r: mountain(r, False, 3)),
@@ -5752,6 +6040,14 @@ CATALOGUE = [
     ("saw-pit", "Saw Pit", "shipyard", saw_pit),
     ("pitch-pot", "Pitch Pot", "shipyard", pitch_pot),
     ("timber-stack", "Timber Stack", "shipyard", timber_stack),
+    ("caravan", "Caravan", "wilds", caravan),
+    ("mountain-pass", "Mountain Pass", "wilds", mountain_pass),
+    ("ford", "Ford", "wilds", ford),
+    ("cairn", "Waymark Cairn", "wilds", cairn),
+    ("rope-bridge", "Rope Bridge", "wilds", rope_bridge),
+    ("caravanserai", "Caravanserai", "wilds", caravanserai),
+    ("hill-fort", "Hill Fort", "wilds", hill_fort),
+    ("nomad-camp", "Nomad Camp", "wilds", nomad_camp),
 ]
 
 # Symbols drawn in three random variants, which the Stamp tool mixes so a

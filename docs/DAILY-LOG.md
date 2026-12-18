@@ -5,6 +5,103 @@ starts, so it knows what has already been done and does not do it twice.
 
 ---
 
+## 2026-12-18 -- routes in legs and days, and the art for the long road
+
+Anthony's working copy matched `origin/main` across all 116 tracked source
+files (every one staged and compared with line endings normalised, the
+committed `.pyc` files aside). A feature day.
+
+**Baseline: green.** 1,717 of 1,717 across the forty-three suites, plus
+`battle` and `demo` with no errors, against a pristine clone on port 7871
+while today's work went into a second clone on 7872.
+
+**Review.** `node --check` on every module, extension and test, `py_compile`
+on every Python file, the non-ASCII scan of the diff and the new suite
+(nothing), the `layer.visible`/`layer.opacity` grep in `render.js` (only the
+comment that says not to), the Origin and Host checks in `server/http.py`.
+The reading was aimed at what today's feature touches: the Measure tool,
+`measureBetween`, `distanceLabel` and `gridStepPx`, the frame's `dayTravel`,
+the Map and Selected panels, the path kinds' drawn course (`flattenSpline`,
+`sharpen`, `pathNameLayout`) and the `on('document')` hook that empties tool
+state when a map changes. No defect found in the existing tree. Two found in
+today's own first draft and fixed before the rounds: the press before a drag
+drew a "0 mi, 0 legs" label for a frame, and changing the scale bar's day left
+the Map panel's note about it stale.
+
+**The feature: routes in legs and days, and the length of a held path.**
+Research: Campaign Cartographer users measure "Length Along" a drawn road and
+then split it by terrain by hand; Azgaar's generator has a route opisometer and
+a ruler that extends from its end; Inkarnate's feedback board has "Distance
+Ruler" merged with "the distance of a line drawn with the path tool"; World
+Anvil and D&D Beyond users ask for waypoint routes with travel time; Redcap
+Press built a web tool for exactly that. Cartograph's Measure tool measured one
+straight line, and the 12-15 scale bar already knew what a day's travel was
+but only drew it on the frame. Passed over: terrain costs per hex (the natural
+next slice, now that hex paint knows each hex's country, but a day of its own);
+repeating or de-colliding path names; a drawbridge; elevation (as before).
+
+- `measureRoute(doc, points)` in `doc.js`: `measureBetween` leg by leg, added
+  up, zero-length legs dropped. On a hex grid each leg counts its own hexes and
+  the shaded path joins the legs end to end without counting the joints twice.
+  Returns the legs with running totals, `distance` in map units, and `days`.
+- `travelPerDay(doc)`: the map's own `scale.dayTravel`, else the first frame
+  with a `dayTravel`, else 0. One authority, read by the tool, the panel and
+  the extension API. `daysText` writes "half a day", "1 day", "2.5 days".
+- The Measure tool: a drag measures one leg as before (both old suites that
+  drag it are unchanged and pass); a click adds a stop from the end of the
+  route; Backspace takes the last stop off; Esc clears; a new drag starts
+  afresh. The overlay labels each stop with the running total and the end
+  with the whole, the leg count and the days. Not an undo step, as nothing on
+  the map changes; cleared with the rest of the tools' state when a map is
+  opened.
+- Map panel: *A day's travel* under *Scale*, stored as `scale.dayTravel` (an
+  emptied or negative box takes it off), with a note when routes are using the
+  scale bar's day instead. Saved with the map, like the rest of the scale, and
+  like the rest of the scale not an undo step.
+- Selected panel: a held path's length, *Length about 99 mi, 3.3 days at 30 mi
+  a day.*, measured along `R.pathCourse(item)` -- the line as drawn, point to
+  point for a river, round the spline for the rest. `pathNameLayout` now takes
+  its line from the same function, so the name and the length cannot be read
+  off two different lines. `R.pathLength(item)` exported beside it.
+- Extension API: `api.map.measureRoute` and `api.map.travelPerDay`, added;
+  `API_VERSION` stays 1.
+
+Limits (in the README too): a route is not saved or exported; every leg goes
+at one pace, so a day in the mountains is a day on the plain.
+
+**Art version 21.** The long road, with three hex countries from the
+hand-off's list. Textures, all `land`: `steppe` (`_steppe`: every blade combed
+by one wind, which is what tells it from a meadow), `glacier` (`_glacier`:
+flow bands, one ragged moraine to the tile, crevasses bowed down the flow in
+fields where the ice is stretched) and `canyon` (*Canyon Country*, `_canyon`:
+gorges drawn by depth from warped ridged noise, the wall towards the light in
+shadow and the other lit, water at the deepest). Stamps, in the existing
+`wilds` group, side-on: `caravan`, `mountain-pass`, `ford`, `cairn` (*Waymark
+Cairn*), `rope-bridge`, `caravanserai`, `hill-fort`, `nomad-camp`. New
+constants `CAMEL CAMEL_DARK FELT FELT_DARK` and helper `_camel`; the
+duplicate-name scan found none. Redrawn after looking: the first glacier's
+moraine was three ruled lines and its crevasses dashes, the second's were
+little boats, and at map scale the third was too busy and was thinned; the
+ford's signpost read as a grave cross until its board got a point; the rope
+bridge's gorge was a flat black hole until it had a far wall; the nomad camp
+lost a tent off its edge and had a horse nobody could read, now a horse-tail
+standard. Old and new bakes at the same seed: all 591 old assets
+byte-identical; 618 at v21. The new textures render at 16, 32 and 512 px.
+`ASSETS.md` now says seventy-seven textures and a hundred and eighty-nine
+symbols.
+
+**Tests.** New suite `routes.mjs`, 43 checks (`npm run routes`). Proved
+against broken code two ways: with the scale bar's day not consulted, the two
+fallback checks fail; with a path's length taken point to point, the road's
+check fails. Screenshots looked at: a hex route of three legs; a hex crawl
+painted in the three new countries with the eight symbols and a four-leg
+route read in days; the three textures tiled; all 24 stamp variants.
+Two full rounds of all forty-four suites after the last change to the code,
+back to back: both green and identical, 1,760 of 1,760, plus `battle` and
+`demo` with no errors.
+
+---
+
 ## 2026-12-17 -- terrain in the legend, and more art for the wilds
 
 Anthony's working copy matched `origin/main` across all 114 tracked source

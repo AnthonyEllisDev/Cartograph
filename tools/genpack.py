@@ -59,7 +59,9 @@ PACK_ID = "starter"
 #      symbols
 #  20  2026-12-17: savanna, mangrove swamp, autumn forest; eight more symbols
 #      for the wilds
-ART_VERSION = 20
+#  21  2026-12-18: steppe, glacier, canyon country; eight symbols for the
+#      long road
+ART_VERSION = 21
 
 
 def build(out_dir, seed="v1", size=256, log=print):

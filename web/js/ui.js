@@ -5,7 +5,7 @@
 import { assetsOfKind, groupNames, library, warm } from './assets.js';
 import { app, activeLayer, emit, markDirty, on, saveSettings, scheduleAutosave,
          setActiveLayer, setToolSetting } from './app.js';
-import { LAYER_KINDS, NOTE_DEFAULTS, OBJECT_NOUNS, gridLayer, gridStepPx, groupOf, kindOf, layerGM, layerVisible, makeLayer, membersOf } from './doc.js';
+import { LAYER_KINDS, NOTE_DEFAULTS, OBJECT_NOUNS, daysText, gridLayer, gridStepPx, groupOf, kindOf, layerGM, layerVisible, makeLayer, membersOf, travelPerDay } from './doc.js';
 import * as hex from './hex.js';
 import { hexGrid, isHexFill } from './hexpaint.js';
 import { clearHistory, history, jumpTo, pushEntry, timeline } from './history.js';
@@ -1123,7 +1123,12 @@ function renderFrameProps(root, layer) {
     // Empty and nought both mean no line of days; neither is an error.
     const day = field({ type: 'number', label: 'A day\'s travel (' + (app.doc.scale || {}).unit + ', 0 for none)',
       min: 0, max: 100000, step: 1, value: v('dayTravel') },
-      (x) => set('dayTravel', x > 0 ? Math.min(100000, x) : 0, 'Day\'s travel'));
+      (x) => {
+        set('dayTravel', x > 0 ? Math.min(100000, x) : 0, 'Day\'s travel');
+        // The Map panel says when routes are counting this day; another panel,
+        // so rebuilding it costs this box nothing.
+        renderMapProps();
+      });
     day.dataset.frame = 'dayTravel';
     root.appendChild(day);
     const s = R.scaleBarBox(layer, app.doc);
@@ -1444,6 +1449,26 @@ export function renderMapProps() {
     options: [['ft', 'feet'], ['m', 'metres'], ['mi', 'miles'], ['km', 'kilometres'], ['hex', 'hexes']] },
     (v) => { scale.unit = v; rescale(); }));
   root.appendChild(scaleRow);
+  // What a day on the road covers, so a route or a held path can be read in
+  // days. Left at nothing, a scale bar's day is used, so a map that already
+  // says it on its frame is not asked twice.
+  const ownDay = Number(scale.dayTravel) > 0 ? Number(scale.dayTravel) : 0;
+  const barDay = ownDay ? 0 : travelPerDay(app.doc);
+  const dayField = field({ type: 'number', label: 'A day\'s travel (' + (scale.unit || 'units') + ')',
+    min: 0, max: 100000, step: 1, value: ownDay || '' }, (v) => {
+    if (v > 0) scale.dayTravel = Math.min(100000, v); else delete scale.dayTravel;
+    markDirty(); scheduleAutosave(); R.requestDraw();
+    // Rebuilt only when the note under it comes or goes, so Tab out of the
+    // box still lands on the next one.
+    if (!!barDay !== (!(scale.dayTravel > 0) && travelPerDay(app.doc) > 0)) renderMapProps();
+    renderSelection();
+  });
+  dayField.dataset.map = 'dayTravel';
+  root.appendChild(dayField);
+  if (barDay) {
+    root.appendChild(el('p', { class: 'empty', text: 'Routes count ' + barDay + ' ' + (scale.unit || 'units')
+      + ' a day, from the scale bar. A figure here is used instead.' }));
+  }
   root.appendChild(field({ type: 'select', label: 'Snap to grid', value: app.doc.snap || 'off',
     options: [['off', 'Off'], ['grid', 'To the grid'], ['half', 'To half cells']] },
     (v) => { app.doc.snap = v; markDirty(); scheduleAutosave(); }));
@@ -1785,6 +1810,22 @@ function editObject(layer, item, key, value) {
   markDirty(); scheduleAutosave();
 }
 
+/** "Length about 34 mi, 1.4 days" for a held path: what Campaign
+ *  Cartographer calls Length Along, without drawing it a second time with
+ *  the measure tool. Read along the line as drawn (R.pathCourse), so a
+ *  winding river is as long as it looks and not as long as its points. */
+function pathLengthLine(item) {
+  const scale = app.doc.scale || {};
+  const unit = scale.unit || 'units';
+  const units = R.pathLength(item) / (gridStepPx(app.doc) || 64) * (scale.perCell || 1);
+  const n = units >= 100 ? Math.round(units) : units >= 10 ? Math.round(units * 10) / 10 : Math.round(units * 100) / 100;
+  const perDay = travelPerDay(app.doc);
+  const days = perDay > 0 ? daysText(units / perDay) : '';
+  const text = 'Length about ' + n + ' ' + (unit === 'hex' ? (n === 1 ? 'hex' : 'hexes') : unit)
+    + (days ? ', ' + days + ' at ' + perDay + ' ' + unit + ' a day' : '') + '.';
+  return el('p', { class: 'muted small', 'data-path-length': String(units), text });
+}
+
 export function renderSelection() {
   const panel = $('#panel-selection');
   const root = $('#selection-props');
@@ -1812,6 +1853,7 @@ export function renderSelection() {
       if (spec.key === 'nameAlong' && !placed) renderSelection();
     }));
   }
+  if (layer.kind === 'paths') root.appendChild(pathLengthLine(item));
   if (layer.kind === 'paths' && typeof item.nameAlong === 'number') {
     root.appendChild(el('div', { class: 'tool-actions' }, [
       el('button', { class: 'btn', text: 'Name on the straightest stretch', 'data-action': 'path-name-auto',

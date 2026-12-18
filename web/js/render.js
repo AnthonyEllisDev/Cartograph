@@ -1138,12 +1138,7 @@ let nameMeasure = null;
  */
 function pathNameLayout(ctx, item) {
   if (!item || !item.name || !String(item.name).trim() || !item.points || item.points.length < 2) return null;
-  // On the line as it is drawn: a river (and any kind this build does not
-  // know, which is drawn as one) is stroked straight from point to point,
-  // every other kind along the spline.
-  const polyline = item.style === 'river' || !PATH_STYLES[item.style];
-  const line = polyline ? item.points.map((q) => ({ x: q.x, y: q.y }))
-    : flattenSpline(item.sharp ? sharpen(item.points) : item.points, 4);
+  const line = pathCourse(item);
   const total = lineLength(line);
   if (total < 1) return null;
   const font = pathNameFont(item);
@@ -1190,6 +1185,24 @@ function straightestStretch(line, total, span, size) {
     if (score < bestScore - 1e-9) { bestScore = score; best = pts[i].s; }
   }
   return best;
+}
+
+/** A path's line as it is drawn, as points a few pixels apart.
+ *
+ * A river (and any kind this build does not know, which is drawn as one) is
+ * stroked straight from point to point, every other kind along the spline.
+ * Its name and its length are both read off this, so neither can be
+ * measured along a line that is not the one on the map. */
+export function pathCourse(item) {
+  if (!item || !item.points || item.points.length < 2) return [];
+  const polyline = item.style === 'river' || !PATH_STYLES[item.style];
+  return polyline ? item.points.map((q) => ({ x: q.x, y: q.y }))
+    : flattenSpline(item.sharp ? sharpen(item.points) : item.points, 4);
+}
+
+/** How long a path is, in pixels along the line it is drawn as. */
+export function pathLength(item) {
+  return lineLength(pathCourse(item));
 }
 
 /** Where along its path (0 to 1, drawn order) a name is set now: the stored

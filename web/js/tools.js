@@ -8,7 +8,7 @@
 
 import { imageNow, library, warm } from './assets.js';
 import { app, activeLayer, emit, markDirty, on, scheduleAutosave, setToolSetting, toolSetting } from './app.js';
-import { LAYER_KINDS, NOTE_DEFAULTS, gridLayer, gridStepPx, layerVisible, measureBetween } from './doc.js';
+import { LAYER_KINDS, NOTE_DEFAULTS, gridLayer, gridStepPx, layerVisible, measureRoute } from './doc.js';
 import * as hex from './hex.js';
 import { pushEntry, restore, snapBytes, snapshot } from './history.js';
 import * as R from './render.js';
@@ -1576,41 +1576,88 @@ define({
   },
 });
 
+/* A measurement is a route: a drag measures one leg as it always did, and a
+ * click adds a stop from the last one, so a road with three bends is three
+ * clicks rather than three measurements added up in the head. Nothing here
+ * goes into the map; the route lives on the tool until it is cleared, which
+ * is why none of it is an undo step. */
 define({
   id: 'measure',
   snaps: true,
   label: 'Measure',
   icon: 'measure',
   assetKind: null,
-  hint: 'Drag to measure. Distances use the map scale set in the Map panel.',
+  hint: 'Drag to measure. Click to add stops along a route; Backspace takes the last off, Esc clears.',
   options: () => ([]),
-  state: { from: null, to: null },
-  down(pt) { this.state.from = pt; this.state.to = pt; R.requestDraw(); },
-  move(pt) { if (this.state.from) { this.state.to = pt; R.requestDraw(); } },
-  up() {},
+  state: { points: [], down: null, dragged: false },
+  down(pt) {
+    const st = this.state;
+    st.down = pt; st.dragged = false;
+    // A click carries on from where the route ends; a drag (decided in move)
+    // starts a new one from here.
+    if (!st.points.length) st.points = [pt];
+    st.points.push(pt);
+    R.requestDraw();
+  },
+  move(pt) {
+    const st = this.state;
+    if (!st.down) return;
+    // A few screen pixels of wobble is still a click.
+    if (!st.dragged && Math.hypot(pt.x - st.down.x, pt.y - st.down.y) * (R.view.zoom || 1) > 4) {
+      st.dragged = true;
+      st.points = [st.down, pt];
+    }
+    if (st.dragged) st.points[st.points.length - 1] = pt;
+    R.requestDraw();
+  },
+  up() {
+    const st = this.state;
+    if (st.down && !st.dragged) {
+      // The click's own point is the new stop; one on top of the last stop
+      // (a double click) adds nothing.
+      const pts = st.points, n = pts.length;
+      if (n >= 2 && Math.hypot(pts[n - 1].x - pts[n - 2].x, pts[n - 1].y - pts[n - 2].y) < 0.01) pts.pop();
+    }
+    st.down = null;
+    R.requestDraw();
+  },
   key(ev) {
-    if (ev.key === 'Escape' && this.state.from) { this.state.from = null; R.requestDraw(); return true; }
+    const st = this.state;
+    if (ev.key === 'Escape' && st.points.length) { st.points = []; st.down = null; R.requestDraw(); return true; }
+    if (ev.key === 'Backspace' && st.points.length && !st.down) {
+      st.points.pop();
+      if (st.points.length < 2) st.points = [];
+      R.requestDraw();
+      return true;
+    }
     return false;
   },
+  /** The route as measured now, for the overlay and for tests. */
+  reading() {
+    const pts = this.state.points;
+    const r = pts.length >= 2 ? measureRoute(app.doc, pts) : null;
+    // A press that has not moved yet is a stop, not a leg.
+    return r && r.legs.length ? r : null;
+  },
   overlay(ctx) {
-    const { from, to } = this.state;
-    if (!from || !to) return;
-    const a = R.mapToScreen(from.x, from.y), b = R.mapToScreen(to.x, to.y);
-    const reading = measureBetween(app.doc, from, to);
+    const pts = this.state.points;
+    if (!pts.length) return;
+    const reading = this.reading();
+    const scr = pts.map((q) => R.mapToScreen(q.x, q.y));
     ctx.save();
     // On a hex grid the answer is a count of hexes, so show which ones: a
     // straight line labelled "4 hexes" is the one place a measurement can look
     // like it is lying when it is not.
-    if (reading.path) {
+    if (reading && reading.path) {
       const grid = gridLayer(app.doc);
       ctx.fillStyle = 'rgba(217,164,65,.18)';
       ctx.strokeStyle = 'rgba(217,164,65,.5)';
       ctx.lineWidth = 1;
       for (const cell of reading.path) {
-        const pts = hex.corners(grid, cell.q, cell.r).map((p) => R.mapToScreen(p.x, p.y));
+        const cs = hex.corners(grid, cell.q, cell.r).map((p) => R.mapToScreen(p.x, p.y));
         ctx.beginPath();
-        for (let i = 0; i < pts.length; i++) {
-          if (i === 0) ctx.moveTo(pts[i].x, pts[i].y); else ctx.lineTo(pts[i].x, pts[i].y);
+        for (let i = 0; i < cs.length; i++) {
+          if (i === 0) ctx.moveTo(cs[i].x, cs[i].y); else ctx.lineTo(cs[i].x, cs[i].y);
         }
         ctx.closePath();
         ctx.fill();
@@ -1621,31 +1668,50 @@ define({
     ctx.lineWidth = 1.5;
     ctx.setLineDash([6, 4]);
     ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
+    scr.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
     ctx.stroke();
     ctx.setLineDash([]);
-    for (const pt of [a, b]) {
+    scr.forEach((q, i) => {
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, 4, 0, Math.PI * 2);
+      ctx.arc(q.x, q.y, i === 0 || i === scr.length - 1 ? 4 : 3, 0, Math.PI * 2);
       ctx.fillStyle = '#d9a441';
       ctx.fill();
-    }
-    const text = reading.text;
+    });
+    if (!reading) { ctx.restore(); return; }
     ctx.font = '600 12px ui-monospace, monospace';
-    const w = ctx.measureText(text).width + 14;
-    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-    ctx.fillStyle = 'rgba(16,18,22,.9)';
-    ctx.strokeStyle = '#3d4450';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.roundRect(mx - w / 2, my - 22, w, 20, 5);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#e7eaf0';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, mx, my - 12);
+    const tag = (text, x, y, strong) => {
+      const w = ctx.measureText(text).width + 14;
+      ctx.fillStyle = strong ? 'rgba(16,18,22,.9)' : 'rgba(16,18,22,.7)';
+      ctx.strokeStyle = '#3d4450';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(x - w / 2, y - 10, w, 20, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = strong ? '#e7eaf0' : '#b9bfca';
+      ctx.fillText(text, x, y);
+    };
+    if (reading.legs.length === 1) {
+      // One leg reads as it always did, over the middle of the line.
+      const a = scr[0], b = scr[scr.length - 1];
+      const text = reading.text + (reading.daysText ? '  \u00b7  ' + reading.daysText : '');
+      tag(text, (a.x + b.x) / 2, (a.y + b.y) / 2 - 12, true);
+    } else {
+      // The running total at every stop, so "how far to the ford" is on the
+      // way to "how far to the city"; the whole at the end.
+      ctx.font = '500 11px ui-monospace, monospace';
+      for (let i = 0; i < reading.legs.length - 1; i++) {
+        const q = R.mapToScreen(reading.legs[i].to.x, reading.legs[i].to.y);
+        tag(reading.legs[i].text, q.x, q.y - 16, false);
+      }
+      ctx.font = '600 12px ui-monospace, monospace';
+      const end = R.mapToScreen(reading.points[reading.points.length - 1].x, reading.points[reading.points.length - 1].y);
+      const text = reading.text + '  \u00b7  ' + reading.legs.length + ' legs'
+        + (reading.daysText ? '  \u00b7  ' + reading.daysText : '');
+      tag(text, end.x, end.y - 18, true);
+    }
     ctx.restore();
   },
 });

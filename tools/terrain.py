@@ -506,6 +506,24 @@ TERRAINS = {
         crowns=[(184, 104, 40), (204, 142, 52), (162, 70, 40), (214, 172, 74),
                 (128, 116, 56), (190, 122, 44)],
         crowns_n=680, bare=22, twig=(116, 92, 66)),
+    # Three more countries from the hand-off's list, for the long road across
+    # a hex crawl. Added 2026-12-18 (art version 21), with routes measured in
+    # days.
+    "steppe": dict(
+        group="land", label="Steppe", pattern="steppe",
+        stops=[(150, 146, 98), (174, 168, 116), (196, 188, 136)],
+        dry=(198, 178, 120), blades=[(210, 200, 150), (128, 128, 82), (182, 176, 122)],
+        strands=4200, shrubs=60, shrub=(96, 100, 64), stones=26, stone=(160, 152, 136)),
+    "glacier": dict(
+        group="land", label="Glacier", pattern="glacier",
+        stops=[(176, 200, 216), (206, 224, 236), (234, 242, 248)],
+        crack=(64, 108, 148), lip=(250, 252, 255), moraine=(122, 116, 108),
+        crevasses=80),
+    "canyon": dict(
+        group="land", label="Canyon Country", pattern="canyon",
+        stops=[(176, 108, 66), (200, 136, 88), (222, 170, 120)],
+        floor=(96, 70, 52), lit=(236, 192, 142), shadow=(90, 48, 34),
+        water=(84, 128, 126), scrub=(112, 112, 64)),
 }
 
 
@@ -2951,6 +2969,136 @@ def _autumn(spec, size, rng):
     return px
 
 
+def _steppe(spec, size, rng):
+    """Short grass to the horizon from high up: dull green going to straw
+    where the ground is drier, every blade combed one way by the same wind,
+    low dark shrubs in ones and twos and a scatter of grey stones. The comb
+    is what tells it from a meadow, which grows every way at once."""
+    lo, mid, hi = spec["stops"]
+    field, dry = fbm(size, 4, 5, rng), fbm(size, 3, 4, rng)
+    px = bytearray(size * size * 4)
+    for i in range(size * size):
+        v = clamp(0.5 + (field[i] - 0.5) * 1.3)
+        c = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+        _put(px, i, mix_rgb(c, spec["dry"], clamp((dry[i] - 0.45) * 3.5) * 0.7))
+    scale = size / 256.0
+    wind = rng.uniform(-0.5, 0.5)
+    for _ in range(int(spec["strands"] * scale * scale) + 20):
+        x, y = rng.random() * size, rng.random() * size
+        a = wind + rng.gauss(0, 0.18)
+        ln = rng.uniform(3.0, 7.0) * max(0.5, scale)
+        _line(px, size, x, y, x + math.cos(a) * ln, y + math.sin(a) * ln, rng.choice(spec["blades"]), 0.55)
+    for _ in range(int(spec["shrubs"] * scale * scale) + 2):
+        x, y = rng.random() * size, rng.random() * size
+        for k in range(rng.choice((1, 1, 2))):
+            r = rng.uniform(1.6, 3.0) * max(0.5, scale)
+            bx, by = x + k * r * 2.2, y + rng.uniform(-1, 1) * r
+            _blob(px, size, bx + r * 0.6, by + r * 0.7, r, _shade(lo, -0.35), 0.45, 0.5)
+            _blob(px, size, bx, by, r, spec["shrub"], 0.85, 0.4)
+    for _ in range(int(spec["stones"] * scale * scale) + 1):
+        x, y = rng.random() * size, rng.random() * size
+        r = rng.uniform(1.0, 2.2) * max(0.5, scale)
+        _blob(px, size, x + r * 0.5, y + r * 0.6, r, _shade(lo, -0.4), 0.4, 0.5)
+        _blob(px, size, x, y, r, spec["stone"], 0.9, 0.3)
+    return px
+
+
+def _glacier(spec, size, rng):
+    """A river of ice: blue-white with the faint bands of its flow, a dusty
+    stripe of moraine carried down it, and crevasses opening across the flow
+    in fields where the ice is stretched -- each a dark blue slot bowed down
+    the glacier with a lit lip on its far side. Without the crevasses it is
+    a snowfield."""
+    lo, mid, hi = spec["stops"]
+    field = fbm(size, 4, 5, rng)
+    bend = fbm(size, 2, 3, rng)
+    grit = fbm(size, 16, 2, rng)
+    stretch = fbm(size, 3, 3, rng)
+    px = bytearray(size * size * 4)
+    # The flow runs down the tile and the bands follow it, bent; they tile
+    # because the bend is a tiling field and there are a whole number of them.
+    for y in range(size):
+        for x in range(size):
+            i = y * size + x
+            v = clamp(0.5 + (field[i] - 0.5) * 1.1)
+            c = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+            u = x / size + (bend[i] - 0.5) * 0.45
+            flow = abs(((u * 3.0) % 1.0) - 0.5) * 2.0
+            c = mix_rgb(c, lo, clamp((flow - 0.7) * 3.0) * 0.3)
+            # One moraine to the tile, ragged at its edges with grit.
+            m = abs((u % 1.0) - 0.5) * 2.0
+            edge = 0.9 + (grit[i] - 0.5) * 0.12
+            c = mix_rgb(c, spec["moraine"], clamp((m - edge - 0.03) * 14.0) * (0.25 + grit[i] * 0.35))
+            _put(px, i, c)
+    scale = size / 256.0
+    placed = 0
+    for _ in range(int(spec["crevasses"] * scale * scale) * 6 + 30):
+        if placed >= int(spec["crevasses"] * scale * scale) + 6:
+            break
+        x, y = rng.random() * size, rng.random() * size
+        st = stretch[(int(y) % size) * size + int(x) % size]
+        if st < 0.55:
+            continue
+        placed += 1
+        half = rng.uniform(8.0, 20.0) * max(0.5, scale) * (0.4 + st)
+        sag = half * rng.uniform(0.06, 0.16)
+        wide = 0.4 + st * 0.9
+        # Square to the flow where the ice bends, so a field fans a little.
+        a = (bend[(int(y) % size) * size + int(x) % size] - 0.5) * 0.9
+        ca, sa = math.cos(a), math.sin(a)
+        prev = None
+        for k in range(13):
+            t = k / 12.0 * 2 - 1
+            ox, oy = t * half, (1 - t * t) * sag
+            px_, py_ = x + ox * ca - oy * sa, y + ox * sa + oy * ca
+            if prev:
+                # Widest in the middle, closing to nothing at the ends.
+                w = wide * (1 - t * t) * max(0.5, scale)
+                _line(px, size, prev[0], prev[1] - w - 0.8, px_, py_ - w - 0.8, spec["lip"], 0.85)
+                for o in range(int(w * 2) + 1):
+                    _line(px, size, prev[0], prev[1] - w + o, px_, py_ - w + o,
+                          _shade(spec["crack"], -0.2 + o / (w * 2 + 1) * 0.45), 0.9)
+            prev = (px_, py_)
+    return px
+
+
+def _canyon(spec, size, rng):
+    """Mesa country cut by gorges: a warm rock plateau with deep winding
+    slots worn into it, the wall facing the light lit pale and the one away
+    from it in red shadow, a dark floor and now and then water at the
+    bottom. A slot is drawn by depth, so its walls slope the way a canyon's
+    do and not as a painted line."""
+    lo, mid, hi = spec["stops"]
+    field = fbm(size, 5, 4, rng)
+    cut = warp(ridged(size, 3, 3, rng), size, fbm(size, 6, 3, rng), fbm(size, 6, 3, rng), size * 0.08)
+    scrub = fbm(size, 8, 3, rng)
+    depth = [clamp((v - 0.80) * 6.0) for v in cut]
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        for x in range(size):
+            i = y * size + x
+            v = clamp(0.5 + (field[i] - 0.5) * 1.4)
+            c = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+            # Strata: the plateau's rock in thin bands, which the walls cut.
+            c = _shade(c, math.sin((field[i] * 9.0) * math.pi) * 0.06)
+            d = depth[i]
+            if d > 0:
+                # Light from the top left: deeper towards the light is a wall
+                # in shadow, deeper away from it is a wall in sun.
+                back = depth[((y - 1) % size) * size + (x - 1) % size]
+                fwd = depth[((y + 1) % size) * size + (x + 1) % size]
+                slope = fwd - back
+                wall = spec["shadow"] if slope > 0 else spec["lit"]
+                c = mix_rgb(c, wall, clamp(abs(slope) * 6.0) * 0.8)
+                c = mix_rgb(c, spec["floor"], clamp((d - 0.6) * 2.5) * 0.8)
+                if cut[i] > 0.985:
+                    c = mix_rgb(c, spec["water"], 0.75)
+            elif scrub[i] > 0.66:
+                c = mix_rgb(c, spec["scrub"], clamp((scrub[i] - 0.66) * 5.0) * 0.5)
+            _put(px, i, c)
+    return px
+
+
 PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava": _lava,
             "brick": _brick, "carpet": _carpet, "marble": _marble,
             "ashlar": _ashlar, "straw": _straw, "ice": _ice,
@@ -2968,7 +3116,8 @@ PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava
             "ledger": _ledger, "moss": _moss, "bones": _bones,
             "hewn": _hewn, "vein": _vein, "coal": _coal,
             "deck": _deck, "shavings": _shavings, "sailcloth": _sailcloth,
-            "savanna": _savanna, "mangrove": _mangrove, "autumn": _autumn}
+            "savanna": _savanna, "mangrove": _mangrove, "autumn": _autumn,
+            "steppe": _steppe, "glacier": _glacier, "canyon": _canyon}
 
 
 def render(name, size, seed):

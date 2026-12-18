@@ -360,6 +360,76 @@ export function measureBetween(doc, from, to) {
   };
 }
 
+/** A day's travel in map units, or 0 for none.
+ *
+ * The map's own figure (Map panel, `scale.dayTravel`) first, then a scale
+ * bar's: a map whose scale bar already says what a day is should not need
+ * telling twice before a route can be counted in days. */
+export function travelPerDay(doc) {
+  const own = Number(doc && doc.scale && doc.scale.dayTravel);
+  if (own > 0) return own;
+  for (const l of (doc && doc.layers) || []) {
+    if (l.kind === 'frame' && Number(l.dayTravel) > 0) return Number(l.dayTravel);
+  }
+  return 0;
+}
+
+/** "1 day", "2.5 days", "half a day" -- days written as a person would say
+ *  them, to one place below ten and whole above. */
+export function daysText(days) {
+  if (!(days > 0)) return '';
+  if (days < 0.05) return 'under an hour\'s travel';
+  const d = days >= 10 ? Math.round(days) : Math.round(days * 10) / 10;
+  if (d === 0.5) return 'half a day';
+  return d + (d === 1 ? ' day' : ' days');
+}
+
+/** Measure a route through several points: each leg as `measureBetween`
+ *  measures it, added up.
+ *
+ * Summed leg by leg, not measured end to end, because that is what a route
+ * is -- and on a hex grid it keeps the count honest: a dog-leg of 3 and 4
+ * hexes is 7 hexes even where the ends are 5 apart. Zero-length legs (a
+ * double click, or two clicks snapped to one corner) are dropped. */
+export function measureRoute(doc, points) {
+  const scale = (doc && doc.scale) || { unit: 'units', perCell: 1 };
+  const unit = scale.unit || 'units';
+  const perCell = scale.perCell || 1;
+  const pts = [];
+  for (const q of points || []) {
+    const last = pts[pts.length - 1];
+    if (!last || Math.hypot(q.x - last.x, q.y - last.y) > 0.01) pts.push({ x: q.x, y: q.y });
+  }
+  const legs = [];
+  let cells = 0, pixels = 0, hexRoute = false, path = null;
+  for (let i = 1; i < pts.length; i++) {
+    const r = measureBetween(doc, pts[i - 1], pts[i]);
+    cells += r.cells; pixels += r.pixels;
+    if (r.hex) {
+      hexRoute = true;
+      // Each leg's line starts on the hex the last one ended on.
+      path = path ? path.concat(r.path.slice(1)) : r.path.slice();
+    }
+    legs.push({ from: pts[i - 1], to: pts[i], cells: r.cells, upTo: cells });
+  }
+  const distance = cells * perCell;
+  const words = (c) => {
+    if (hexRoute) {
+      const n = Math.round(c);
+      const hexes = n + (n === 1 ? ' hex' : ' hexes');
+      return unit === 'hex' ? hexes : roundish(n * perCell) + ' ' + unit + '  \u00b7  ' + hexes;
+    }
+    return roundish(c * perCell) + ' ' + unit;
+  };
+  const perDay = travelPerDay(doc);
+  const days = perDay > 0 ? distance / perDay : 0;
+  for (const leg of legs) leg.text = words(leg.upTo);
+  return {
+    hex: hexRoute, cells, pixels, distance, legs, path, points: pts, perDay, days,
+    text: words(cells), daysText: daysText(days),
+  };
+}
+
 export function findLayer(doc, id) {
   return doc.layers.find((l) => l.id === id) || null;
 }

@@ -42,6 +42,7 @@
     "scalebar": "node test/scalebar.mjs",
     "legend": "node test/legend.mjs",
     "ground": "node test/ground.mjs",
+    "routes": "node test/routes.mjs",
     "demo": "node test/demo.mjs"
   },
   "devDependencies": {

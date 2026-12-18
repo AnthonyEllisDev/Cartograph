@@ -216,7 +216,7 @@ api.registerExporter({
 | `api.server` | the local HTTP API: `state`, `packs`, `importAsset`, `projects`, `createProject`, `readProject`, `writeProject`, `deleteProject`, `writeLayer`, `writeThumb`, `exportImage`, `openFolder` |
 | `api.ui` | `{ el, modal, toast, icon }` |
 | `api.util` | `{ clamp, rng, uid, hashString }` — `rng` is seeded, for repeatable noise |
-| `api.map` | `{ makeLayer, snapPoint, distanceLabel, measureBetween, gridStepPx, hex, LAYER_KINDS }` — see *Grids* below |
+| `api.map` | `{ makeLayer, snapPoint, distanceLabel, measureBetween, measureRoute, travelPerDay, gridStepPx, hex, LAYER_KINDS }` — see *Grids* below |
 | `api.onUnload(fn)` | run `fn` when the extension is turned off — see *Unloading* |
 | `api.markDirty()` | mark the document changed |
 | `api.scheduleAutosave()` | poke the autosave timer |
@@ -307,6 +307,14 @@ reporting a distance should go through it.
 `api.map.measureBetween(doc, from, to)` returns `{ text, cells, pixels, hex,
 path }`. On a hex grid `cells` is a count of hexes and `path` is the hexes
 crossed; on a square grid `cells` is a fraction and `path` is `null`.
+
+`api.map.measureRoute(doc, points)` measures a route through any number of
+points, leg by leg, as the Measure tool does: `{ text, cells, pixels, distance,
+hex, path, points, legs, perDay, days, daysText }`. Each of `legs` is `{ from,
+to, cells, upTo, text }`, `upTo` being the running total. Zero-length legs are
+dropped. `distance` is in the map's units; `days` is `distance / perDay`, or 0
+when the map has no day's travel. `api.map.travelPerDay(doc)` is that figure:
+the map's own (`doc.scale.dayTravel`), else a scale bar's, else 0.
 
 `api.map.hex` is the geometry itself, and anything drawing into hexes should use
 it rather than working the arithmetic out again — that is exactly how a grid
