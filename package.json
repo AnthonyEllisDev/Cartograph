@@ -43,6 +43,7 @@
     "legend": "node test/legend.mjs",
     "ground": "node test/ground.mjs",
     "routes": "node test/routes.mjs",
+    "going": "node test/going.mjs",
     "demo": "node test/demo.mjs"
   },
   "devDependencies": {

@@ -118,6 +118,7 @@ test/scalebar.mjs     45 more, for a scale bar on the map and the mine art
 test/legend.mjs       57 more, for a legend made from the map and the shipyard art
 test/ground.mjs       51 more, for terrain in the legend and more art for the wilds
 test/routes.mjs       43 more, for routes in legs and days and the art for the long road
+test/going.mjs        40 more, for routes costed by their country and the kitchen art
 docs/DAILY-LOG.md     what changed, day by day
 EXTENSIONS.md         how to write your own extension
 ASSETS.md             how to add your own art
@@ -430,10 +431,25 @@ says how long it is, along the line as drawn -- a river from point to point,
 a road round its curves -- and, with a day's travel set, how many days it is
 on foot. It changes as you reshape the path.
 
+**The going.** A day in the mountains is not a day on the plain, and a
+hexcrawl says so by pricing its hexes: a forest as two hexes of clear going, a
+mountain as three. Once Hex paint has laid some country on a hex map, the Map
+panel's *Going* lists every texture on it with a box beside each, starting at
+1. Put the forest at 2 and the marsh at 3 and a route across them counts every
+hex it enters at its price -- the hex it starts in is not entered -- and its
+days come from that: *12 hexes · 2 legs · going as 28 hexes · 7 days*. The
+distance stays the distance. A price under 1 is allowed, for a road or a river
+you mean to follow; prices run from a quarter to ten. They are kept on the map's
+scale with the day's travel and saved with it, and like the rest of the scale
+they are settings rather than undo steps. Undo the paint and the route goes
+back to bare hexes; the prices wait for the paint to come back.
+
 Limits: a route is not saved and is not drawn on an export (draw it as a
-path, which then reports its own length); every leg moves at the same pace,
-so a day in the mountains is a day on the plain -- hex paint now knows which
-country each hex is, which is where terrain costs would come from.
+path, which then reports its own length). The going is counted on hex maps
+only, from the hexes Hex paint has filled -- paint laid over a hex with
+another brush does not change what it costs, and a square-grid battle map
+has no difficult terrain yet. A road drawn as a path does not cheapen the
+hexes it runs through; price the hexes it crosses instead.
 
 Whichever tool is selected, the panel says in words which layer it is about to
 draw on — and offers to select that layer, or to make one, if the tool cannot
@@ -1024,6 +1040,19 @@ with its stones showing and a signpost on the bank, a waymark cairn, a rope
 bridge slung over a gorge, a walled caravanserai, a grassed-over hill fort and
 a camp of round felt tents with a horse-tail standard, three variants of each.
 
+Art version 22 is the kitchen. **Cloud forest**, a wet mountain wood packed with
+dark crowns and tree ferns with the cloud lying over it in drifts, and **rock
+pools**, dark wet rock at low tide with pools that deepen to blue, weed at
+their rims and barnacles on the dry stone, are among the land textures;
+**terrazzo**, chips of marble and stone in pale mortar between brass strips,
+is a floor. Under *kitchen* in the stamp picker, seen from above at battle
+scale: an iron kitchen range with its hotplates and a pot on the fire, a
+butcher's block of end grain with a joint and a cleaver, a domed bread oven
+with its peel and loaves cooling, a roast on a spit over a ring of fire
+stones (a whole beast or a row of fowl), a rack of copper pans, a butter
+churn, a stone sink with its pump and draining board, and a larder shelf of
+crocks, jars and cheeses, three variants of each.
+
 ## Adding your own art
 
 See [ASSETS.md](ASSETS.md). Short version: drop a folder of PNGs into
@@ -1103,7 +1132,15 @@ settings surviving a restart, presets round-tripping, the history panel winding
 a map back and replaying it to exactly the same pixels, the scale bar, and the
 extension host loading all three examples and rendering a custom layer kind.
 
-There are narrower scripts beside it, 1,760 assertions in all: `routes.mjs`
+There are narrower scripts beside it, 1,800 assertions in all: `going.mjs`
+(a route on a hex map priced by its country: nothing asked before anything is
+painted, a box for each painted texture named as the library names it, prices
+stored only when not 1 and held between a quarter and ten, nonsense in a file
+counted as 1, each hex entered counted once and the first not at all, the
+running going at each stop, days on the going with the plain figure kept,
+undo and redo of the paint, a repainted hex, the prices saved and reopened, a
+square map left alone; and the three textures and eight kitchen symbols),
+`routes.mjs`
 (routes in the Measure tool, driven with the mouse: a drag as one leg saying
 what it always said, clicks adding stops with the total the legs added up and
 a running total at each, a double click, Backspace, Esc and a fresh drag;

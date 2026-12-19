@@ -1696,7 +1696,8 @@ define({
     if (reading.legs.length === 1) {
       // One leg reads as it always did, over the middle of the line.
       const a = scr[0], b = scr[scr.length - 1];
-      const text = reading.text + (reading.daysText ? '  \u00b7  ' + reading.daysText : '');
+      const text = reading.text + (reading.goingText ? '  \u00b7  ' + reading.goingText : '')
+        + (reading.daysText ? '  \u00b7  ' + reading.daysText : '');
       tag(text, (a.x + b.x) / 2, (a.y + b.y) / 2 - 12, true);
     } else {
       // The running total at every stop, so "how far to the ford" is on the
@@ -1709,6 +1710,7 @@ define({
       ctx.font = '600 12px ui-monospace, monospace';
       const end = R.mapToScreen(reading.points[reading.points.length - 1].x, reading.points[reading.points.length - 1].y);
       const text = reading.text + '  \u00b7  ' + reading.legs.length + ' legs'
+        + (reading.goingText ? '  \u00b7  ' + reading.goingText : '')
         + (reading.daysText ? '  \u00b7  ' + reading.daysText : '');
       tag(text, end.x, end.y - 18, true);
     }

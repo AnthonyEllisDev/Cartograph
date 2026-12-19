@@ -61,7 +61,8 @@ PACK_ID = "starter"
 #      for the wilds
 #  21  2026-12-18: steppe, glacier, canyon country; eight symbols for the
 #      long road
-ART_VERSION = 21
+#  22  2026-12-19: cloud forest, terrazzo, rock pools; eight kitchen symbols
+ART_VERSION = 22
 
 
 def build(out_dir, seed="v1", size=256, log=print):

@@ -5,7 +5,7 @@
 import { assetsOfKind, groupNames, library, warm } from './assets.js';
 import { app, activeLayer, emit, markDirty, on, saveSettings, scheduleAutosave,
          setActiveLayer, setToolSetting } from './app.js';
-import { LAYER_KINDS, NOTE_DEFAULTS, OBJECT_NOUNS, daysText, gridLayer, gridStepPx, groupOf, kindOf, layerGM, layerVisible, makeLayer, membersOf, travelPerDay } from './doc.js';
+import { LAYER_KINDS, NOTE_DEFAULTS, OBJECT_NOUNS, TERRAIN_COST_MAX, TERRAIN_COST_MIN, daysText, gridLayer, gridStepPx, groupOf, kindOf, layerGM, layerVisible, makeLayer, membersOf, travelPerDay } from './doc.js';
 import * as hex from './hex.js';
 import { hexGrid, isHexFill } from './hexpaint.js';
 import { clearHistory, history, jumpTo, pushEntry, timeline } from './history.js';
@@ -1469,6 +1469,7 @@ export function renderMapProps() {
     root.appendChild(el('p', { class: 'empty', text: 'Routes count ' + barDay + ' ' + (scale.unit || 'units')
       + ' a day, from the scale bar. A figure here is used instead.' }));
   }
+  goingFields(root, scale);
   root.appendChild(field({ type: 'select', label: 'Snap to grid', value: app.doc.snap || 'off',
     options: [['off', 'Off'], ['grid', 'To the grid'], ['half', 'To half cells']] },
     (v) => { app.doc.snap = v; markDirty(); scheduleAutosave(); }));
@@ -1483,6 +1484,40 @@ export function renderMapProps() {
   root.appendChild(el('button', {
     class: 'btn', text: 'Fit to window', onclick: () => R.fitView(),
   }));
+}
+
+/** What each kind of country costs to cross, on a hex map whose hexes have
+ *  been painted: one box per texture the hex brush has laid, as hexes of
+ *  clear going. Hexcrawl rules price terrain this way -- a forest hex as
+ *  two, a mountain as three -- and so does a tabletop's difficult-terrain
+ *  ruler. Like the rest of the scale it is a setting, not an undo step. */
+function goingFields(root, scale) {
+  const grid = hexGrid(app.doc);
+  if (!grid) return;
+  const painted = hex.readHexes(grid, hex.hexLayer(app.doc, grid, null));
+  const texes = Array.from(new Set(painted.values())).filter(Boolean);
+  if (!texes.length) return;
+  const name = (t) => (library.byId.get(t) && library.byId.get(t).label) || t.split('/').pop();
+  texes.sort((a, b) => name(a).localeCompare(name(b)));
+  root.appendChild(el('h3', { text: 'Going' }));
+  root.appendChild(el('p', { class: 'empty', text: 'What a hex of each costs to cross, in hexes of clear '
+    + 'country. Routes measured across the hexes count it, and their days with it.' }));
+  const table = scale.terrainCost && typeof scale.terrainCost === 'object' ? scale.terrainCost : {};
+  for (const tex of texes) {
+    const now = Number(table[tex]) > 0 ? Number(table[tex]) : 1;
+    const f = field({ type: 'number', label: name(tex), min: TERRAIN_COST_MIN, max: TERRAIN_COST_MAX, step: 0.5,
+      value: now }, (v) => {
+      const t = scale.terrainCost && typeof scale.terrainCost === 'object' ? scale.terrainCost : (scale.terrainCost = {});
+      // 1 is what an unlisted texture costs, so it is not written down; an
+      // emptied box goes back to it.
+      if (v > 0 && v !== 1) t[tex] = Math.min(TERRAIN_COST_MAX, Math.max(TERRAIN_COST_MIN, v));
+      else delete t[tex];
+      if (!Object.keys(t).length) delete scale.terrainCost;
+      markDirty(); scheduleAutosave(); R.requestDraw();
+    });
+    f.dataset.going = tex;
+    root.appendChild(f);
+  }
 }
 
 async function resizeDialog() {

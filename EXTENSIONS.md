@@ -216,7 +216,7 @@ api.registerExporter({
 | `api.server` | the local HTTP API: `state`, `packs`, `importAsset`, `projects`, `createProject`, `readProject`, `writeProject`, `deleteProject`, `writeLayer`, `writeThumb`, `exportImage`, `openFolder` |
 | `api.ui` | `{ el, modal, toast, icon }` |
 | `api.util` | `{ clamp, rng, uid, hashString }` — `rng` is seeded, for repeatable noise |
-| `api.map` | `{ makeLayer, snapPoint, distanceLabel, measureBetween, measureRoute, travelPerDay, gridStepPx, hex, LAYER_KINDS }` — see *Grids* below |
+| `api.map` | `{ makeLayer, snapPoint, distanceLabel, measureBetween, measureRoute, travelPerDay, terrainCosts, gridStepPx, hex, LAYER_KINDS }` — see *Grids* below |
 | `api.onUnload(fn)` | run `fn` when the extension is turned off — see *Unloading* |
 | `api.markDirty()` | mark the document changed |
 | `api.scheduleAutosave()` | poke the autosave timer |
@@ -310,11 +310,27 @@ crossed; on a square grid `cells` is a fraction and `path` is `null`.
 
 `api.map.measureRoute(doc, points)` measures a route through any number of
 points, leg by leg, as the Measure tool does: `{ text, cells, pixels, distance,
-hex, path, points, legs, perDay, days, daysText }`. Each of `legs` is `{ from,
-to, cells, upTo, text }`, `upTo` being the running total. Zero-length legs are
-dropped. `distance` is in the map's units; `days` is `distance / perDay`, or 0
-when the map has no day's travel. `api.map.travelPerDay(doc)` is that figure:
-the map's own (`doc.scale.dayTravel`), else a scale bar's, else 0.
+hex, path, points, legs, perDay, days, daysText, effort, costed, goingText,
+plainDays }`. Each of `legs` is `{ from, to, cells, upTo, text }`, `upTo`
+being the running total. Zero-length legs are dropped. `distance` is in the
+map's units. `api.map.travelPerDay(doc)` is the day's travel: the map's own
+(`doc.scale.dayTravel`), else a scale bar's, else 0.
+
+On a hex map whose hexes have been painted and priced, `effort` is the route
+in hexes of clear going -- every hex entered at its price, the first not
+entered -- and each leg gains `effortUpTo`, its running total. Anywhere else
+`effort` equals `cells`. `costed` says whether they differ, and `goingText`
+says it in words (*going as 9 hexes*), or is empty. `days` is `effort *
+perCell / perDay`, so it counts the going; `plainDays` is the distance alone.
+Both are 0 when the map has no day's travel.
+
+`api.map.terrainCosts(doc)` is the price list as a `Map` of texture id to
+cost, holding only the prices that are not 1 and clamped to the quarter to ten
+the Map panel allows. It reads `doc.scale.terrainCost`; read it through this
+rather than the field, so a hand-edited file means the same to an extension as
+to the Measure tool. `api.map.hex` also carries `readHexes(grid, layer)` --
+which hexes the brush has painted, as a `Map` of `'q,r'` to texture id -- and
+`hexLayer(doc, grid)`, the paint layer they are on.
 
 `api.map.hex` is the geometry itself, and anything drawing into hexes should use
 it rather than working the arithmetic out again — that is exactly how a grid

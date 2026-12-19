@@ -24,18 +24,12 @@ import { app, emit, markDirty, scheduleAutosave } from './app.js';
 import { gridLayer } from './doc.js';
 import { pushEntry } from './history.js';
 import * as hex from './hex.js';
+import { gridKey, insideRing, isHexFill } from './hex.js';
 import * as R from './render.js';
 
-export const isHexFill = (op) => !!(op && op.gen && op.gen.kind === 'hexes');
-
-/** The grid a fill was painted on, as a short string kept in its `gen`. A
- *  fill from another grid -- one since resized, turned or shifted -- is left
- *  exactly as it was drawn: re-deriving its rings on today's grid would move
- *  every hex in it, and drop the ones that no longer line up with a hex. */
-export function gridKey(grid) {
-  return [grid.size || 0, grid.orientation === 'pointy' ? 'pointy' : 'flat', grid.offsetX || 0, grid.offsetY || 0].join(' ');
-}
-const ownFill = (op, gk) => isHexFill(op) && op.gen.grid === gk;
+// Moved to hex.js, and handed on from here so nothing that imported them
+// from this module has to change.
+export { gridKey, hexLayer, isHexFill, readHexes } from './hex.js';
 
 /** The grid layer, if the map is laid out in hexes; null otherwise. */
 export function hexGrid(doc) {
@@ -43,6 +37,7 @@ export function hexGrid(doc) {
   return g && g.type === 'hex' ? g : null;
 }
 
+const ownFill = (op, gk) => isHexFill(op) && op.gen.grid === gk;
 const key = (q, r) => q + ',' + r;
 export const unkey = (k) => { const [q, r] = k.split(',').map(Number); return { q, r }; };
 
@@ -78,50 +73,6 @@ export function ringOf(grid, q, r) {
   const flat = [];
   for (const p of hex.corners(grid, q, r)) flat.push(Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100);
   return flat;
-}
-
-function insideRing(ring, px, py) {
-  let inside = false;
-  const n = ring.length >> 1;
-  for (let i = 0, j = n - 1; i < n; j = i++) {
-    const xi = ring[2 * i], yi = ring[2 * i + 1], xj = ring[2 * j], yj = ring[2 * j + 1];
-    if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
-}
-
-/** Which hexes `layer` has painted on this grid, as a Map of 'q,r' to
- *  texture id. Read from the rings: each ring is given to the hex its corners centre on, and
- *  kept only if that hex's centre really is inside it, so a hand-edited ring
- *  is not credited to a hex it does not cover. A later op wins where two claim one hex, which only a
- *  hand-edited file makes. */
-export function readHexes(grid, layer) {
-  const out = new Map();
-  if (!layer) return out;
-  const gk = gridKey(grid);
-  for (const op of layer.ops) {
-    if (!ownFill(op, gk) || !Array.isArray(op.rings)) continue;
-    for (const ring of op.rings) {
-      const n = ring.length >> 1;
-      if (n < 3) continue;
-      let sx = 0, sy = 0;
-      for (let i = 0; i < n; i++) { sx += ring[2 * i]; sy += ring[2 * i + 1]; }
-      const h = hex.at(grid, { x: sx / n, y: sy / n });
-      const c = hex.toPixel(grid, h.q, h.r);
-      if (insideRing(ring, c.x, c.y)) out.set(key(h.q, h.r), op.tex || null);
-    }
-  }
-  return out;
-}
-
-/** The paint layer the hexes are on: the one already holding fills laid on
- *  this grid, else whatever paint layer the tool would otherwise draw on.
- *  The fills on one grid live on one layer, so what the tool reads as painted
- *  is what is on the map: spread over two layers, Clear missed a hex that
- *  showed and Fill flooded across hexes it could not see. */
-export function hexLayer(doc, grid, fallback) {
-  const gk = gridKey(grid);
-  return doc.layers.find((l) => l.kind === 'raster' && l.ops.some((op) => ownFill(op, gk))) || fallback || null;
 }
 
 /** Whether `layer` has a fill laid on some other grid covering `pt` -- the

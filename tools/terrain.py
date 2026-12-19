@@ -524,6 +524,25 @@ TERRAINS = {
         stops=[(176, 108, 66), (200, 136, 88), (222, 170, 120)],
         floor=(96, 70, 52), lit=(236, 192, 142), shadow=(90, 48, 34),
         water=(84, 128, 126), scrub=(112, 112, 64)),
+    # Three for the day the kitchen came (art version 22): a forest in the
+    # cloud from the hand-off's list, the floor a grand kitchen or a guild
+    # hall is laid with, and the shore at low tide.
+    "cloud-forest": dict(
+        group="land", label="Cloud Forest", pattern="cloudforest",
+        stops=[(34, 62, 46), (48, 82, 58), (66, 100, 70)],
+        crowns=[(52, 96, 62), (62, 110, 70), (44, 86, 64), (74, 116, 78)],
+        crowns_n=560, ferns=34, fern=(108, 150, 92), mist=(222, 230, 232)),
+    "terrazzo": dict(
+        group="floor", label="Terrazzo", pattern="terrazzo",
+        stops=[(208, 200, 186), (222, 216, 204), (232, 228, 218)],
+        chips=[(246, 244, 238), (150, 146, 140), (176, 96, 70), (96, 120, 100),
+               (52, 50, 50), (200, 170, 120), (232, 214, 200)],
+        chips_n=2600, strip=(176, 142, 76), strip_lit=(226, 198, 128)),
+    "rock-pools": dict(
+        group="land", label="Rock Pools", pattern="rockpools",
+        stops=[(58, 56, 54), (84, 80, 74), (112, 106, 96)],
+        water=(64, 108, 112), deep=(30, 62, 76), sheen=(176, 196, 196),
+        weed=[(78, 108, 46), (104, 92, 40), (60, 90, 52)], barnacle=(190, 184, 170)),
 }
 
 
@@ -3099,6 +3118,129 @@ def _canyon(spec, size, rng):
     return px
 
 
+def _cloudforest(spec, size, rng):
+    """A forest in the cloud, high on a wet mountain: dark crowns packed
+    close and furred with moss, the stars of tree ferns in the gaps, and the
+    cloud itself lying over it in drifts that thin and thicken. Without the
+    mist it is a jungle; the mist is the whole point."""
+    lo, mid, hi = spec["stops"]
+    field, mist = fbm(size, 6, 4, rng), fbm(size, 3, 4, rng)
+    px = bytearray(size * size * 4)
+    for i in range(size * size):
+        v = clamp(0.5 + (field[i] - 0.5) * 1.6)
+        _put(px, i, mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0))
+    scale = size / 256.0
+    for _ in range(int(spec["crowns_n"] * scale * scale) + 4):
+        x, y = rng.random() * size, rng.random() * size
+        r = rng.uniform(4.0, 9.0) * max(0.5, scale)
+        c = _shade(rng.choice(spec["crowns"]), rng.uniform(-0.12, 0.06))
+        _blob(px, size, x + r * 0.25, y + r * 0.4, r, _shade(lo, -0.45), 0.6, 0.4)
+        _blob(px, size, x, y, r * 0.86, c, 0.9, 0.35)
+        _blob(px, size, x - r * 0.3, y - r * 0.32, r * 0.38, _shade(c, 0.22), 0.45, 0.7)
+    for _ in range(int(spec["ferns"] * scale * scale) + 1):
+        x, y = rng.random() * size, rng.random() * size
+        r = rng.uniform(4.0, 6.5) * max(0.5, scale)
+        turn = rng.random() * math.pi
+        for k in range(7):
+            a = turn + k * 2 * math.pi / 7
+            _line(px, size, x, y, x + math.cos(a) * r, y + math.sin(a) * r, spec["fern"], 0.85)
+        _blob(px, size, x, y, 1.2 * max(0.5, scale), _shade(spec["fern"], -0.4), 0.8, 0.3)
+    # The cloud last, over everything, and never quite opaque: the wood is
+    # always there under it.
+    for i in range(size * size):
+        a = clamp((mist[i] - 0.48) * 2.6) * 0.72
+        if a > 0:
+            j = i * 4
+            m = spec["mist"]
+            px[j] = int(px[j] + (m[0] - px[j]) * a)
+            px[j + 1] = int(px[j + 1] + (m[1] - px[j + 1]) * a)
+            px[j + 2] = int(px[j + 2] + (m[2] - px[j + 2]) * a)
+    return px
+
+
+def _terrazzo(spec, size, rng):
+    """Chips of marble and stone set in pale mortar and ground flat, laid in
+    bays between brass strips. The strips are what let a floor this busy be
+    laid at all -- they take the shrinkage -- and they are what tell it from
+    gravel at a glance: two bays to a tile each way, so the strips line up."""
+    lo, mid, hi = spec["stops"]
+    field = fbm(size, 4, 4, rng)
+    px = bytearray(size * size * 4)
+    for i in range(size * size):
+        v = clamp(0.5 + (field[i] - 0.5) * 1.2)
+        _put(px, i, mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0))
+    scale = size / 256.0
+    for _ in range(int(spec["chips_n"] * scale * scale) + 10):
+        x, y = rng.random() * size, rng.random() * size
+        c = _shade(rng.choice(spec["chips"]), rng.uniform(-0.08, 0.08))
+        r = rng.choice((0.7, 0.9, 1.1, 1.4, 1.8, 2.6)) * max(0.5, scale)
+        # Two overlapping blobs make a chip angular enough to read as broken
+        # stone and not a dot.
+        a = rng.random() * math.pi
+        _blob(px, size, x, y, r, c, 0.95, 0.15)
+        _blob(px, size, x + math.cos(a) * r * 0.7, y + math.sin(a) * r * 0.7, r * 0.75, c, 0.95, 0.15)
+    bay = size // 2
+    for k in range(2):
+        at = k * bay
+        for t in range(size):
+            for o, col, al in ((-1, _shade(lo, -0.3), 0.35), (0, spec["strip"], 0.95), (1, spec["strip_lit"], 0.7)):
+                for x, y in ((at + o, t), (t, at + o)):
+                    j = ((y % size) * size + (x % size)) * 4
+                    px[j] = int(px[j] + (col[0] - px[j]) * al)
+                    px[j + 1] = int(px[j + 1] + (col[1] - px[j + 1]) * al)
+                    px[j + 2] = int(px[j + 2] + (col[2] - px[j + 2]) * al)
+    return px
+
+
+def _rockpools(spec, size, rng):
+    """The shore at low tide: dark rock left wet, worn into hollows that
+    keep the sea, each pool deeper and bluer to its middle with a pale wet
+    rim, weed hanging at its edges and the dry rock between crusted with
+    barnacles. A pool is a hollow in the rock's own field, so the pools sit
+    in the low places and run together where the rock is low."""
+    lo, mid, hi = spec["stops"]
+    rock = warp(ridged(size, 5, 4, rng), size, fbm(size, 6, 3, rng), fbm(size, 6, 3, rng), size * 0.05)
+    low = fbm(size, 4, 4, rng)
+    px = bytearray(size * size * 4)
+    level = 0.42
+    for y in range(size):
+        for x in range(size):
+            i = y * size + x
+            v = clamp(0.5 + (rock[i] - 0.5) * 1.5)
+            c = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+            h = low[i]
+            if h < level:
+                d = clamp((level - h) * 6.0)
+                c = mix_rgb(spec["water"], spec["deep"], d)
+                # Light from the top left: the rim the light falls past is in
+                # the water's shade, the far one catches it.
+                if d < 0.25:
+                    back = low[((y - 2) % size) * size + (x - 2) % size]
+                    c = mix_rgb(c, spec["sheen"] if back > h else _shade(lo, -0.3), (0.25 - d) * 2.4)
+            elif h < level + 0.03:
+                # Wet rock round the pool, darker and with a shine.
+                c = mix_rgb(_shade(c, -0.25), spec["sheen"], 0.12)
+            _put(px, i, c)
+    scale = size / 256.0
+    # Weed where the pool meets the rock, barnacles only on rock that is dry.
+    placed = 0
+    for _ in range(4000):
+        if placed >= int(160 * scale * scale) + 4:
+            break
+        x, y = rng.random() * size, rng.random() * size
+        h = low[(int(y) % size) * size + int(x) % size]
+        if abs(h - level) > 0.02:
+            continue
+        placed += 1
+        _blob(px, size, x, y, rng.uniform(1.5, 3.2) * max(0.5, scale), rng.choice(spec["weed"]), 0.8, 0.5)
+    for _ in range(int(900 * scale * scale) + 4):
+        x, y = rng.random() * size, rng.random() * size
+        if low[(int(y) % size) * size + int(x) % size] < level + 0.05:
+            continue
+        _blob(px, size, x, y, rng.uniform(0.6, 1.1) * max(0.5, scale), spec["barnacle"], 0.75, 0.3)
+    return px
+
+
 PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava": _lava,
             "brick": _brick, "carpet": _carpet, "marble": _marble,
             "ashlar": _ashlar, "straw": _straw, "ice": _ice,
@@ -3117,7 +3259,8 @@ PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava
             "hewn": _hewn, "vein": _vein, "coal": _coal,
             "deck": _deck, "shavings": _shavings, "sailcloth": _sailcloth,
             "savanna": _savanna, "mangrove": _mangrove, "autumn": _autumn,
-            "steppe": _steppe, "glacier": _glacier, "canyon": _canyon}
+            "steppe": _steppe, "glacier": _glacier, "canyon": _canyon,
+            "cloudforest": _cloudforest, "terrazzo": _terrazzo, "rockpools": _rockpools}
 
 
 def render(name, size, seed):

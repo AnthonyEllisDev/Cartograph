@@ -5858,6 +5858,297 @@ def nomad_camp(rng):
     return _svg(w, h, "".join(parts))
 
 
+# ---------------------------------------------------------------- the kitchen
+#
+# The kitchen of a keep or a great house at battle scale, seen from above like
+# the furnishings: an iron range, a butcher's block, a bread oven, a roast on
+# its spit, a rack of copper pans, a butter churn, a stone sink and the larder
+# shelf. Added 2026-12-19 (art version 22), with routes costed by the country
+# they cross.
+
+CRUST = "#c08a4a"
+CRUST_DARK = "#8c5a2a"
+MEAT = "#b4544a"
+MEAT_LIGHT = "#d88a72"
+FAT = "#efdcc2"
+CHEESE = "#e8c35a"
+CHEESE_RIND = "#b8892e"
+CROCK = ["#c9b48a", "#8a6a4a", "#b7744a", "#d8cfb8", "#6f7f6a"]
+BRICK_OVEN = "#a65f45"
+BRICK_OVEN_DARK = "#7c4232"
+
+
+def kitchen_range(rng):
+    w, h = 132, 72
+    parts = [
+        # The range against the wall along the top; the oven door faces the room.
+        '<rect x="2" y="4" width="128" height="64" rx="4" fill="%s" stroke="%s" stroke-width="1.4"/>' % (SOOT, INK),
+        '<rect x="8" y="10" width="116" height="50" rx="2" fill="%s" stroke="%s" stroke-width="0.8"/>' % (IRON, INK),
+        # The brass rail along the front, polished where hands take it.
+        '<line x1="6" y1="66" x2="126" y2="66" stroke="%s" stroke-width="2.6"/>' % BRASS,
+        '<line x1="30" y1="66" x2="60" y2="66" stroke="%s" stroke-width="1" opacity="0.8"/>' % GILT_LIGHT,
+    ]
+    # The firebox grate in the middle, glowing through its bars.
+    parts.append('<rect x="54" y="14" width="24" height="18" fill="%s" stroke="%s" stroke-width="0.8"/>' % (COAL, INK))
+    for x in range(57, 76, 4):
+        parts.append('<line x1="%d" y1="15" x2="%d" y2="31" stroke="%s" stroke-width="1.4" opacity="%.2f"/>'
+                     % (x, x, COAL_GLOW, rng.uniform(0.5, 0.95)))
+    # Hotplates either side, each a ring of lids.
+    pot = rng.random() < 0.7
+    for k, cx in enumerate((30, 102)):
+        for r, c in ((15, STEEL), (10, IRON), (5, STEEL)):
+            parts.append('<circle cx="%d" cy="34" r="%d" fill="%s" stroke="%s" stroke-width="0.8"/>' % (cx, r, c, INK))
+        if pot and k == rng.randint(0, 1):
+            parts.append('<circle cx="%d" cy="34" r="13" fill="%s" stroke="%s" stroke-width="1.1"/>' % (cx, COPPER, INK))
+            parts.append('<circle cx="%d" cy="34" r="10" fill="%s" stroke="%s" stroke-width="0.6"/>'
+                         % (cx, rng.choice(("#8a5a34", "#c9a25a", "#7f9c5a")), INK_SOFT))
+            parts.append('<line x1="%d" y1="34" x2="%d" y2="%d" stroke="%s" stroke-width="2.4"/>'
+                         % (cx + 13, cx + 24, 34 + rng.choice((-6, 6)), COPPER_LIGHT))
+    # The oven door in front, its handle a bar.
+    parts.append('<rect x="44" y="44" width="44" height="14" rx="1" fill="%s" stroke="%s" stroke-width="0.8"/>' % (SOOT, INK))
+    parts.append('<line x1="52" y1="51" x2="80" y2="51" stroke="%s" stroke-width="1.8"/>' % BRASS)
+    # A flue to the wall.
+    parts.append('<rect x="58" y="0" width="16" height="8" fill="%s" stroke="%s" stroke-width="0.9"/>' % (SOOT, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def butchers_block(rng):
+    w, h = 76, 76
+    # Decided first, so what is on the block does not hang on how many draws
+    # the grain happened to take.
+    joint = rng.random() < 0.3
+    parts = [
+        '<rect x="6" y="8" width="66" height="66" rx="5" fill="%s" opacity="0.35"/>' % SHADOW,
+        '<rect x="2" y="2" width="66" height="66" rx="5" fill="%s" stroke="%s" stroke-width="1.4"/>' % (WOOD_LIGHT, INK),
+    ]
+    # End grain: a block glued up from squares, each with its rings.
+    for gx in range(3):
+        for gy in range(3):
+            x0, y0 = 4 + gx * 21, 4 + gy * 21
+            cx, cy = x0 + rng.uniform(2, 19), y0 + rng.uniform(2, 19)
+            parts.append('<rect x="%d" y="%d" width="21" height="21" stroke="%s" stroke-width="0.5" opacity="0.5"/>' % (x0, y0, INK_SOFT))
+            for r in range(3, 26, 4):
+                parts.append('<clipPath id="bb%d%d%d"><rect x="%d" y="%d" width="21" height="21"/></clipPath>'
+                             '<circle cx="%.1f" cy="%.1f" r="%d" stroke="%s" stroke-width="0.5" opacity="0.4" clip-path="url(#bb%d%d%d)"/>'
+                             % (gx, gy, r, x0, y0, cx, cy, r, WOOD_DARK, gx, gy, r))
+    # Worn hollow in the middle, where the work is done.
+    parts.append('<ellipse cx="35" cy="35" rx="20" ry="16" fill="%s" opacity="0.35"/>' % FILL_LIGHT)
+    # A joint on it, or a cleaver bitten into the wood, or both.
+    if joint:
+        jx, jy = 30 + rng.uniform(-4, 4), 32 + rng.uniform(-4, 4)
+        parts.append('<ellipse cx="%.1f" cy="%.1f" rx="15" ry="10" fill="%s" stroke="%s" stroke-width="1.1" transform="rotate(%d %.1f %.1f)"/>'
+                     % (jx, jy, MEAT, INK, rng.randint(-30, 30), jx, jy))
+        parts.append('<ellipse cx="%.1f" cy="%.1f" rx="9" ry="5" fill="%s" opacity="0.8"/>' % (jx - 2, jy - 2, MEAT_LIGHT))
+        parts.append('<path d="M%.1f,%.1f q6,-3 12,0" stroke="%s" stroke-width="2"/>' % (jx - 8, jy + 5, FAT))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="2.4" fill="%s" stroke="%s" stroke-width="0.6"/>' % (jx + 13, jy, BONE, INK_SOFT))
+    a = rng.uniform(-0.5, 0.5)
+    bx, by = 52, 50
+    parts.append('<g transform="rotate(%.1f %d %d)">' % (math.degrees(a), bx, by)
+                 + '<rect x="%d" y="%d" width="18" height="12" fill="%s" stroke="%s" stroke-width="1"/>' % (bx - 9, by - 6, STEEL_LIGHT, INK)
+                 + '<rect x="%d" y="%d" width="5" height="20" rx="1.5" fill="%s" stroke="%s" stroke-width="0.9"/>' % (bx - 2, by + 6, WOOD_DARK, INK)
+                 + '</g>')
+    return _svg(w, h, "".join(parts))
+
+
+def bread_oven(rng):
+    w, h = 112, 104
+    cx, cy, r = 56, 46, 42
+    parts = ['<circle cx="%d" cy="%d" r="%d" fill="%s" opacity="0.3"/>' % (cx + 4, cy + 5, r, SHADOW),
+             '<circle cx="%d" cy="%d" r="%d" fill="%s" stroke="%s" stroke-width="1.5"/>' % (cx, cy, r, BRICK_OVEN, INK)]
+    # The dome laid in rings of brick that close towards the crown.
+    for k, rr in enumerate((34, 26, 18, 10)):
+        parts.append('<circle cx="%d" cy="%d" r="%d" stroke="%s" stroke-width="0.8" opacity="0.6"/>' % (cx, cy, rr, BRICK_OVEN_DARK))
+        n = 6 + k * 0 + int(rr / 3)
+        off = rng.random()
+        outer = rr + 8
+        for j in range(n):
+            t = (j + off) * 2 * math.pi / n
+            parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.7" opacity="0.55"/>'
+                         % (cx + math.cos(t) * rr, cy + math.sin(t) * rr, cx + math.cos(t) * outer, cy + math.sin(t) * outer, BRICK_OVEN_DARK))
+    # Light on the crown from the top left.
+    parts.append('<circle cx="%d" cy="%d" r="16" fill="%s" opacity="0.18"/>' % (cx - 12, cy - 12, FILL_LIGHT))
+    # The mouth faces the room, with its iron door or open to the embers.
+    parts.append('<rect x="%d" y="%d" width="32" height="20" rx="3" fill="%s" stroke="%s" stroke-width="1.3"/>' % (cx - 16, cy + r - 6, STONE, INK))
+    if rng.random() < 0.5:
+        parts.append('<path d="M%d,%d a10,10 0 0 1 20,0 z" fill="%s" stroke="%s" stroke-width="1"/>' % (cx - 10, cy + r + 8, IRON, INK))
+    else:
+        parts.append('<path d="M%d,%d a10,10 0 0 1 20,0 z" fill="%s" stroke="%s" stroke-width="1"/>' % (cx - 10, cy + r + 8, COAL, INK))
+        for _ in range(5):
+            parts.append('<circle cx="%.1f" cy="%.1f" r="1.4" fill="%s"/>' % (cx + rng.uniform(-6, 6), cy + r + rng.uniform(2, 6), COAL_GLOW))
+    # The peel leaning beside it, and a loaf or two cooling.
+    px0 = rng.choice((10, 96))
+    parts.append('<line x1="%d" y1="96" x2="%d" y2="70" stroke="%s" stroke-width="3"/>' % (px0, px0 + (6 if px0 < 50 else -6), WOOD_DARK))
+    parts.append('<ellipse cx="%d" cy="98" rx="9" ry="5" fill="%s" stroke="%s" stroke-width="0.9"/>' % (px0, WOOD_LIGHT, INK))
+    for k in range(rng.randint(1, 3)):
+        lx = (82 if px0 < 50 else 20) + k * 9
+        parts.append('<ellipse cx="%d" cy="%d" rx="6" ry="4.5" fill="%s" stroke="%s" stroke-width="0.9"/>' % (lx, 94 - k * 3, CRUST, INK))
+        parts.append('<line x1="%d" y1="%d" x2="%d" y2="%d" stroke="%s" stroke-width="0.8"/>' % (lx - 3, 94 - k * 3, lx + 3, 94 - k * 3, CRUST_DARK))
+    return _svg(w, h, "".join(parts))
+
+
+def spit_roast(rng):
+    w, h = 150, 76
+    beast = rng.random() < 0.37
+    parts = []
+    # A ring of fire stones with the fire low in it.
+    for k in range(14):
+        t = k * 2 * math.pi / 14
+        x, y = 75 + math.cos(t) * 34, 46 + math.sin(t) * 20
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="0.9"/>'
+                     % (x, y, rng.uniform(4.5, 6.5), rng.choice((STONE, STONE_DARK, STONE_LIGHT)), INK))
+    parts.append('<ellipse cx="75" cy="46" rx="28" ry="15" fill="%s"/>' % COAL)
+    for _ in range(rng.randint(10, 16)):
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.9"/>'
+                     % (75 + rng.uniform(-22, 22), 46 + rng.uniform(-10, 10), rng.uniform(1.8, 3.6), rng.choice((EMBER, COAL_GLOW, FLAME))))
+    # The forked irons at each end, and the spit across them.
+    for x in (12, 138):
+        parts.append('<path d="M%d,30 L%d,62 M%d,30 l-5,-6 M%d,30 l5,-6" stroke="%s" stroke-width="2.6"/>' % (x, x, x, x, IRON))
+    parts.append('<line x1="4" y1="30" x2="146" y2="30" stroke="%s" stroke-width="2.2"/>' % STEEL)
+    parts.append('<path d="M146,30 l0,10 l-6,0" stroke="%s" stroke-width="2"/>' % STEEL)
+    # What is turning on it: a whole beast or a row of fowl.
+    if beast:
+        parts.append('<ellipse cx="75" cy="30" rx="34" ry="13" fill="%s" stroke="%s" stroke-width="1.3"/>' % (CRUST, INK))
+        parts.append('<ellipse cx="70" cy="26" rx="22" ry="6" fill="%s" opacity="0.55"/>' % FILL_LIGHT)
+        parts.append('<path d="M41,30 q-6,-6 -2,-12 M41,30 q-6,6 -2,12" stroke="%s" stroke-width="1.1" fill="%s"/>' % (INK, CRUST_DARK))
+        for x in (58, 88):
+            parts.append('<path d="M%d,%d l-4,10 M%d,%d l4,10" stroke="%s" stroke-width="2.4"/>' % (x, 40, x + 6, 40, CRUST_DARK))
+    else:
+        for x in (48, 75, 102):
+            parts.append('<ellipse cx="%d" cy="30" rx="11" ry="9" fill="%s" stroke="%s" stroke-width="1.1"/>' % (x, CRUST, INK))
+            parts.append('<ellipse cx="%d" cy="27" rx="6" ry="3.5" fill="%s" opacity="0.5"/>' % (x - 2, FILL_LIGHT))
+    # The drip tray below, catching the fat.
+    parts.append('<rect x="52" y="64" width="46" height="8" rx="2" fill="%s" stroke="%s" stroke-width="0.9"/>' % (STEEL_LIGHT, INK))
+    parts.append('<line x1="56" y1="68" x2="94" y2="68" stroke="%s" stroke-width="2" opacity="0.7"/>' % HAY_LIGHT)
+    return _svg(w, h, "".join(parts))
+
+
+def pot_rack(rng):
+    w, h = 136, 64
+    parts = [
+        # A frame hung from the beams; from above it is a ladder of rails.
+        '<rect x="4" y="6" width="128" height="52" rx="3" stroke="%s" stroke-width="3.2"/>' % WOOD_DARK,
+        '<line x1="4" y1="32" x2="132" y2="32" stroke="%s" stroke-width="2.4"/>' % WOOD,
+        '<rect x="4" y="6" width="128" height="52" rx="3" stroke="%s" stroke-width="0.8"/>' % INK,
+    ]
+    # Pans and pots on hooks along both rails, some swung out on their
+    # handles.
+    x = 12 + rng.uniform(0, 6)
+    while x < 124:
+        y = rng.choice((18, 46))
+        r = rng.uniform(7, 11)
+        if x + r > 128:
+            break
+        c = rng.choice((COPPER, COPPER, COPPER_LIGHT, IRON))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="1"/>' % (x, y, r, c, INK))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" stroke="%s" stroke-width="0.6" opacity="0.6"/>' % (x, y, r * 0.7, INK_SOFT))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.4"/>' % (x - r * 0.35, y - r * 0.35, r * 0.3, FILL_LIGHT))
+        hy = 32 if y < 32 else 32
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%d" stroke="%s" stroke-width="2"/>' % (x, y + (r if y < 32 else -r), x, hy, c))
+        x += r * 2 + rng.uniform(4, 9)
+    # A string of onions or garlic at one end.
+    ox = rng.choice((10, 124))
+    for k in range(4):
+        parts.append('<circle cx="%d" cy="%d" r="3.2" fill="%s" stroke="%s" stroke-width="0.6"/>'
+                     % (ox, 10 + k * 6, rng.choice(("#c48a4a", "#e6d6b0", "#9a5a7a")), INK_SOFT))
+    return _svg(w, h, "".join(parts))
+
+
+def butter_churn(rng):
+    w, h = 64, 64
+    parts = ['<circle cx="34" cy="35" r="24" fill="%s" opacity="0.3"/>' % SHADOW,
+             '<circle cx="31" cy="31" r="24" fill="%s" stroke="%s" stroke-width="1.4"/>' % (WOOD, INK)]
+    # Staves round the side, showing past the lid at the top since the churn
+    # tapers, and two iron hoops.
+    for k in range(16):
+        t = k * 2 * math.pi / 16
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.7" opacity="0.6"/>'
+                     % (31 + math.cos(t) * 17, 31 + math.sin(t) * 17, 31 + math.cos(t) * 24, 31 + math.sin(t) * 24, WOOD_DARK))
+    for r in (23, 19):
+        parts.append('<circle cx="31" cy="31" r="%d" stroke="%s" stroke-width="1.4"/>' % (r, IRON))
+    parts.append('<circle cx="31" cy="31" r="16" fill="%s" stroke="%s" stroke-width="1"/>' % (WOOD_LIGHT, INK))
+    # The dasher's handle up through the lid.
+    parts.append('<circle cx="31" cy="31" r="4" fill="%s" stroke="%s" stroke-width="1"/>' % (WOOD_DARK, INK))
+    parts.append('<circle cx="31" cy="31" r="1.6" fill="%s"/>' % FILL_LIGHT)
+    # Cream splashed on the lid, and maybe the butter pat beside it.
+    for _ in range(rng.randint(2, 5)):
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.85"/>'
+                     % (31 + rng.uniform(-11, 11), 31 + rng.uniform(-11, 11), rng.uniform(0.8, 1.8), FAT))
+    if rng.random() < 0.6:
+        parts.append('<rect x="46" y="50" width="14" height="10" rx="2" fill="%s" stroke="%s" stroke-width="0.9"/>' % (CHEESE, INK))
+        parts.append('<line x1="49" y1="55" x2="57" y2="55" stroke="%s" stroke-width="0.7"/>' % CHEESE_RIND)
+    return _svg(w, h, "".join(parts))
+
+
+def stone_sink(rng):
+    w, h = 132, 70
+    parts = [
+        '<rect x="6" y="8" width="124" height="60" rx="3" fill="%s" opacity="0.3"/>' % SHADOW,
+        # A shallow stone trough against the wall, its draining board beside.
+        '<rect x="2" y="4" width="124" height="60" rx="3" fill="%s" stroke="%s" stroke-width="1.4"/>' % (STONE, INK),
+        '<rect x="10" y="12" width="60" height="44" rx="4" fill="%s" stroke="%s" stroke-width="1"/>' % (STONE_DARK, INK),
+    ]
+    full = rng.random() < 0.6
+    if full:
+        parts.append('<rect x="13" y="15" width="54" height="38" rx="3" fill="%s" opacity="0.85"/>' % BATH_WATER)
+        parts.append('<path d="M18,22 q8,-3 16,0" stroke="%s" stroke-width="1" opacity="0.8"/>' % GLASS_LIGHT)
+    parts.append('<circle cx="40" cy="48" r="2.4" fill="%s" stroke="%s" stroke-width="0.6"/>' % (IRON, INK))
+    # The draining board, scored to run the water back into the trough.
+    for y in range(16, 56, 6):
+        parts.append('<line x1="78" y1="%d" x2="120" y2="%d" stroke="%s" stroke-width="0.8" opacity="0.6"/>' % (y, y, STONE_DARK))
+    # Plates stacked there, a cup, a scrubbing brush.
+    for k in range(rng.randint(1, 3)):
+        px0, py0 = 94 + k * 3, 30 - k * 2
+        parts.append('<circle cx="%d" cy="%d" r="10" fill="%s" stroke="%s" stroke-width="0.9"/>' % (px0, py0, rng.choice(("#f2ead8", "#d8e2e6")), INK))
+        parts.append('<circle cx="%d" cy="%d" r="6" stroke="%s" stroke-width="0.6" opacity="0.6"/>' % (px0, py0, "#5f7f9a"))
+    parts.append('<circle cx="112" cy="52" r="5" fill="%s" stroke="%s" stroke-width="0.9"/>' % (rng.choice(CROCK), INK))
+    if not full:
+        parts.append('<rect x="20" y="24" width="18" height="8" rx="2" fill="%s" stroke="%s" stroke-width="0.8"/>' % (WOOD_LIGHT, INK))
+        for x in range(22, 37, 3):
+            parts.append('<line x1="%d" y1="32" x2="%d" y2="35" stroke="%s" stroke-width="0.8"/>' % (x, x, HAY_DARK))
+    # The pump at the back, its spout over the trough.
+    parts.append('<rect x="34" y="0" width="12" height="10" rx="2" fill="%s" stroke="%s" stroke-width="1"/>' % (IRON, INK))
+    parts.append('<line x1="40" y1="8" x2="40" y2="18" stroke="%s" stroke-width="3"/>' % IRON)
+    parts.append('<line x1="46" y1="4" x2="%d" y2="%d" stroke="%s" stroke-width="2.4"/>' % (62, rng.choice((0, 8)), IRON))
+    return _svg(w, h, "".join(parts))
+
+
+def larder_shelf(rng):
+    w, h = 140, 48
+    parts = [
+        '<rect x="4" y="6" width="134" height="40" fill="%s" opacity="0.3"/>' % SHADOW,
+        '<rect x="2" y="2" width="134" height="40" fill="%s" stroke="%s" stroke-width="1.3"/>' % (WOOD, INK),
+        '<line x1="2" y1="22" x2="136" y2="22" stroke="%s" stroke-width="0.7" opacity="0.6"/>' % WOOD_DARK,
+    ]
+    # Crocks, jars and cheeses along it, as a larder gathers them.
+    x = 10
+    while x < 128:
+        kind = rng.random()
+        if kind < 0.25 and x + 14 < 132:
+            parts.append('<circle cx="%.1f" cy="22" r="13" fill="%s" stroke="%s" stroke-width="1"/>' % (x + 6, CHEESE_RIND, INK))
+            parts.append('<circle cx="%.1f" cy="22" r="10" fill="%s"/>' % (x + 6, CHEESE))
+            parts.append('<path d="M%.1f,22 L%.1f,12 A10,10 0 0 1 %.1f,22 z" fill="%s" stroke="%s" stroke-width="0.6"/>'
+                         % (x + 6, x + 6, x + 16, FAT, INK_SOFT))
+            x += 30
+        elif kind < 0.65:
+            r = rng.uniform(5, 8)
+            c = rng.choice(CROCK)
+            parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="1"/>' % (x + r, rng.uniform(14, 30), r, c, INK))
+            parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.7"/>' % (x + r, 22, r * 0.5, rng.choice((PAPER[0], CLOTHS[0], CLOTHS[2]))))
+            x += r * 2 + 4
+        else:
+            # A row of jars of something put up for the winter.
+            for k in range(rng.randint(2, 3)):
+                jy = 12 + k * 11
+                parts.append('<circle cx="%.1f" cy="%d" r="4.6" fill="%s" stroke="%s" stroke-width="0.8"/>'
+                             % (x + 5, jy, rng.choice(("#b8333c", "#d0823a", "#7f9c5a", "#e8c35a")), INK))
+                parts.append('<circle cx="%.1f" cy="%d" r="2.4" fill="%s" opacity="0.6"/>' % (x + 4, jy - 1, GLASS_LIGHT))
+            x += 14
+    # A ham or a string of sausages hung at the end.
+    if rng.random() < 0.6:
+        parts.append('<ellipse cx="128" cy="22" rx="7" ry="14" fill="%s" stroke="%s" stroke-width="1"/>' % (MEAT, INK))
+        parts.append('<ellipse cx="126" cy="18" rx="3" ry="8" fill="%s" opacity="0.6"/>' % MEAT_LIGHT)
+    return _svg(w, h, "".join(parts))
+
 CATALOGUE = [
     ("mountain-peak", "Mountain", "terrain", lambda r: mountain(r, False, 1)),
     ("mountain-range", "Mountain Range", "terrain", lambda r: mountain(r, False, 3)),
@@ -6048,13 +6339,21 @@ CATALOGUE = [
     ("caravanserai", "Caravanserai", "wilds", caravanserai),
     ("hill-fort", "Hill Fort", "wilds", hill_fort),
     ("nomad-camp", "Nomad Camp", "wilds", nomad_camp),
+    ("kitchen-range", "Kitchen Range", "kitchen", kitchen_range),
+    ("butchers-block", "Butcher's Block", "kitchen", butchers_block),
+    ("bread-oven", "Bread Oven", "kitchen", bread_oven),
+    ("spit-roast", "Spit Roast", "kitchen", spit_roast),
+    ("pot-rack", "Rack of Pans", "kitchen", pot_rack),
+    ("butter-churn", "Butter Churn", "kitchen", butter_churn),
+    ("stone-sink", "Stone Sink", "kitchen", stone_sink),
+    ("larder-shelf", "Larder Shelf", "kitchen", larder_shelf),
 ]
 
 # Symbols drawn in three random variants, which the Stamp tool mixes so a
 # scatter of them does not look stencilled.
 VARIED = ("terrain", "flora", "furnishing", "underground", "fittings", "camp", "coast", "farm", "river",
           "town", "workshop", "wilds", "keep", "garden", "harbour", "siege",
-          "road", "graveyard", "mine", "shipyard")
+          "road", "graveyard", "mine", "shipyard", "kitchen")
 
 
 def build(seed):

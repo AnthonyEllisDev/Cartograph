@@ -5,6 +5,85 @@ starts, so it knows what has already been done and does not do it twice.
 
 ---
 
+## 2026-12-19 -- the going: routes costed by their country, and the kitchen art
+
+Anthony's working copy matched `origin/main` across all 130 tracked files
+(every one staged and compared with line endings normalised). A feature day.
+
+**Baseline: green.** 1,760 of 1,760 across the forty-four suites, plus
+`battle` and `demo` with no errors, against a pristine clone on port 7871
+while today's work went into a second copy on 7872.
+
+**Review.** `node --check` on every module, extension and test; the non-ASCII
+scan (UI strings and comments only); every client-supplied name in
+`server/api.py` traced to `slug()`/`under()` (projects, prefabs, backups,
+exports, extensions); the Origin check in `server/http.py`. The reading was
+aimed at yesterday's Measure tool rewrite, `measureRoute`, `pathCourse` and
+the hex paint readers today's feature leans on, and at whether undoing hex
+paint refreshes the Map panel (it does: `commitHexes` emits `layers` both
+ways). No defect found in the existing tree.
+
+**The feature: the going.** Research: Foundry's Terrain Ruler and Drag Ruler
+charge a ruler for the difficult terrain it crosses; Worldographer and the
+hexcrawl write-ups (the Alexandrian's "movement points", World Anvil travel
+tables) price a hex by its terrain -- plains 1, forest and hills 2, mountains
+3. Yesterday's hand-off named it as the next slice: hex paint already knows
+each hex's country. Passed over: keeping a route as a path; roads that halve
+the price of the hexes they run through (needs a path-to-hex reading of its
+own); difficult terrain on square battle maps (no per-cell terrain to read
+there yet); elevation, as before.
+
+- The pure readers of hex paint -- `isHexFill`, `gridKey`, `insideRing`,
+  `readHexes`, `hexLayer` -- moved from `hexpaint.js` to `hex.js`, because
+  `doc.js` needs them and cannot import the module that paints without
+  importing the editor. `hexpaint.js` re-exports them, so no caller changed;
+  `going.mjs` checks they are the same functions.
+- `terrainCosts(doc)` (`doc.js`) is the one reader of `scale.terrainCost`
+  (texture id to cost): only entries that are numbers above 0 and not 1,
+  clamped to `TERRAIN_COST_MIN`..`MAX` (0.25..10). Nonsense counts as 1.
+- `measureRoute` gains `effort` (each hex entered at its price, the first not
+  entered, a joint between legs once), `costed`, `goingText` ("going as 9
+  hexes"), `plainDays`, and `effortUpTo` on each leg. `days` now counts the
+  going: `effort * perCell / perDay`. Where nothing is priced `effort ===
+  cells`, so every route that measured before measures the same.
+- Map panel: *Going*, under the day's travel, on a hex map with painted
+  hexes only -- one number box per texture the brush has laid, labelled from
+  the library, sorted by name, `data-going` holding the id. Not an undo step,
+  like the rest of the scale. 1 deletes the entry; the last one gone deletes
+  the table.
+- Measure overlay: the going goes in the tag between the distance and the
+  days.
+- Extension API: `api.map.terrainCosts` added, and `api.map.hex` now carries
+  `readHexes` and `hexLayer`. `API_VERSION` stays 1.
+
+**Art version 22 (the kitchen).** Textures: **cloud forest** (land, `_cloudforest`),
+**terrazzo** (floor, `_terrazzo`, two bays of brass strip to a tile so the
+strips line up), **rock pools** (land, `_rockpools`). Stamps, a new
+`kitchen` group, top-down at battle scale, three variants each: kitchen
+range, butcher's block, bread oven, spit roast, rack of pans, butter churn,
+stone sink, larder shelf. All 618 assets of version 21 bake byte-identical at
+seed `v1`; 645 at version 22. Two stamps decide their main variation on the
+first draw (`joint`, `beast`), so what is on them does not hang on how many
+draws the detail took -- with the default seed the first draft gave all three
+blocks no joint and all three spits a whole beast.
+
+**Verification.** New suite `going` (40): `node test/going.mjs
+http://127.0.0.1:7871` (`npm run going`). It makes "Going Check" (hex, saved
+and reloaded) and "Going Square" (battle, unsaved, last open). Then every
+suite twice, back to back: 1,800 of 1,800 across forty-five suites both times,
+results identical suite by suite, plus `battle` and `demo`. Screenshots looked at: the route tag on a painted
+row; the Map panel's Going boxes beside a two-leg route reading *12 hexes · 2
+legs · going as 28 hexes · 7 days*; and the three new textures laid by Hex
+paint on a hex map.
+
+**Limits, left honestly.** The going is read from the fills Hex paint laid on
+the grid as it is now (a fill from before a grid change, or paint from
+another brush over a hex, does not change its price); a hidden paint layer
+still prices its hexes; one price per texture for every traveller. Art ideas
+left: covered bridge, shop signs, orchard in blossom, greenhouse; library
+scroll shelves, plunge pool; siege camp tents and a field kitchen; a
+market-day set; a ship's cabin set; curved mine rails, points and a turntable.
+
 ## 2026-12-18 -- routes in legs and days, and the art for the long road
 
 Anthony's working copy matched `origin/main` across all 116 tracked source

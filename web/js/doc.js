@@ -413,6 +413,24 @@ export function measureRoute(doc, points) {
     legs.push({ from: pts[i - 1], to: pts[i], cells: r.cells, upTo: cells });
   }
   const distance = cells * perCell;
+  // What the going costs: each hex entered at the price of its country, so
+  // three hexes of forest at 2 are six hexes' worth of a day. The hex the
+  // route starts in is not entered, and a joint between legs was entered once.
+  let effort = cells;
+  const costs = hexRoute ? terrainCosts(doc) : null;
+  if (costs && costs.size) {
+    const grid = gridLayer(doc);
+    const painted = hex.readHexes(grid, hex.hexLayer(doc, grid, null));
+    effort = 0;
+    for (const h of path.slice(1)) effort += costs.get(painted.get(h.q + ',' + h.r)) || 1;
+    // The legs carry the same running total, so a stop can say it too.
+    let n = 0, k = 1;
+    for (const leg of legs) {
+      for (let j = 0; j < leg.cells; j++, k++) n += costs.get(painted.get(path[k].q + ',' + path[k].r)) || 1;
+      leg.effortUpTo = n;
+    }
+  }
+  const costed = Math.abs(effort - cells) > 1e-9;
   const words = (c) => {
     if (hexRoute) {
       const n = Math.round(c);
@@ -422,12 +440,40 @@ export function measureRoute(doc, points) {
     return roundish(c * perCell) + ' ' + unit;
   };
   const perDay = travelPerDay(doc);
-  const days = perDay > 0 ? distance / perDay : 0;
+  const days = perDay > 0 ? effort * perCell / perDay : 0;
   for (const leg of legs) leg.text = words(leg.upTo);
   return {
     hex: hexRoute, cells, pixels, distance, legs, path, points: pts, perDay, days,
     text: words(cells), daysText: daysText(days),
+    effort, costed, goingText: costed ? goingText(effort) : '',
+    plainDays: perDay > 0 ? distance / perDay : 0,
   };
+}
+
+/** The going on a hex map: what a hex of each painted texture costs to enter,
+ *  in hexes of clear country. Kept on the scale with the day's travel, as
+ *  `scale.terrainCost` -- texture id to cost -- and only for the textures
+ *  that are not 1, which is what an unpainted hex and an unlisted texture
+ *  cost. Read here and nowhere else, so the Measure tool, the Map panel and
+ *  an extension cannot disagree about what a forest costs. */
+export function terrainCosts(doc) {
+  const out = new Map();
+  const table = doc && doc.scale && doc.scale.terrainCost;
+  if (!table || typeof table !== 'object') return out;
+  for (const [tex, v] of Object.entries(table)) {
+    const n = Number(v);
+    if (n > 0 && n !== 1) out.set(tex, Math.min(TERRAIN_COST_MAX, Math.max(TERRAIN_COST_MIN, n)));
+  }
+  return out;
+}
+
+export const TERRAIN_COST_MIN = 0.25;
+export const TERRAIN_COST_MAX = 10;
+
+/** "going as 9 hexes", the route's length in hexes of clear country. */
+export function goingText(effort) {
+  const n = effort >= 10 ? Math.round(effort) : Math.round(effort * 10) / 10;
+  return 'going as ' + n + (n === 1 ? ' hex' : ' hexes');
 }
 
 export function findLayer(doc, id) {
