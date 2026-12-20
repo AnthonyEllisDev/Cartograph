@@ -6149,6 +6149,263 @@ def larder_shelf(rng):
         parts.append('<ellipse cx="126" cy="18" rx="3" ry="8" fill="%s" opacity="0.6"/>' % MEAT_LIGHT)
     return _svg(w, h, "".join(parts))
 
+# ---------------------------------------------------------------- market day
+#
+# What a market square fills with on market day, seen from above at battle
+# scale like the kitchen: baskets of apples, a stack of cheeses, bolts of
+# cloth, open sacks of spice, buckets of cut flowers, a merchant's scales, a
+# potter's wares on a mat and a rug-seller's pile. Added 2026-12-20 (art
+# version 23), with roads that speed the going.
+
+APPLE = "#b8433a"
+APPLE_GREEN = "#8fa846"
+SPICE = ["#c9772e", "#d8b13a", "#9c3a2a", "#6f5a3a", "#b05a6a"]
+CLOTH = ["#3f5f8c", "#8c3a3a", "#5f7f4a", "#c9a24a", "#6a4a7c", "#d8cfb8"]
+PETAL = ["#e8a0b4", "#f2e6a0", "#d65a5a", "#f4f0e8", "#b48ad8"]
+RUG = ["#8c2f2f", "#2f4f6f", "#6f4f2a", "#3f5f3f"]
+
+
+def _mix_hex(a, b, t):
+    """A colour part of the way from one hex colour to another."""
+    ca = [int(a[i:i + 2], 16) for i in (1, 3, 5)]
+    cb = [int(b[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#%02x%02x%02x" % tuple(int(x + (y - x) * t) for x, y in zip(ca, cb))
+
+
+def _basket(cx, cy, r):
+    """A round wicker basket from above: rim, weave and the shade inside."""
+    return ('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.3"/>' % (cx + 2.5, cy + 3, r, SHADOW)
+            + '<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="1.2"/>' % (cx, cy, r, WICKER, INK)
+            + '<circle cx="%.1f" cy="%.1f" r="%.1f" stroke="%s" stroke-width="0.6" stroke-dasharray="1.6 1.4"/>'
+            % (cx, cy, r - 1.8, WICKER_DARK)
+            + '<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.45"/>' % (cx, cy, r - 3, WICKER_DARK))
+
+
+def apple_baskets(rng):
+    w, h = 96, 72
+    parts = []
+    # Two or three baskets, each of apples, red or green, or a cabbage or two.
+    spots = [(26, 24, 18), (68, 28, 16), (46, 54, 15)][:rng.choice((2, 3, 3))]
+    for cx, cy, r in spots:
+        parts.append(_basket(cx, cy, r))
+        what = rng.choice(("red", "red", "green", "cabbage"))
+        if what == "cabbage":
+            for _ in range(rng.randint(2, 3)):
+                x, y = cx + rng.uniform(-r * 0.35, r * 0.35), cy + rng.uniform(-r * 0.35, r * 0.35)
+                parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="0.9"/>' % (x, y, r * 0.4, rng.choice(CABBAGE), INK))
+                parts.append('<path d="M%.1f,%.1f q%.1f,%.1f %.1f,%.1f" stroke="%s" stroke-width="0.6"/>'
+                             % (x - r * 0.3, y, r * 0.3, -r * 0.3, r * 0.6, 0, LEAF_DARK))
+            continue
+        fill = APPLE if what == "red" else APPLE_GREEN
+        n = int(r * 0.9)
+        for _ in range(n):
+            a, d = rng.random() * 2 * math.pi, rng.uniform(0, r - 6)
+            x, y = cx + math.cos(a) * d, cy + math.sin(a) * d
+            parts.append('<circle cx="%.1f" cy="%.1f" r="3.4" fill="%s" stroke="%s" stroke-width="0.7"/>' % (x, y, fill, INK))
+            parts.append('<circle cx="%.1f" cy="%.1f" r="1" fill="%s" opacity="0.6"/>' % (x - 1.2, y - 1.2, FILL_LIGHT))
+    # A windfall on the ground.
+    if rng.random() < 0.6:
+        x, y = rng.uniform(70, 88), rng.uniform(54, 66)
+        parts.append('<circle cx="%.1f" cy="%.1f" r="3.4" fill="%s" stroke="%s" stroke-width="0.7"/>' % (x, y, APPLE, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def cheese_stack(rng):
+    w, h = 84, 84
+    # Seen from above a stack is the top wheel; the ones under it show as
+    # rinds stepping out to the south-east, so the count reads.
+    tiers = rng.choice((2, 3, 4))
+    cut = rng.random() < 0.5
+    parts = ['<circle cx="%d" cy="%d" r="30" fill="%s" opacity="0.3"/>' % (46, 47, SHADOW)]
+    for k in range(tiers):
+        o = (tiers - 1 - k) * 2.5
+        parts.append('<circle cx="%.1f" cy="%.1f" r="30" fill="%s" stroke="%s" stroke-width="1.2"/>' % (40 + o, 40 + o, CHEESE_RIND, INK))
+    parts.append('<circle cx="40" cy="40" r="26" fill="%s" opacity="0.9"/>' % CHEESE)
+    parts.append('<circle cx="40" cy="40" r="26" stroke="%s" stroke-width="0.6" opacity="0.6"/>' % CHEESE_RIND)
+    parts.append('<circle cx="32" cy="32" r="10" fill="%s" opacity="0.25"/>' % FILL_LIGHT)
+    if cut:
+        # A wedge taken out, showing the paste, and the wedge beside it.
+        a0 = rng.uniform(0, 2 * math.pi)
+        a1 = a0 + 0.8
+        p0 = (40 + math.cos(a0) * 30, 40 + math.sin(a0) * 30)
+        p1 = (40 + math.cos(a1) * 30, 40 + math.sin(a1) * 30)
+        parts.append('<path d="M40,40 L%.1f,%.1f A30,30 0 0 1 %.1f,%.1f z" fill="%s" stroke="%s" stroke-width="1"/>'
+                     % (p0[0], p0[1], p1[0], p1[1], WOOD_LIGHT, INK))
+        for _ in range(4):
+            parts.append('<circle cx="%.1f" cy="%.1f" r="1.6" fill="%s" opacity="0.6"/>'
+                         % (40 + rng.uniform(-14, 14), 40 + rng.uniform(-14, 14), CHEESE_RIND))
+        parts.append('<path d="M70,72 l12,-4 l-3,12 z" fill="%s" stroke="%s" stroke-width="0.9"/>' % (CHEESE, INK))
+    else:
+        # The maker's mark pressed into the rind.
+        parts.append('<circle cx="40" cy="40" r="7" stroke="%s" stroke-width="1" opacity="0.7"/>' % CHEESE_RIND)
+    return _svg(w, h, "".join(parts))
+
+
+def cloth_bolts(rng):
+    w, h = 108, 72
+    # A trestle with the bolts laid on it side by side, each a roll seen
+    # lengthways with its end showing the turns of cloth.
+    parts = ['<rect x="6" y="8" width="100" height="62" rx="2" fill="%s" opacity="0.3"/>' % SHADOW,
+             '<rect x="2" y="4" width="100" height="62" rx="2" fill="%s" stroke="%s" stroke-width="1.2"/>' % (WOOD, INK)]
+    cols = rng.sample(CLOTH, 5)
+    n = rng.choice((4, 5))
+    for k in range(n):
+        y = 8 + k * 11.5
+        c = cols[k]
+        length = rng.uniform(70, 92)
+        parts.append('<rect x="6" y="%.1f" width="%.1f" height="10" rx="4" fill="%s" stroke="%s" stroke-width="0.9"/>' % (y, length, c, INK))
+        parts.append('<line x1="9" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1" opacity="0.4"/>'
+                     % (y + 3, 4 + length, y + 3, FILL_LIGHT))
+        parts.append('<ellipse cx="%.1f" cy="%.1f" rx="2.5" ry="5" fill="%s" stroke="%s" stroke-width="0.7"/>'
+                     % (6 + length, y + 5, _mix_hex(c, "#ffffff", 0.25), INK))
+    # One bolt unrolled over the edge, for the buyer to feel.
+    if rng.random() < 0.65:
+        c = cols[rng.randrange(n)]
+        parts.append('<path d="M40,62 q6,8 0,10 l26,0 q-6,-2 0,-10 z" fill="%s" stroke="%s" stroke-width="0.9"/>' % (c, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def spice_sacks(rng):
+    w, h = 104, 72
+    parts = []
+    cols = rng.sample(SPICE, 4)
+    n = rng.choice((3, 4, 4))
+    spots = [(22, 22), (60, 20), (36, 52), (80, 48)][:n]
+    for k, (cx, cy) in enumerate(spots):
+        r = rng.uniform(15, 18)
+        # A sack with its neck rolled down, so the spice shows as a heap.
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.3"/>' % (cx + 3, cy + 3, r, SHADOW))
+        parts.append('<path d="M%.1f,%.1f %s z" fill="%s" stroke="%s" stroke-width="1.2"/>'
+                     % (cx + r, cy, " ".join("L%.1f,%.1f" % (cx + math.cos(t) * r * rng.uniform(0.93, 1.05),
+                                                           cy + math.sin(t) * r * rng.uniform(0.93, 1.05))
+                                            for t in [j * 2 * math.pi / 12 for j in range(1, 12)]), HEMP, INK))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" stroke="%s" stroke-width="2.4" opacity="0.7"/>' % (cx, cy, r - 2.5, HEMP_DARK))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="0.7"/>' % (cx, cy, r - 4.5, cols[k], INK_SOFT))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.25"/>' % (cx - 3, cy - 3, r * 0.35, FILL_LIGHT))
+    # The scoop left in one of them.
+    k = rng.randrange(n)
+    cx, cy = spots[k]
+    parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2"/>' % (cx, cy, cx + 12, cy - 10, BRASS))
+    parts.append('<ellipse cx="%.1f" cy="%.1f" rx="4" ry="3" fill="%s" stroke="%s" stroke-width="0.8"/>' % (cx, cy, BRASS_LIGHT, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def flower_buckets(rng):
+    w, h = 100, 64
+    parts = []
+    n = rng.choice((3, 4, 5))
+    cols = [rng.choice(PETAL) for _ in range(n)]
+    for k in range(n):
+        cx = 14 + k * (72 / max(1, n - 1)) if n > 1 else 50
+        cy = 32 + (6 if k % 2 else -6)
+        # A wooden bucket, hooped, packed with stems and heads.
+        parts.append('<circle cx="%.1f" cy="%.1f" r="12" fill="%s" opacity="0.3"/>' % (cx + 2.5, cy + 3, SHADOW))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="12" fill="%s" stroke="%s" stroke-width="1.1"/>' % (cx, cy, WOOD, INK))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="10.5" stroke="%s" stroke-width="1.2"/>' % (cx, cy, IRON))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="9" fill="%s"/>' % (cx, cy, LEAF_DARK))
+        for _ in range(9):
+            a, d = rng.random() * 2 * math.pi, rng.uniform(0, 8)
+            x, y = cx + math.cos(a) * d, cy + math.sin(a) * d
+            parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="0.5"/>'
+                         % (x, y, rng.uniform(2, 3.2), cols[k], INK_SOFT))
+            parts.append('<circle cx="%.1f" cy="%.1f" r="0.8" fill="%s"/>' % (x, y, CHEESE))
+        for _ in range(3):
+            a = rng.random() * 2 * math.pi
+            parts.append('<path d="M%.1f,%.1f l%.1f,%.1f" stroke="%s" stroke-width="1.6"/>'
+                         % (cx + math.cos(a) * 8, cy + math.sin(a) * 8, math.cos(a) * 6, math.sin(a) * 6, LEAF))
+    return _svg(w, h, "".join(parts))
+
+
+def weighing_scales(rng):
+    w, h = 96, 60
+    # A merchant's balance on its stand: the beam across, a pan hanging from
+    # each end. Seen from above the pans are what shows, and the weights.
+    tip = rng.choice((-1, 0, 1))
+    parts = ['<rect x="10" y="12" width="80" height="44" rx="3" fill="%s" opacity="0.3"/>' % SHADOW,
+             '<rect x="6" y="8" width="80" height="44" rx="3" fill="%s" stroke="%s" stroke-width="1.2"/>' % (WOOD_LIGHT, INK),
+             '<line x1="14" y1="%.1f" x2="78" y2="%.1f" stroke="%s" stroke-width="2.6"/>' % (30 - tip * 2, 30 + tip * 2, BRASS),
+             '<circle cx="46" cy="30" r="3.4" fill="%s" stroke="%s" stroke-width="0.9"/>' % (BRASS_LIGHT, INK)]
+    for k, cx in enumerate((20, 72)):
+        cy = 30 + (tip * 2 if k else -tip * 2)
+        parts.append('<circle cx="%d" cy="%.1f" r="12" fill="%s" stroke="%s" stroke-width="1.1"/>' % (cx, cy, BRASS, INK))
+        parts.append('<circle cx="%d" cy="%.1f" r="9" fill="%s" opacity="0.4"/>' % (cx - 2, cy - 2, BRASS_LIGHT))
+    # The goods in the left pan, the weights in the right and by the stand.
+    goods = rng.choice((SPICE[0], APPLE, HAY, FILL_MID))
+    for _ in range(5):
+        parts.append('<circle cx="%.1f" cy="%.1f" r="2.4" fill="%s" stroke="%s" stroke-width="0.5"/>'
+                     % (20 + rng.uniform(-6, 6), 30 - tip * 2 + rng.uniform(-6, 6), goods, INK_SOFT))
+    for r in (5, 3.6, 2.6):
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="0.8"/>'
+                     % (72 + rng.uniform(-3, 3), 30 + tip * 2 + rng.uniform(-3, 3), r, IRON, INK))
+    for k in range(rng.randint(2, 4)):
+        parts.append('<rect x="%d" y="44" width="%d" height="5" fill="%s" stroke="%s" stroke-width="0.7"/>' % (38 + k * 7, 5 - k % 2, IRON, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def pottery_mat(rng):
+    w, h = 104, 80
+    # A potter's wares set out on a reed mat: jugs, bowls and crocks from
+    # above, some stacked, each a ring for its rim and the dark of its mouth.
+    parts = ['<rect x="6" y="8" width="96" height="70" rx="2" fill="%s" opacity="0.25"/>' % SHADOW,
+             '<rect x="2" y="4" width="96" height="70" rx="2" fill="%s" stroke="%s" stroke-width="1.1"/>' % (HAY, INK)]
+    for y in range(8, 72, 4):
+        parts.append('<line x1="4" y1="%d" x2="96" y2="%d" stroke="%s" stroke-width="0.5" opacity="0.5"/>' % (y, y, HAY_DARK))
+    spots = []
+    for _ in range(60):
+        if len(spots) >= rng.randint(6, 8):
+            break
+        r = rng.choice((6, 7, 9, 11))
+        x, y = rng.uniform(4 + r, 96 - r), rng.uniform(6 + r, 72 - r)
+        if all(math.hypot(x - a, y - b) > r + c + 1 for a, b, c in spots):
+            spots.append((x, y, r))
+    for x, y, r in spots:
+        c = rng.choice(CROCK)
+        bowl = r >= 9 and rng.random() < 0.5
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.3"/>' % (x + 2, y + 2, r, SHADOW))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="1"/>' % (x, y, r, c, INK))
+        if bowl:
+            parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.35"/>' % (x + 1, y + 1, r - 2.5, INK_SOFT))
+            parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" stroke="%s" stroke-width="0.6"/>' % (x, y, r - 4.5, c))
+        else:
+            parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="0.6"/>' % (x, y, r * 0.42, SOOT, INK))
+        parts.append('<path d="M%.1f,%.1f a%.1f,%.1f 0 0 1 %.1f,%.1f" stroke="%s" stroke-width="0.9" opacity="0.55"/>'
+                     % (x - r * 0.7, y - r * 0.2, r * 0.8, r * 0.8, r * 0.6, -r * 0.55, FILL_LIGHT))
+    return _svg(w, h, "".join(parts))
+
+
+def rug_pile(rng):
+    w, h = 112, 84
+    # Rugs folded and piled, the top one turned back at a corner to show its
+    # knots, the ones beneath showing a stepped edge of border.
+    n = rng.choice((3, 4, 5))
+    parts = ['<rect x="12" y="14" width="96" height="66" fill="%s" opacity="0.3"/>' % SHADOW]
+    cols = [rng.choice(RUG) for _ in range(n)]
+    for k in range(n):
+        o = (n - 1 - k) * 2.6
+        a = rng.uniform(-3, 3)
+        c = cols[k]
+        parts.append('<g transform="rotate(%.1f 56 42)">' % a
+                     + '<rect x="%.1f" y="%.1f" width="92" height="62" fill="%s" stroke="%s" stroke-width="1.1"/>' % (8 + o, 8 + o, c, INK)
+                     + '<rect x="%.1f" y="%.1f" width="80" height="50" stroke="%s" stroke-width="2" opacity="0.8"/>'
+                     % (14 + o, 14 + o, rng.choice((CHEESE, FILL_LIGHT, "#d8cfb8")))
+                     + '</g>')
+    # The pattern on the top one: a medallion and its corners.
+    top = cols[-1]
+    parts.append('<ellipse cx="54" cy="39" rx="18" ry="12" fill="%s" stroke="%s" stroke-width="1"/>' % (_mix_hex(top, "#f0e2c4", 0.45), INK_SOFT))
+    parts.append('<ellipse cx="54" cy="39" rx="8" ry="5" fill="%s"/>' % top)
+    for x, y in ((20, 20), (88, 20), (20, 58), (88, 58)):
+        parts.append('<circle cx="%d" cy="%d" r="3" fill="%s" opacity="0.8"/>' % (x, y, _mix_hex(top, "#f0e2c4", 0.45)))
+    # Fringes at the short ends.
+    for x in (8, 100):
+        for y in range(10, 70, 3):
+            parts.append('<line x1="%d" y1="%d" x2="%d" y2="%d" stroke="%s" stroke-width="0.7"/>' % (x, y, x + (-4 if x < 50 else 4), y, FILL_LIGHT))
+    if rng.random() < 0.6:
+        parts.append('<path d="M100,70 L80,70 L100,50 z" fill="%s" stroke="%s" stroke-width="1"/>' % (HEMP, INK))
+        for k in range(4):
+            parts.append('<line x1="%d" y1="%d" x2="98" y2="%d" stroke="%s" stroke-width="0.5" opacity="0.6"/>' % (86 + k * 3, 68 - k * 0, 68 - (k + 1) * 4, HEMP_DARK))
+    return _svg(w, h, "".join(parts))
+
+
 CATALOGUE = [
     ("mountain-peak", "Mountain", "terrain", lambda r: mountain(r, False, 1)),
     ("mountain-range", "Mountain Range", "terrain", lambda r: mountain(r, False, 3)),
@@ -6347,13 +6604,21 @@ CATALOGUE = [
     ("butter-churn", "Butter Churn", "kitchen", butter_churn),
     ("stone-sink", "Stone Sink", "kitchen", stone_sink),
     ("larder-shelf", "Larder Shelf", "kitchen", larder_shelf),
+    ("apple-baskets", "Baskets of Apples", "market", apple_baskets),
+    ("cheese-stack", "Cheese Wheels", "market", cheese_stack),
+    ("cloth-bolts", "Bolts of Cloth", "market", cloth_bolts),
+    ("spice-sacks", "Spice Sacks", "market", spice_sacks),
+    ("flower-buckets", "Flower Buckets", "market", flower_buckets),
+    ("weighing-scales", "Weighing Scales", "market", weighing_scales),
+    ("pottery-mat", "Pots for Sale", "market", pottery_mat),
+    ("rug-pile", "Pile of Rugs", "market", rug_pile),
 ]
 
 # Symbols drawn in three random variants, which the Stamp tool mixes so a
 # scatter of them does not look stencilled.
 VARIED = ("terrain", "flora", "furnishing", "underground", "fittings", "camp", "coast", "farm", "river",
           "town", "workshop", "wilds", "keep", "garden", "harbour", "siege",
-          "road", "graveyard", "mine", "shipyard", "kitchen")
+          "road", "graveyard", "mine", "shipyard", "kitchen", "market")
 
 
 def build(seed):

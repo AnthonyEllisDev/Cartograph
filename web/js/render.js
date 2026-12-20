@@ -14,6 +14,7 @@ import { forgetGround, groundShowing } from './ground.js';
 import { ARMS_DEFAULTS, drawArms } from './arms.js';
 import { drawTrace } from './trace.js';
 import { clamp, makeCanvas, rng } from './util.js';
+import { flattenSpline, sharpen, splineCourse } from './course.js';
 
 export const view = {
   canvas: null, ctx: null, dpr: 1,
@@ -1197,7 +1198,7 @@ export function pathCourse(item) {
   if (!item || !item.points || item.points.length < 2) return [];
   const polyline = item.style === 'river' || !PATH_STYLES[item.style];
   return polyline ? item.points.map((q) => ({ x: q.x, y: q.y }))
-    : flattenSpline(item.sharp ? sharpen(item.points) : item.points, 4);
+    : splineCourse(item, 4);
 }
 
 /** How long a path is, in pixels along the line it is drawn as. */
@@ -1321,43 +1322,13 @@ function drawPathName(ctx, item) {
   ctx.restore();
 }
 
-/** The same points with every corner doubled. traceSpline curves through
- *  the midpoints between clicks, and with each corner given twice both
- *  curves either side of it collapse to straight lines meeting there -- so
- *  a sharp path is still drawn by the one spline, by every kind. */
-function sharpen(pts) {
-  const out = [pts[0]];
-  for (let i = 1; i < pts.length - 1; i++) out.push(pts[i], pts[i]);
-  out.push(pts[pts.length - 1]);
-  return out;
-}
-
 /* -------------------------------------------------- walking along a path */
 
 /* The kinds below set things along a path -- posts, stakes, stones, teeth --
  * so they need the curve as positions a known distance apart, not as the
  * quadratic segments the canvas strokes. flattenSpline walks the same spline
- * traceSpline draws, so a fence's posts sit on its rails. */
-
-function flattenSpline(pts, step = 6) {
-  const out = [{ x: pts[0].x, y: pts[0].y }];
-  if (pts.length === 2) { out.push({ x: pts[1].x, y: pts[1].y }); return out; }
-  let cur = out[0];
-  for (let i = 1; i < pts.length - 1; i++) {
-    const c = pts[i];
-    const end = { x: (pts[i].x + pts[i + 1].x) / 2, y: (pts[i].y + pts[i + 1].y) / 2 };
-    const len = Math.hypot(c.x - cur.x, c.y - cur.y) + Math.hypot(end.x - c.x, end.y - c.y);
-    const n = Math.max(2, Math.min(32, Math.ceil(len / step)));
-    for (let k = 1; k <= n; k++) {
-      const t = k / n, u = 1 - t;
-      out.push({ x: u * u * cur.x + 2 * u * t * c.x + t * t * end.x,
-                 y: u * u * cur.y + 2 * u * t * c.y + t * t * end.y });
-    }
-    cur = end;
-  }
-  out.push({ x: pts[pts.length - 1].x, y: pts[pts.length - 1].y });
-  return out;
-}
+ * traceSpline draws, so a fence's posts sit on its rails. It lives in
+ * course.js with sharpen, which doc.js reads too. */
 
 /** Points every `step` pixels along a polyline, each with the direction of
  *  travel there (dx, dy, a unit vector) and its distance from the start. */

@@ -848,10 +848,12 @@ define({
     const before = layer.ops.slice();
     layer.ops.push(item);
     R.invalidate(layer);
+    // Emitted both ways: a road coming or going changes which boxes the
+    // Map panel's Going section offers.
     pushEntry({
       label: 'Path',
-      undo() { layer.ops = before.slice(); R.invalidate(layer); },
-      redo() { layer.ops = before.concat([item]); R.invalidate(layer); },
+      undo() { layer.ops = before.slice(); R.invalidate(layer); emit('layers'); },
+      redo() { layer.ops = before.concat([item]); R.invalidate(layer); emit('layers'); },
     });
     markDirty(); scheduleAutosave(); emit('layers');
   },
@@ -1653,16 +1655,19 @@ define({
       ctx.fillStyle = 'rgba(217,164,65,.18)';
       ctx.strokeStyle = 'rgba(217,164,65,.5)';
       ctx.lineWidth = 1;
-      for (const cell of reading.path) {
+      reading.path.forEach((cell, k) => {
         const cs = hex.corners(grid, cell.q, cell.r).map((p) => R.mapToScreen(p.x, p.y));
         ctx.beginPath();
         for (let i = 0; i < cs.length; i++) {
           if (i === 0) ctx.moveTo(cs[i].x, cs[i].y); else ctx.lineTo(cs[i].x, cs[i].y);
         }
         ctx.closePath();
+        // A hex entered along a road is shaded paler, so where the count
+        // got cheaper is on the map and not only in the sum.
+        ctx.fillStyle = reading.alongRoad && reading.alongRoad[k] ? 'rgba(240,226,170,.34)' : 'rgba(217,164,65,.18)';
         ctx.fill();
         ctx.stroke();
-      }
+      });
     }
     ctx.strokeStyle = '#d9a441';
     ctx.lineWidth = 1.5;
@@ -1683,6 +1688,10 @@ define({
     ctx.textBaseline = 'middle';
     const tag = (text, x, y, strong) => {
       const w = ctx.measureText(text).width + 14;
+      // Held on the canvas: a route near the edge used to put its reading
+      // half off it, and the longer the reading the worse that got.
+      const room = ctx.canvas.clientWidth || ctx.canvas.width;
+      if (room > w + 8) x = Math.min(Math.max(x, w / 2 + 4), room - w / 2 - 4);
       ctx.fillStyle = strong ? 'rgba(16,18,22,.9)' : 'rgba(16,18,22,.7)';
       ctx.strokeStyle = '#3d4450';
       ctx.lineWidth = 1;
@@ -1697,6 +1706,7 @@ define({
       // One leg reads as it always did, over the middle of the line.
       const a = scr[0], b = scr[scr.length - 1];
       const text = reading.text + (reading.goingText ? '  \u00b7  ' + reading.goingText : '')
+        + (reading.roadText ? '  \u00b7  ' + reading.roadText : '')
         + (reading.daysText ? '  \u00b7  ' + reading.daysText : '');
       tag(text, (a.x + b.x) / 2, (a.y + b.y) / 2 - 12, true);
     } else {
@@ -1711,6 +1721,7 @@ define({
       const end = R.mapToScreen(reading.points[reading.points.length - 1].x, reading.points[reading.points.length - 1].y);
       const text = reading.text + '  \u00b7  ' + reading.legs.length + ' legs'
         + (reading.goingText ? '  \u00b7  ' + reading.goingText : '')
+        + (reading.roadText ? '  \u00b7  ' + reading.roadText : '')
         + (reading.daysText ? '  \u00b7  ' + reading.daysText : '');
       tag(text, end.x, end.y - 18, true);
     }

@@ -19,7 +19,7 @@ pack's `pack.json`, so a pack you liked can always be rebuilt.
 The generated pack is **CC0 1.0** — public domain. Maps you make with it are
 yours, commercially or otherwise.
 
-Eighty terrain tiles: parchment, ocean, shallows, a coral reef, a stony
+Eighty-three terrain tiles: parchment, ocean, shallows, a coral reef, a stony
 riverbed, grass,
 meadow, broadleaf and pine forest, sand, dunes, rock, highland, snow, tundra,
 marsh, a reed bed, a mudflat, farmland, a vineyard, a wheat field, ashland, a
@@ -38,9 +38,11 @@ for a churchyard and what lies under it; hewn rock, an ore vein and a coal
 seam for a mine; a ship's deck, wood shavings and sailcloth for a shipyard;
 savanna, mangrove swamp and autumn forest for a hex crawl; and steppe, a
 glacier and canyon country for the long road across one; and a cloud forest,
-terrazzo for a great house's floors and rock pools on the shore at low tide.
+terrazzo for a great house's floors and rock pools on the shore at low tide;
+and an orchard in blossom, a rutted cart track and a duckweed pond for the
+country round a market town.
 
-A hundred and ninety-seven symbols. Drawn side-on, the way an atlas draws them: mountains,
+Two hundred and five symbols. Drawn side-on, the way an atlas draws them: mountains,
 hills, volcanoes, caves, standing stones, five kinds of tree, villages, towns,
 cities, castles, towers, ruins, windmills, lighthouses, mines, bridges, ships,
 a sea serpent and a compass rose. Drawn from above, at five feet to seventy
@@ -74,7 +76,10 @@ set, a sluice box, powder kegs and a crystal cluster; and, in the shipyard and
 aboard, a hull in frame, a mast and yard, a ship's wheel, a deck gun, a cargo
 hatch, a saw pit, a pitch pot and a timber stack; and, in the kitchen, an iron
 range, a butcher's block, a bread oven, a roast on its spit, a rack of pans, a
-butter churn, a stone sink and a larder shelf. Side-on again, for a hex crawl: a barrow, a
+butter churn, a stone sink and a larder shelf; and, on market day, baskets of
+apples, a stack of cheeses, bolts of cloth, open sacks of spice, buckets of
+cut flowers, a merchant's scales, a potter's wares on a mat and a pile of
+rugs. Side-on again, for a hex crawl: a barrow, a
 temple, an obelisk, a monster's lair, a mesa, an oasis, a crater, a wayside
 inn, a ziggurat, a great tree, a sinkhole, an old battlefield, a hamlet, a
 geyser, a giant's bones and a wizard's tower; and for the long road, a

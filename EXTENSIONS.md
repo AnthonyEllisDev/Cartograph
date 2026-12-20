@@ -216,7 +216,7 @@ api.registerExporter({
 | `api.server` | the local HTTP API: `state`, `packs`, `importAsset`, `projects`, `createProject`, `readProject`, `writeProject`, `deleteProject`, `writeLayer`, `writeThumb`, `exportImage`, `openFolder` |
 | `api.ui` | `{ el, modal, toast, icon }` |
 | `api.util` | `{ clamp, rng, uid, hashString }` — `rng` is seeded, for repeatable noise |
-| `api.map` | `{ makeLayer, snapPoint, distanceLabel, measureBetween, measureRoute, travelPerDay, terrainCosts, gridStepPx, hex, LAYER_KINDS }` — see *Grids* below |
+| `api.map` | `{ makeLayer, snapPoint, distanceLabel, measureBetween, measureRoute, travelPerDay, terrainCosts, roadCosts, roadHexes, gridStepPx, hex, LAYER_KINDS }` — see *Grids* below |
 | `api.onUnload(fn)` | run `fn` when the extension is turned off — see *Unloading* |
 | `api.markDirty()` | mark the document changed |
 | `api.scheduleAutosave()` | poke the autosave timer |
@@ -311,7 +311,7 @@ crossed; on a square grid `cells` is a fraction and `path` is `null`.
 `api.map.measureRoute(doc, points)` measures a route through any number of
 points, leg by leg, as the Measure tool does: `{ text, cells, pixels, distance,
 hex, path, points, legs, perDay, days, daysText, effort, costed, goingText,
-plainDays }`. Each of `legs` is `{ from, to, cells, upTo, text }`, `upTo`
+byRoad, alongRoad, roadText, plainDays }`. Each of `legs` is `{ from, to, cells, upTo, text }`, `upTo`
 being the running total. Zero-length legs are dropped. `distance` is in the
 map's units. `api.map.travelPerDay(doc)` is the day's travel: the map's own
 (`doc.scale.dayTravel`), else a scale bar's, else 0.
@@ -331,6 +331,19 @@ rather than the field, so a hand-edited file means the same to an extension as
 to the Measure tool. `api.map.hex` also carries `readHexes(grid, layer)` --
 which hexes the brush has painted, as a `Map` of `'q,r'` to texture id -- and
 `hexLayer(doc, grid)`, the paint layer they are on.
+
+Roads come into the going the same way. `api.map.roadCosts(doc)` is a `Map`
+of path kind (`road`, `trail`) to the share of a hex's going it costs when a
+route follows that kind through it -- only shares under 1, held at 0.1 or
+more -- read from `doc.scale.roadCost`. `api.map.roadHexes(doc, grid)` is a
+`Map` of `'q,r'` to a `Map` of path id to kind: the hexes each road and
+trail on a visible layer runs through, walked along the line as drawn. A
+step is along a road when one road is in both the hex it leaves and the hex
+it enters. `measureRoute` then gives `byRoad`, the number of hexes entered
+that way, `alongRoad`, a boolean for each hex of `path`, and `roadText`
+(*3 hexes by road*), or an empty string; `effort` already includes the
+discount. Where no road or terrain is priced, or off a hex map, `byRoad` is 0
+and `alongRoad` is `null`.
 
 `api.map.hex` is the geometry itself, and anything drawing into hexes should use
 it rather than working the arithmetic out again — that is exactly how a grid

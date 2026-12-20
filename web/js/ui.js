@@ -5,7 +5,7 @@
 import { assetsOfKind, groupNames, library, warm } from './assets.js';
 import { app, activeLayer, emit, markDirty, on, saveSettings, scheduleAutosave,
          setActiveLayer, setToolSetting } from './app.js';
-import { LAYER_KINDS, NOTE_DEFAULTS, OBJECT_NOUNS, TERRAIN_COST_MAX, TERRAIN_COST_MIN, daysText, gridLayer, gridStepPx, groupOf, kindOf, layerGM, layerVisible, makeLayer, membersOf, travelPerDay } from './doc.js';
+import { LAYER_KINDS, NOTE_DEFAULTS, OBJECT_NOUNS, ROAD_COST_MIN, ROAD_KINDS, TERRAIN_COST_MAX, TERRAIN_COST_MIN, daysText, gridLayer, gridStepPx, groupOf, kindOf, layerGM, layerVisible, makeLayer, membersOf, roadHexes, travelPerDay } from './doc.js';
 import * as hex from './hex.js';
 import { hexGrid, isHexFill } from './hexpaint.js';
 import { clearHistory, history, jumpTo, pushEntry, timeline } from './history.js';
@@ -1496,11 +1496,16 @@ function goingFields(root, scale) {
   if (!grid) return;
   const painted = hex.readHexes(grid, hex.hexLayer(app.doc, grid, null));
   const texes = Array.from(new Set(painted.values())).filter(Boolean);
-  if (!texes.length) return;
+  // Only the kinds actually drawn: a box for trails on a map with none
+  // would be a question about nothing.
+  const kinds = new Set();
+  for (const ks of roadHexes(app.doc, grid).values()) for (const k of ks.values()) kinds.add(k);
+  const roadKinds = Object.keys(ROAD_KINDS).filter((k) => kinds.has(k));
+  if (!texes.length && !roadKinds.length) return;
   const name = (t) => (library.byId.get(t) && library.byId.get(t).label) || t.split('/').pop();
   texes.sort((a, b) => name(a).localeCompare(name(b)));
   root.appendChild(el('h3', { text: 'Going' }));
-  root.appendChild(el('p', { class: 'empty', text: 'What a hex of each costs to cross, in hexes of clear '
+  if (texes.length) root.appendChild(el('p', { class: 'empty', text: 'What a hex of each costs to cross, in hexes of clear '
     + 'country. Routes measured across the hexes count it, and their days with it.' }));
   const table = scale.terrainCost && typeof scale.terrainCost === 'object' ? scale.terrainCost : {};
   for (const tex of texes) {
@@ -1516,6 +1521,25 @@ function goingFields(root, scale) {
       markDirty(); scheduleAutosave(); R.requestDraw();
     });
     f.dataset.going = tex;
+    root.appendChild(f);
+  }
+  if (!roadKinds.length) return;
+  root.appendChild(el('p', { class: 'empty', text: 'What a hex costs when the route follows a road through it, '
+    + 'as a share of its going: 0.5 is half. 1 is no help at all.' }));
+  const shares = scale.roadCost && typeof scale.roadCost === 'object' ? scale.roadCost : {};
+  for (const kind of roadKinds) {
+    const now = Number(shares[kind]) > 0 && Number(shares[kind]) < 1 ? Number(shares[kind]) : 1;
+    const f = field({ type: 'number', label: ROAD_KINDS[kind], min: ROAD_COST_MIN, max: 1, step: 0.05,
+      value: now }, (v) => {
+      const t = scale.roadCost && typeof scale.roadCost === 'object' ? scale.roadCost : (scale.roadCost = {});
+      // As with the terrain: 1 is what an unlisted kind costs, and is not
+      // written down, so a map nobody priced the roads on saves as before.
+      if (v > 0 && v < 1) t[kind] = Math.max(ROAD_COST_MIN, v);
+      else delete t[kind];
+      if (!Object.keys(t).length) delete scale.roadCost;
+      markDirty(); scheduleAutosave(); R.requestDraw();
+    });
+    f.dataset.road = kind;
     root.appendChild(f);
   }
 }
@@ -1827,6 +1851,7 @@ function editObject(layer, item, key, value) {
     // the thing edited was a wall, which changing a door to a window is.
     R.invalidate(layer);
     renderLayers();
+    renderMapProps();
     renderSelection();
   };
   // No re-render here: the control the user is holding already shows the new
@@ -1835,7 +1860,10 @@ function editObject(layer, item, key, value) {
   R.invalidate(layer);
   // The notes list and the region count in the Layers panel read these ops
   // too. Not emit('layers'): that rebuilds this panel and takes the focus.
+  // The Map panel is another panel, and its Going section offers a box for
+  // each kind of road drawn, which a road made a hedge here changes.
   renderLayers();
+  renderMapProps();
   pushEntry({
     label: 'Edit ' + (OBJECT_NOUNS[layer.kind] || 'object'),
     bytes: 0,

@@ -62,7 +62,9 @@ PACK_ID = "starter"
 #  21  2026-12-18: steppe, glacier, canyon country; eight symbols for the
 #      long road
 #  22  2026-12-19: cloud forest, terrazzo, rock pools; eight kitchen symbols
-ART_VERSION = 22
+#  23  2026-12-20: orchard in blossom, rutted track, duckweed pond; eight
+#      symbols for market day
+ART_VERSION = 23
 
 
 def build(out_dir, seed="v1", size=256, log=print):

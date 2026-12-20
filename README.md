@@ -119,6 +119,7 @@ test/legend.mjs       57 more, for a legend made from the map and the shipyard a
 test/ground.mjs       51 more, for terrain in the legend and more art for the wilds
 test/routes.mjs       43 more, for routes in legs and days and the art for the long road
 test/going.mjs        40 more, for routes costed by their country and the kitchen art
+test/roads.mjs        44 more, for roads that speed the going and the market-day art
 docs/DAILY-LOG.md     what changed, day by day
 EXTENSIONS.md         how to write your own extension
 ASSETS.md             how to add your own art
@@ -444,12 +445,27 @@ scale with the day's travel and saved with it, and like the rest of the scale
 they are settings rather than undo steps. Undo the paint and the route goes
 back to bare hexes; the prices wait for the paint to come back.
 
+**Roads in the going.** Most hexcrawl rules halve a hex for a party that keeps
+to the road through it. Draw a road or a trail across a hex map with the Path
+tool and *Going* gains a box for it -- *Along a road*, *Along a trail* --
+starting at 1, which is no help. Put the road at 0.5 and every hex a route
+enters along it costs half its going: a road through forest priced at 2 makes
+each of those hexes 1, not clear country's half. *Along it* means one road
+runs through both the hex the route leaves and the hex it enters, so the hex
+where a route first joins the road is paid in full, and two roads that only
+end in neighbouring hexes are not a way between them. The Measure tool shades
+the hexes it entered by road paler and adds *3 hexes by road* to its reading.
+Shares run from a tenth to 1, are saved on the map's scale beside the terrain
+prices, and only roads and trails count -- a river, a border or a sea route is
+not something to walk along. A road on a hidden layer is not on the map, so it
+is not followed.
+
 Limits: a route is not saved and is not drawn on an export (draw it as a
 path, which then reports its own length). The going is counted on hex maps
 only, from the hexes Hex paint has filled -- paint laid over a hex with
 another brush does not change what it costs, and a square-grid battle map
-has no difficult terrain yet. A road drawn as a path does not cheapen the
-hexes it runs through; price the hexes it crosses instead.
+has no difficult terrain yet. A route is not steered onto a road: it goes
+where it is drawn, and gets the road's help only where it follows one.
 
 Whichever tool is selected, the panel says in words which layer it is about to
 draw on — and offers to select that layer, or to make one, if the tool cannot
@@ -1053,6 +1069,18 @@ stones (a whole beast or a row of fowl), a rack of copper pans, a butter
 churn, a stone sink with its pump and draining board, and a larder shelf of
 crocks, jars and cheeses, three variants of each.
 
+Art version 23 is market day. An **orchard in blossom**, fruit trees on a grid
+with every other row set over and petals already down on the grass, and a
+**rutted track**, packed earth worn into two pairs of wheel ruts with grass
+left down the middle and rain standing in the ruts, are among the land
+textures; a **duckweed pond**, still dark water drawn over with mats of weed,
+is water. Under *market* in the stamp picker, seen from above at battle scale:
+baskets of apples (red, green, or a cabbage or two), a stack of cheese wheels
+with or without a wedge cut, bolts of cloth on a trestle, open sacks of spice
+with a scoop in one, buckets of cut flowers, a merchant's scales with goods in
+one pan and weights in the other, a potter's wares on a reed mat and a pile
+of folded rugs, three variants of each.
+
 ## Adding your own art
 
 See [ASSETS.md](ASSETS.md). Short version: drop a folder of PNGs into
@@ -1132,7 +1160,17 @@ settings surviving a restart, presets round-tripping, the history panel winding
 a map back and replaying it to exactly the same pixels, the scale bar, and the
 extension host loading all three examples and rendering a custom layer kind.
 
-There are narrower scripts beside it, 1,800 assertions in all: `going.mjs`
+There are narrower scripts beside it, 1,844 assertions in all: `roads.mjs`
+(a road drawn with the Path tool on a hex map: no box before there is one, a
+box only for the kinds drawn, shares stored only below 1 and held at a tenth,
+nonsense and other path kinds ignored, the hexes entered along the road at
+their share and the one where the route joins it at full price, a road
+through priced forest, days and legs on that, two neighbouring roads not
+joined, a trail priced as a trail, a hidden road not followed, undo and redo
+of the path taking its box out and back, a trail turned into a hedge in the
+Selected panel taking its box with it, the renderer and the going reading
+one line, the shares saved and reopened, a square map left alone; and the
+three textures and eight market symbols), `going.mjs`
 (a route on a hex map priced by its country: nothing asked before anything is
 painted, a box for each painted texture named as the library names it, prices
 stored only when not 1 and held between a quarter and ten, nonsense in a file

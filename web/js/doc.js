@@ -4,6 +4,7 @@
    picture of itself. */
 
 import * as hex from './hex.js';
+import { splineCourse } from './course.js';
 import { uid } from './util.js';
 
 export const FORMAT = 1;
@@ -416,18 +417,38 @@ export function measureRoute(doc, points) {
   // What the going costs: each hex entered at the price of its country, so
   // three hexes of forest at 2 are six hexes' worth of a day. The hex the
   // route starts in is not entered, and a joint between legs was entered once.
-  let effort = cells;
+  // A step that follows a road costs its share of that price: a road
+  // through the forest makes it quicker going, not clear country.
+  let effort = cells, byRoad = 0, alongRoad = null;
   const costs = hexRoute ? terrainCosts(doc) : null;
-  if (costs && costs.size) {
+  const roadCost = hexRoute ? roadCosts(doc) : null;
+  if ((costs && costs.size) || (roadCost && roadCost.size)) {
     const grid = gridLayer(doc);
-    const painted = hex.readHexes(grid, hex.hexLayer(doc, grid, null));
+    const painted = costs.size ? hex.readHexes(grid, hex.hexLayer(doc, grid, null)) : new Map();
+    const roads = roadCost.size ? roadHexes(doc, grid) : new Map();
+    const price = (k) => {
+      const key = path[k].q + ',' + path[k].r;
+      const base = costs.get(painted.get(key)) || 1;
+      const here = roads.get(key), before = roads.get(path[k - 1].q + ',' + path[k - 1].r);
+      if (!here || !before) return [base, false];
+      // Following a road means one road runs through both hexes; two roads
+      // that merely cross neighbouring hexes are not a way between them.
+      let f = 1;
+      for (const [id, kind] of here) if (before.has(id)) f = Math.min(f, roadCost.get(kind) || 1);
+      return [base * f, f < 1];
+    };
     effort = 0;
-    for (const h of path.slice(1)) effort += costs.get(painted.get(h.q + ',' + h.r)) || 1;
-    // The legs carry the same running total, so a stop can say it too.
-    let n = 0, k = 1;
+    alongRoad = path.map(() => false);
+    // Legs carry the running total, so a stop can say it too. The start hex
+    // is not entered, and a joint between legs was entered once.
+    let k = 1;
     for (const leg of legs) {
-      for (let j = 0; j < leg.cells; j++, k++) n += costs.get(painted.get(path[k].q + ',' + path[k].r)) || 1;
-      leg.effortUpTo = n;
+      for (let j = 0; j < leg.cells; j++, k++) {
+        const [c, road] = price(k);
+        effort += c;
+        if (road) { alongRoad[k] = true; byRoad++; }
+      }
+      leg.effortUpTo = effort;
     }
   }
   const costed = Math.abs(effort - cells) > 1e-9;
@@ -446,6 +467,7 @@ export function measureRoute(doc, points) {
     hex: hexRoute, cells, pixels, distance, legs, path, points: pts, perDay, days,
     text: words(cells), daysText: daysText(days),
     effort, costed, goingText: costed ? goingText(effort) : '',
+    byRoad, alongRoad, roadText: byRoad ? byRoad + (byRoad === 1 ? ' hex' : ' hexes') + ' by road' : '',
     plainDays: perDay > 0 ? distance / perDay : 0,
   };
 }
@@ -469,6 +491,59 @@ export function terrainCosts(doc) {
 
 export const TERRAIN_COST_MIN = 0.25;
 export const TERRAIN_COST_MAX = 10;
+
+/** The path kinds a traveller can follow, and what the Map panel calls them. */
+export const ROAD_KINDS = { road: 'Along a road', trail: 'Along a trail' };
+export const ROAD_COST_MIN = 0.1;
+
+/** What a hex costs when a route follows a road through it, as a share of
+ *  its going: path kind to a number under 1, kept as `scale.roadCost`.
+ *  Hexcrawl rules mostly halve it. Only the kinds in ROAD_KINDS, and only
+ *  shares below 1 -- a road that slowed the going would not be a road. */
+export function roadCosts(doc) {
+  const out = new Map();
+  const table = doc && doc.scale && doc.scale.roadCost;
+  if (!table || typeof table !== 'object') return out;
+  for (const [kind, v] of Object.entries(table)) {
+    const n = Number(v);
+    if (ROAD_KINDS[kind] && n > 0 && n < 1) out.set(kind, Math.max(ROAD_COST_MIN, n));
+  }
+  return out;
+}
+
+/** The hexes each road and trail runs through, as a Map of 'q,r' to a Map of
+ *  path id to kind. Walked along the line as it is drawn (course.js), a
+ *  few samples to a hex, so a road clipping the corner of a hex is in it.
+ *  A hidden layer's roads are not on the map, so they are not counted. */
+export function roadHexes(doc, grid) {
+  const out = new Map();
+  if (!grid || grid.type !== 'hex') return out;
+  const step = Math.max(2, (Number(grid.size) || 64) / 8);
+  for (const layer of (doc && doc.layers) || []) {
+    if (layer.kind !== 'paths' || !layerVisible(doc, layer)) continue;
+    for (const item of layer.ops || []) {
+      if (!item || !ROAD_KINDS[item.style]) continue;
+      const line = splineCourse(item, step);
+      const mark = (pt) => {
+        const h = hex.at(grid, pt), key = h.q + ',' + h.r;
+        let m = out.get(key);
+        if (!m) out.set(key, (m = new Map()));
+        m.set(item.id || item, item.style);
+      };
+      for (let i = 0; i < line.length; i++) {
+        mark(line[i]);
+        // The spline's own samples can be a few hexes apart on a long
+        // straight; this fills them in.
+        if (i) {
+          const a = line[i - 1], b = line[i];
+          const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / step);
+          for (let j = 1; j < n; j++) mark({ x: a.x + (b.x - a.x) * j / n, y: a.y + (b.y - a.y) * j / n });
+        }
+      }
+    }
+  }
+  return out;
+}
 
 /** "going as 9 hexes", the route's length in hexes of clear country. */
 export function goingText(effort) {

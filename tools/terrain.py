@@ -543,6 +543,22 @@ TERRAINS = {
         stops=[(58, 56, 54), (84, 80, 74), (112, 106, 96)],
         water=(64, 108, 112), deep=(30, 62, 76), sheen=(176, 196, 196),
         weed=[(78, 108, 46), (104, 92, 40), (60, 90, 52)], barnacle=(190, 184, 170)),
+    # Three for market day (art version 23): the orchard in blossom from the
+    # hand-off's list, the cart track a road becomes off the paved stretch,
+    # and the village pond gone green in summer.
+    "orchard-blossom": dict(
+        group="land", label="Orchard in Blossom", pattern="orchard",
+        stops=[(92, 124, 60), (112, 146, 72), (132, 164, 86)],
+        rows=4, blossom=[(244, 214, 222), (236, 190, 204), (250, 238, 240), (226, 170, 190)],
+        leaf=(96, 128, 66), trunk=(82, 62, 44)),
+    "wheel-ruts": dict(
+        group="land", label="Rutted Track", pattern="ruts",
+        stops=[(118, 94, 66), (140, 114, 82), (160, 134, 98)],
+        grass=[(102, 124, 62), (88, 112, 56), (120, 138, 70)], puddle=(84, 92, 92), sky=(170, 184, 188)),
+    "duckweed": dict(
+        group="water", label="Duckweed Pond", pattern="duckweed",
+        stops=[(28, 46, 40), (38, 60, 50), (50, 74, 60)],
+        weed=[(118, 160, 60), (136, 174, 70), (100, 142, 52)], sheen=(150, 176, 160)),
 }
 
 
@@ -3241,6 +3257,123 @@ def _rockpools(spec, size, rng):
     return px
 
 
+def _orchard(spec, size, rng):
+    """An orchard in spring from above: fruit trees planted on a grid, every
+    other row set over by half a tree so the rows read on the diagonal as well,
+    each crown a froth of blossom over its leaves with its shadow cast to the
+    south-east, and petals already down on the grass under them. A whole
+    number of rows each way, so the planting runs on across the seam."""
+    lo, mid, hi = spec["stops"]
+    field = fbm(size, 5, 4, rng)
+    px = bytearray(size * size * 4)
+    for i in range(size * size):
+        v = clamp(0.5 + (field[i] - 0.5) * 1.3)
+        _put(px, i, mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0))
+    scale = size / 256.0
+    rows = spec["rows"]
+    pitch = size / rows
+    trees = []
+    for row in range(rows):
+        for col in range(rows):
+            x = (col + (0.5 if row % 2 else 0.0)) * pitch + rng.uniform(-0.06, 0.06) * pitch
+            y = (row + 0.5) * pitch + rng.uniform(-0.06, 0.06) * pitch
+            trees.append((x, y, pitch * rng.uniform(0.36, 0.42)))
+    # Petals fall under and downwind of the trees, never evenly.
+    for x, y, r in trees:
+        for _ in range(int(40 * scale * scale) + 6):
+            a, d = rng.random() * 2 * math.pi, r * (0.6 + rng.random() * 0.9)
+            _blob(px, size, x + math.cos(a) * d + r * 0.3, y + math.sin(a) * d + r * 0.3,
+                  max(0.6, 0.9 * scale), rng.choice(spec["blossom"]), 0.7, 0.4)
+    for x, y, r in trees:
+        _blob(px, size, x + r * 0.35, y + r * 0.45, r, _shade(lo, -0.5), 0.55, 0.5)
+        _blob(px, size, x, y, r * 0.9, spec["leaf"], 0.95, 0.35)
+        _blob(px, size, x, y, max(1.0, r * 0.12), spec["trunk"], 0.7, 0.3)
+        for _ in range(int(26 * max(0.5, scale)) + 4):
+            a, d = rng.random() * 2 * math.pi, r * 0.75 * math.sqrt(rng.random())
+            c = rng.choice(spec["blossom"])
+            # Lit from the top left: blossom on that side is the palest.
+            lift = 0.15 if math.cos(a) + math.sin(a) < 0 else -0.08
+            _blob(px, size, x + math.cos(a) * d, y + math.sin(a) * d, r * rng.uniform(0.18, 0.3),
+                  _shade(c, lift), 0.85, 0.5)
+    return px
+
+
+def _ruts(spec, size, rng):
+    """A cart track off the paved road: bare packed earth worn into two pairs
+    of ruts by wheels on a fixed gauge, a ridge of grass left down the middle
+    where no wheel and few feet go, and rain standing in the ruts. It runs
+    across the tile, as the vineyard's rows do, so it carries on over the seam
+    and a brush laid along a road reads as one."""
+    lo, mid, hi = spec["stops"]
+    field = fbm(size, 6, 4, rng)
+    wob = fbm(size, 3, 2, rng)
+    pud = fbm(size, 5, 3, rng)
+    px = bytearray(size * size * 4)
+    # Two tracks to a tile, each a pair of ruts either side of a grass ridge.
+    lanes = 2
+    pitch = size / lanes
+    gauge = pitch * 0.32
+    for y in range(size):
+        for x in range(size):
+            i = y * size + x
+            # The ruts wander a little; the wander is read off a field that
+            # wraps, so it meets itself at the seam.
+            yy = (y + (wob[(y % size) * size + x] - 0.5) * pitch * 0.12) % pitch
+            off = yy - pitch * 0.5
+            rut = min(abs(off - gauge * 0.5), abs(off + gauge * 0.5))
+            depth = clamp(1.0 - rut / (pitch * 0.06))
+            ridge = clamp(1.0 - abs(off) / (pitch * 0.1))
+            v = clamp(0.6 + (field[i] - 0.5) * 1.0 - depth * 0.55)
+            c = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+            # A rut has a lit far lip and a shaded near one, light from the north.
+            lip = (off - gauge * 0.5) if abs(off - gauge * 0.5) < abs(off + gauge * 0.5) else (off + gauge * 0.5)
+            if depth > 0.2:
+                c = _shade(c, 0.12 * depth if lip > 0 else -0.18 * depth)
+            grass = mix_rgb(spec["grass"][0], spec["grass"][1], field[i])
+            c = mix_rgb(c, grass, ridge * clamp((field[i] - 0.3) * 5.0) * 0.9)
+            # The verge between tracks is grassed too, more thinly.
+            verge = clamp((abs(off) - pitch * 0.3) / (pitch * 0.12))
+            c = mix_rgb(c, mix_rgb(spec["grass"][2], spec["grass"][1], field[i]),
+                        verge * clamp((field[i] - 0.36) * 4.0) * 0.85)
+            # Water stands only in the bottom of a rut, in its low places.
+            if depth > 0.45 and pud[i] < 0.47:
+                w = clamp((0.47 - pud[i]) * 8.0)
+                c = mix_rgb(c, mix_rgb(spec["puddle"], spec["sky"], clamp((0.5 - rut / pitch) * 0.5)), w * 0.9)
+            _put(px, i, c)
+    scale = size / 256.0
+    for _ in range(int(500 * scale * scale) + 4):
+        _blob(px, size, rng.random() * size, rng.random() * size, rng.uniform(0.5, 1.0) * max(0.5, scale),
+              _shade(lo, rng.uniform(-0.3, 0.25)), 0.55, 0.3)
+    return px
+
+
+def _duckweed(spec, size, rng):
+    """Still dark water gone green with duckweed: thousands of tiny fronds
+    drawn together by the wind into mats with clear water left in leads
+    between them, the edges of a mat breaking up into loose specks. The mats
+    are a threshold on one wrapping field, so they run over the seam."""
+    lo, mid, hi = spec["stops"]
+    field = fbm(size, 4, 4, rng)
+    mats = warp(fbm(size, 3, 4, rng), size, fbm(size, 6, 3, rng), fbm(size, 6, 3, rng), size * 0.06)
+    px = bytearray(size * size * 4)
+    for i in range(size * size):
+        v = clamp(0.5 + (field[i] - 0.5) * 1.4)
+        c = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+        # The open water holds a little sky.
+        c = mix_rgb(c, spec["sheen"], clamp((field[i] - 0.62) * 1.5) * 0.35)
+        _put(px, i, c)
+    scale = size / 256.0
+    for _ in range(int(9000 * scale * scale) + 20):
+        x, y = rng.random() * size, rng.random() * size
+        m = mats[(int(y) % size) * size + int(x) % size]
+        # Dense in the mats, thinning to a scatter at their edges.
+        if m < 0.5 and rng.random() > clamp((m - 0.38) * 8.0):
+            continue
+        c = _shade(rng.choice(spec["weed"]), rng.uniform(-0.12, 0.12))
+        _blob(px, size, x, y, rng.uniform(0.7, 1.3) * max(0.5, scale), c, 0.95, 0.3)
+    return px
+
+
 PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava": _lava,
             "brick": _brick, "carpet": _carpet, "marble": _marble,
             "ashlar": _ashlar, "straw": _straw, "ice": _ice,
@@ -3260,7 +3393,8 @@ PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava
             "deck": _deck, "shavings": _shavings, "sailcloth": _sailcloth,
             "savanna": _savanna, "mangrove": _mangrove, "autumn": _autumn,
             "steppe": _steppe, "glacier": _glacier, "canyon": _canyon,
-            "cloudforest": _cloudforest, "terrazzo": _terrazzo, "rockpools": _rockpools}
+            "cloudforest": _cloudforest, "terrazzo": _terrazzo, "rockpools": _rockpools,
+            "orchard": _orchard, "ruts": _ruts, "duckweed": _duckweed}
 
 
 def render(name, size, seed):

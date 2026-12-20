@@ -44,6 +44,7 @@
     "ground": "node test/ground.mjs",
     "routes": "node test/routes.mjs",
     "going": "node test/going.mjs",
+    "roads": "node test/roads.mjs",
     "demo": "node test/demo.mjs"
   },
   "devDependencies": {

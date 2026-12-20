@@ -5,6 +5,101 @@ starts, so it knows what has already been done and does not do it twice.
 
 ---
 
+## 2026-12-20 -- roads in the going, and the market-day art
+
+Anthony's working copy matched `origin/main` across all 131 tracked files
+(every one staged and compared with line endings normalised). A feature day.
+
+**Baseline: green.** 1,800 of 1,800 across the forty-five suites, plus
+`battle` and `demo` with no errors, against a pristine clone on port 7871
+while today's work went into a second copy on 7872.
+
+**Review.** `node --check` on every module, extension and test, `py_compile`
+on every Python file, and the non-ASCII scan (UI strings, docstrings and
+comments only, before and after). The reading was aimed at what today's
+feature leans on: `measureRoute` and `terrainCosts`, the hex paint readers,
+`pathCourse` and the spline walkers, the Path tool's commit and undo, the
+Selected panel's `editObject`, and the Measure overlay. No defect in the
+existing tree that a person would have met, but three soft spots, all fixed
+because the feature made them matter:
+
+- The Path tool's undo and redo did not emit `layers`, so anything listening
+  for paths coming and going (now the Map panel's road boxes) went stale on
+  undo. They emit it both ways now, as Hex paint's do.
+- `editObject` refreshed the Layers panel but not the Map panel, so turning a
+  held trail into a hedge left a box for trails. It refreshes both; the Map
+  panel is not the one holding the focus, so nothing is lost by it. The new
+  suite proves the check fails without the change.
+- The Measure tool centred its reading over the line with no regard for the
+  canvas, so a route near the left edge put half its tag off it -- and
+  today's tag is longer. Tags are held on the canvas now.
+
+**The feature: roads in the going.** Research: the hexcrawl write-ups agree
+that a road helps only while you follow it -- "roads reduce the travel time
+for the terrain they pass through by half, but only if following the road"
+(World Anvil), "traveling a road or trail cuts the cost of the terrain in
+half" (zarban.com), and the Pathfinder GM guide's hexes with a road through
+them; Worldographer's travel tables do the same. Yesterday's hand-off named it
+as the next slice. Passed over: keeping a measured route as a path (useful,
+smaller, but a convenience rather than a gap); difficult terrain on square
+battle maps (Foundry's Enhanced Terrain Layer does it with drawn regions,
+which Cartograph has no reader for yet); elevation, as before.
+
+- `web/js/course.js` (new): `sharpen` and `flattenSpline` moved out of
+  `render.js` unchanged, plus `splineCourse(item)`. `doc.js` needs a road's
+  drawn line and cannot import the renderer; `render.js` imports them back,
+  and `pathCourse` reads the spline branch through `splineCourse`, so the
+  going and the drawing walk one line.
+- `roadCosts(doc)` (`doc.js`) is the one reader of `scale.roadCost`: path kind
+  to the share of a hex's going it costs when followed. Only `road` and
+  `trail` (`ROAD_KINDS`), only shares under 1, held at `ROAD_COST_MIN` (0.1).
+- `roadHexes(doc, grid)`: `'q,r'` to a Map of path id to kind, walked along
+  the drawn line an eighth of a hex at a time, from visible paths layers only.
+- `measureRoute`: a step is along a road when one road is in both the hex it
+  leaves and the hex it enters; that hex then costs its terrain price times
+  the share. So the hex where a route joins a road is paid in full, and two
+  roads that merely end side by side are not joined. New fields `byRoad`,
+  `alongRoad` (one boolean per hex of `path`), `roadText`. Where nothing is
+  priced every route measures as before.
+- Map panel, *Going*: shown on a hex map with painted hexes or a road or
+  trail; one box per kind actually drawn (*Along a road*, *Along a trail*),
+  `data-road` holding the kind. Not an undo step, like the rest of the scale.
+- Measure overlay: hexes entered by road shaded paler; *3 hexes by road* in
+  the tag after the going.
+- Extension API: `api.map.roadCosts` and `api.map.roadHexes` added.
+  `API_VERSION` stays 1.
+
+**Art version 23 (market day).** Textures: **orchard in blossom** (land,
+`_orchard`, a whole number of rows each way so the planting runs across the
+seam), **rutted track** (land, `_ruts`, two tracks to a tile running across
+it, as the vineyard's rows do), **duckweed pond** (water, `_duckweed`). Stamps,
+a new `market` group (added to `VARIED`), top-down, three variants each:
+baskets of apples, cheese wheels, bolts of cloth, spice sacks, flower buckets,
+weighing scales, pots for sale (`pottery-mat`), a pile of rugs. New constants
+`APPLE APPLE_GREEN SPICE CLOTH PETAL RUG` and a helper `_mix_hex`; the
+existing `CABBAGE` list is reused rather than shadowed (a first draft
+redefined it and broke the stocks). All 645 assets of version 22 bake
+byte-identical at seed `v1`; 672 at version 23.
+
+**Verification.** New suite `roads` (44): `node test/roads.mjs
+http://127.0.0.1:7871` (`npm run roads`). It makes "Road Check" (hex, saved
+and reloaded) and "Road Square" (battle, unsaved, last open). Then every
+suite twice, back to back: 1,844 of 1,844 across forty-six suites both times,
+results identical suite by suite, plus `battle` and `demo` with no errors. Screenshots looked at: a route
+along a road through priced forest reading *5 hexes · going as 4.5 hexes · 3
+hexes by road · 3 days* with the road hexes shaded; the Map panel's Going
+section with the three new textures and the road and trail boxes; the three
+textures laid by Hex paint and the eight symbols on a hex map.
+
+**Limits, left honestly.** A route is not steered onto a road; it gets the
+road's help only where it follows one. A road that runs along the border
+between two rows of hexes counts for both. One share per kind for every
+traveller (no mounted or flying rates). A road on a hidden layer is ignored,
+but hidden hex paint still prices its hexes, as before. Art ideas left:
+covered bridge, shop signs, greenhouse; library scroll shelves, plunge pool;
+siege camp tents and a field kitchen; a ship's cabin set; curved mine rails,
+points and a turntable; a fairground (booths, a carousel, a puppet stage).
+
 ## 2026-12-19 -- the going: routes costed by their country, and the kitchen art
 
 Anthony's working copy matched `origin/main` across all 130 tracked files
