@@ -5,7 +5,7 @@
 import { assetsOfKind, groupNames, library, warm } from './assets.js';
 import { app, activeLayer, emit, markDirty, on, saveSettings, scheduleAutosave,
          setActiveLayer, setToolSetting } from './app.js';
-import { LAYER_KINDS, NOTE_DEFAULTS, OBJECT_NOUNS, ROAD_COST_MIN, ROAD_KINDS, TERRAIN_COST_MAX, TERRAIN_COST_MIN, daysText, gridLayer, gridStepPx, groupOf, kindOf, layerGM, layerVisible, makeLayer, membersOf, roadHexes, travelPerDay } from './doc.js';
+import { DIAGONAL_RULES, LAYER_KINDS, NOTE_DEFAULTS, OBJECT_NOUNS, ROAD_COST_MIN, ROAD_KINDS, TERRAIN_COST_MAX, TERRAIN_COST_MIN, daysText, gridLayer, gridStepPx, groupOf, kindOf, layerGM, layerVisible, makeLayer, membersOf, roadHexes, travelPerDay } from './doc.js';
 import * as hex from './hex.js';
 import { hexGrid, isHexFill } from './hexpaint.js';
 import { clearHistory, history, jumpTo, pushEntry, timeline } from './history.js';
@@ -1449,6 +1449,19 @@ export function renderMapProps() {
     options: [['ft', 'feet'], ['m', 'metres'], ['mi', 'miles'], ['km', 'kilometres'], ['hex', 'hexes']] },
     (v) => { scale.unit = v; rescale(); }));
   root.appendChild(scaleRow);
+  // On a square grid, how the Measure tool counts a diagonal. Left at the
+  // straight line it measures as it always has; any other rule counts the
+  // squares moved over, as the game on the table does.
+  if (grid && grid.type !== 'hex') {
+    const rule = DIAGONAL_RULES[scale.diagonals] ? scale.diagonals : 'exact';
+    const diag = field({ type: 'select', label: 'Diagonals', value: rule,
+      options: Object.entries(DIAGONAL_RULES) }, (v) => {
+      if (DIAGONAL_RULES[v] && v !== 'exact') scale.diagonals = v; else delete scale.diagonals;
+      markDirty(); scheduleAutosave(); R.requestDraw();
+    });
+    diag.dataset.map = 'diagonals';
+    root.appendChild(diag);
+  }
   // What a day on the road covers, so a route or a held path can be read in
   // days. Left at nothing, a scale bar's day is used, so a map that already
   // says it on its frame is not asked twice.

@@ -559,6 +559,23 @@ TERRAINS = {
         group="water", label="Duckweed Pond", pattern="duckweed",
         stops=[(28, 46, 40), (38, 60, 50), (50, 74, 60)],
         weed=[(118, 160, 60), (136, 174, 70), (100, 142, 52)], sheen=(150, 176, 160)),
+    # Three for fair day (art version 24): the green a crowd has walked bare,
+    # the sawdust laid in a show ring or a booth, and a lavender field from
+    # the country round about.
+    "trodden-grass": dict(
+        group="land", label="Trodden Grass", pattern="trodden",
+        stops=[(78, 108, 52), (96, 126, 60), (116, 142, 72)],
+        bare=[(134, 112, 80), (118, 98, 70), (150, 128, 94)], mud=(92, 76, 56),
+        litter=[(226, 214, 186), (196, 82, 64), (222, 190, 86)]),
+    "sawdust": dict(
+        group="floor", label="Sawdust", pattern="sawdust",
+        stops=[(196, 164, 116), (214, 184, 136), (230, 204, 158)],
+        fleck=[(242, 222, 182), (176, 140, 94), (222, 192, 140)], board=(138, 104, 70)),
+    "lavender-field": dict(
+        group="land", label="Lavender Field", pattern="lavender",
+        stops=[(118, 102, 76), (138, 120, 90), (156, 138, 104)],
+        rows=6, bloom=[(124, 92, 178), (146, 112, 204), (104, 78, 158), (172, 144, 220)],
+        stem=(104, 120, 98)),
 }
 
 
@@ -3374,6 +3391,128 @@ def _duckweed(spec, size, rng):
     return px
 
 
+def _trodden(spec, size, rng):
+    """A fairground green on the second day: the grass worn through to earth
+    along the ways the crowd has walked, the ways running together where the
+    booths drew people, mud in the low places of the bare ground, and the
+    leavings of a fair -- a scrap of paper, a ribbon, a dropped straw -- in
+    the grass beside them. The ways are a crease in one wrapping field, so
+    they cross the seam and meet themselves."""
+    lo, mid, hi = spec["stops"]
+    field = fbm(size, 6, 4, rng)
+    ways = warp(ridged(size, 3, 3, rng), size, fbm(size, 5, 3, rng), fbm(size, 5, 3, rng), size * 0.08)
+    wet = fbm(size, 4, 3, rng)
+    px = bytearray(size * size * 4)
+    for i in range(size * size):
+        v = clamp(0.5 + (field[i] - 0.5) * 1.3)
+        c = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+        # Worn to earth on the crease, thinning to trampled grass beside it;
+        # the field breaks the edge up so a way never has a ruled side.
+        wear = clamp((ways[i] - 0.84 + (field[i] - 0.5) * 0.12) * 9.0)
+        earth = mix_rgb(spec["bare"][1], spec["bare"][2], field[i])
+        c = mix_rgb(_shade(c, -0.08 * clamp(wear * 3.0)), earth, wear)
+        if wear > 0.6 and wet[i] < 0.4:
+            c = mix_rgb(c, spec["mud"], clamp((0.4 - wet[i]) * 6.0) * 0.8)
+        _put(px, i, c)
+    scale = size / 256.0
+    # Grass blades flattened the way the crowd went, so a few lighter strokes
+    # rather than an even scatter.
+    for _ in range(int(1600 * scale * scale) + 8):
+        x, y = rng.random() * size, rng.random() * size
+        k = (int(y) % size) * size + int(x) % size
+        if ways[k] > 0.82:
+            continue
+        a = rng.uniform(-0.5, 0.5) + 0.6
+        ln = rng.uniform(1.5, 3.5) * max(0.6, scale)
+        _line(px, size, x, y, x + math.cos(a) * ln, y + math.sin(a) * ln, _shade(hi, rng.uniform(0.0, 0.25)), 0.5)
+    for _ in range(int(18 * scale * scale) + 2):
+        x, y = rng.random() * size, rng.random() * size
+        c = rng.choice(spec["litter"])
+        a = rng.random() * math.pi
+        ln = rng.uniform(1.5, 3.0) * max(0.6, scale)
+        _line(px, size, x, y, x + math.cos(a) * ln, y + math.sin(a) * ln, c, 0.85)
+        _line(px, size, x, y + 1, x + math.cos(a) * ln, y + 1 + math.sin(a) * ln, c, 0.6)
+    return px
+
+
+def _sawdust(spec, size, rng):
+    """Sawdust shovelled down for a booth, a show ring or a taproom floor: a
+    fine pale grain laid thick and raked into soft drifts, the rake's tines
+    still showing in places, and the boot prints of everyone since pressed
+    darker into it."""
+    lo, mid, hi = spec["stops"]
+    field = fbm(size, 8, 4, rng)
+    drift = fbm(size, 3, 3, rng)
+    px = bytearray(size * size * 4)
+    for i in range(size * size):
+        v = clamp(0.5 + (field[i] - 0.5) * 0.8 + (drift[i] - 0.5) * 1.2)
+        _put(px, i, mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0))
+    scale = size / 256.0
+    # Rake marks: a few sweeps of four tines, each a shallow arc.
+    for _ in range(int(5 * scale) + 2):
+        cx, cy = rng.random() * size, rng.random() * size
+        rad = rng.uniform(40, 90) * scale
+        a0 = rng.random() * 2 * math.pi
+        span = rng.uniform(0.5, 0.9)
+        for t in range(4):
+            rr = rad + t * 3.0 * max(0.6, scale)
+            n = 24
+            for k in range(n):
+                a1, a2 = a0 + span * k / n, a0 + span * (k + 1) / n
+                _line(px, size, cx + math.cos(a1) * rr, cy + math.sin(a1) * rr,
+                      cx + math.cos(a2) * rr, cy + math.sin(a2) * rr, _shade(lo, -0.12), 0.35)
+    for _ in range(int(7000 * scale * scale) + 20):
+        _blob(px, size, rng.random() * size, rng.random() * size, rng.uniform(0.5, 0.9) * max(0.6, scale),
+              rng.choice(spec["fleck"]), 0.7, 0.3)
+    # Boot prints walk across it in short trails, left and right in turn.
+    for _ in range(int(4 * scale) + 2):
+        x, y = rng.random() * size, rng.random() * size
+        a = rng.random() * 2 * math.pi
+        stride = rng.uniform(13, 17) * max(0.6, scale)
+        for k in range(rng.randint(4, 7)):
+            side = 1 if k % 2 else -1
+            px_, py_ = x + math.cos(a) * stride * k - math.sin(a) * side * 3.5 * scale, \
+                y + math.sin(a) * stride * k + math.cos(a) * side * 3.5 * scale
+            for j in (-1.6, -0.5, 0.6, 1.6):
+                _blob(px, size, px_ + math.cos(a) * j * 1.6 * scale, py_ + math.sin(a) * j * 1.6 * scale,
+                      2.2 * max(0.6, scale), spec["board"], 0.4, 0.6)
+    return px
+
+
+def _lavender(spec, size, rng):
+    """A lavender field in flower from above: round bushes planted close in
+    rows, each a dome of grey-green stems with the purple spikes standing up
+    out of it, lit from the north-west and shadowed to the south-east, and a
+    strip of dry earth between the rows. A whole number of rows, and of
+    bushes to a row, so the planting carries on over the seam."""
+    lo, mid, hi = spec["stops"]
+    field = fbm(size, 6, 4, rng)
+    px = bytearray(size * size * 4)
+    for i in range(size * size):
+        v = clamp(0.5 + (field[i] - 0.5) * 1.2)
+        _put(px, i, mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0))
+    scale = size / 256.0
+    rows = spec["rows"]
+    pitch = size / rows
+    per = rows + 2
+    step = size / per
+    r0 = pitch * 0.47
+    for row in range(rows):
+        cy = (row + 0.5) * pitch
+        off = rng.uniform(0, step)
+        for k in range(per):
+            x = k * step + off + rng.uniform(-0.08, 0.08) * step
+            y = cy + rng.uniform(-0.05, 0.05) * pitch
+            r = r0 * rng.uniform(0.9, 1.08)
+            _blob(px, size, x + r * 0.3, y + r * 0.35, r, _shade(lo, -0.45), 0.55, 0.5)
+            _blob(px, size, x, y, r, spec["stem"], 0.95, 0.35)
+            for _ in range(int(70 * max(0.5, scale)) + 10):
+                a, d = rng.random() * 2 * math.pi, r * 0.85 * math.sqrt(rng.random())
+                lift = 0.18 if math.cos(a) + math.sin(a) < 0 else -0.12
+                _blob(px, size, x + math.cos(a) * d, y + math.sin(a) * d, max(0.8, r * rng.uniform(0.1, 0.17)),
+                      _shade(rng.choice(spec["bloom"]), lift), 0.9, 0.4)
+    return px
+
 PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava": _lava,
             "brick": _brick, "carpet": _carpet, "marble": _marble,
             "ashlar": _ashlar, "straw": _straw, "ice": _ice,
@@ -3394,7 +3533,8 @@ PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava
             "savanna": _savanna, "mangrove": _mangrove, "autumn": _autumn,
             "steppe": _steppe, "glacier": _glacier, "canyon": _canyon,
             "cloudforest": _cloudforest, "terrazzo": _terrazzo, "rockpools": _rockpools,
-            "orchard": _orchard, "ruts": _ruts, "duckweed": _duckweed}
+            "orchard": _orchard, "ruts": _ruts, "duckweed": _duckweed,
+            "trodden": _trodden, "sawdust": _sawdust, "lavender": _lavender}
 
 
 def render(name, size, seed):

@@ -332,13 +332,14 @@ export function distanceLabel(doc, pixels) {
 
 /** Measure between two points on the map.
  *
- * On a square grid this is the straight-line distance, as it always was. On a
- * hex grid it is the number of hexes you cross, which is a different number
+ * On a square grid this is the straight-line distance, as it always was,
+ * unless the map counts squares (`diagonalRule`), when it is the squares
+ * moved over by that rule. On a hex grid it is the number of hexes you cross, which is a different number
  * and the only one a hex crawl cares about — three hexes is three hexes
  * whether they run east or north-east, and the pixel distance is not.
  *
  * Returns the path as well, so the measure tool can show its work. */
-export function measureBetween(doc, from, to) {
+export function measureBetween(doc, from, to, opts) {
   const scale = (doc && doc.scale) || { unit: 'units', perCell: 1 };
   const pixels = Math.hypot(to.x - from.x, to.y - from.y);
   const grid = gridLayer(doc);
@@ -354,11 +355,91 @@ export function measureBetween(doc, from, to) {
       text: unit === 'hex' ? hexes : roundish(cells * perCell) + ' ' + unit + '  ·  ' + hexes,
     };
   }
+  const rule = diagonalRule(doc);
+  if (rule !== 'exact') {
+    const r = squareSteps(grid, from, to, rule, (opts && opts.diagonals) || 0);
+    return {
+      hex: false, square: true, cells: r.cells, pixels, path: r.path, diagonals: r.diagonals,
+      text: squareWords(r.cells, unit, perCell),
+    };
+  }
   const cells = pixels / (gridStepPx(doc) || 64);
   return {
     hex: false, cells, pixels, path: null,
     text: roundish(cells * perCell) + ' ' + unit,
   };
+}
+
+/* ------------------------------------------------------------ diagonals */
+
+/* How a square grid counts a diagonal. A battle map is moved over square by
+ * square, and the games disagree about what a diagonal square costs: the
+ * straight line (the old reading, and still the default, so a map nobody
+ * chose for reads as it always did); every square one, as D&D 5e has it;
+ * one then two in turn, as Pathfinder and 3.5 have it; or no diagonals at
+ * all, as a game moved square to square along the sides counts. Foundry
+ * and Owlbear Rodeo both offer the same four. Kept on the scale as
+ * `scale.diagonals`, and only when it is not the straight line. */
+export const DIAGONAL_RULES = {
+  exact: 'Straight line',
+  equal: 'Every square is one',
+  alternate: 'One, then two, in turn',
+  manhattan: 'Along the sides only',
+};
+
+/** The rule the map counts diagonals by: 'exact' off a square grid, or for
+ *  anything the file holds that is not a rule. */
+export function diagonalRule(doc) {
+  const grid = gridLayer(doc);
+  if (!grid || grid.type === 'hex') return 'exact';
+  const r = doc && doc.scale && doc.scale.diagonals;
+  return DIAGONAL_RULES[r] ? r : 'exact';
+}
+
+/** The square a point is in, as column and row of the grid layer. A point
+ *  exactly on a corner goes to the square below and right of it, the same
+ *  way for both ends of a leg, so the count between two corners is the
+ *  count between the squares they top the left of. */
+export function squareAt(grid, pt) {
+  const size = (grid && grid.size) || 64;
+  const ox = (grid && grid.offsetX) || 0, oy = (grid && grid.offsetY) || 0;
+  return { col: Math.floor((pt.x - ox) / size + 1e-6), row: Math.floor((pt.y - oy) / size + 1e-6) };
+}
+
+/** The squares between two points and what moving over them costs.
+ *
+ * `path` starts on the square the leg starts in and steps one square at a
+ * time, diagonally where the line runs diagonally, so it shows the squares
+ * the count charged for. Under 'manhattan' a diagonal step is two, so the
+ * path turns a corner there. `before` is how many diagonals the route has
+ * already made: under 'alternate' the one-two count runs on across a stop,
+ * as it does across a turn in the games that use it. */
+export function squareSteps(grid, from, to, rule, before = 0) {
+  const a = squareAt(grid, from), b = squareAt(grid, to);
+  const dx = b.col - a.col, dy = b.row - a.row;
+  const n = Math.max(Math.abs(dx), Math.abs(dy));
+  const path = [{ col: a.col, row: a.row }];
+  let diagonals = 0;
+  for (let i = 1; i <= n; i++) {
+    const c = a.col + Math.round(dx * i / n), r = a.row + Math.round(dy * i / n);
+    const last = path[path.length - 1];
+    if (c !== last.col && r !== last.row) {
+      diagonals++;
+      if (rule === 'manhattan') path.push({ col: c, row: last.row });
+    }
+    path.push({ col: c, row: r });
+  }
+  const straight = n - diagonals;
+  let cells;
+  if (rule === 'manhattan') cells = Math.abs(dx) + Math.abs(dy);
+  else if (rule === 'alternate') cells = straight + diagonals + Math.floor((before + diagonals) / 2) - Math.floor(before / 2);
+  else cells = n;
+  return { cells, diagonals, path };
+}
+
+function squareWords(cells, unit, perCell) {
+  const squares = cells + (cells === 1 ? ' square' : ' squares');
+  return unit === 'hex' ? squares : roundish(cells * perCell) + ' ' + unit + '  \u00b7  ' + squares;
 }
 
 /** A day's travel in map units, or 0 for none.
@@ -402,10 +483,15 @@ export function measureRoute(doc, points) {
     if (!last || Math.hypot(q.x - last.x, q.y - last.y) > 0.01) pts.push({ x: q.x, y: q.y });
   }
   const legs = [];
-  let cells = 0, pixels = 0, hexRoute = false, path = null;
+  let cells = 0, pixels = 0, hexRoute = false, squareRoute = false, path = null, diagonals = 0;
   for (let i = 1; i < pts.length; i++) {
-    const r = measureBetween(doc, pts[i - 1], pts[i]);
+    const r = measureBetween(doc, pts[i - 1], pts[i], { diagonals });
     cells += r.cells; pixels += r.pixels;
+    if (r.square) {
+      squareRoute = true;
+      diagonals += r.diagonals;
+      path = path ? path.concat(r.path.slice(1)) : r.path.slice();
+    }
     if (r.hex) {
       hexRoute = true;
       // Each leg's line starts on the hex the last one ended on.
@@ -458,13 +544,14 @@ export function measureRoute(doc, points) {
       const hexes = n + (n === 1 ? ' hex' : ' hexes');
       return unit === 'hex' ? hexes : roundish(n * perCell) + ' ' + unit + '  \u00b7  ' + hexes;
     }
+    if (squareRoute) return squareWords(Math.round(c), unit, perCell);
     return roundish(c * perCell) + ' ' + unit;
   };
   const perDay = travelPerDay(doc);
   const days = perDay > 0 ? effort * perCell / perDay : 0;
   for (const leg of legs) leg.text = words(leg.upTo);
   return {
-    hex: hexRoute, cells, pixels, distance, legs, path, points: pts, perDay, days,
+    hex: hexRoute, square: squareRoute, diagonals, cells, pixels, distance, legs, path, points: pts, perDay, days,
     text: words(cells), daysText: daysText(days),
     effort, costed, goingText: costed ? goingText(effort) : '',
     byRoad, alongRoad, roadText: byRoad ? byRoad + (byRoad === 1 ? ' hex' : ' hexes') + ' by road' : '',

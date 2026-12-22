@@ -8,7 +8,7 @@
 
 import { imageNow, library, warm } from './assets.js';
 import { app, activeLayer, emit, markDirty, on, scheduleAutosave, setToolSetting, toolSetting } from './app.js';
-import { LAYER_KINDS, NOTE_DEFAULTS, gridLayer, gridStepPx, layerVisible, measureRoute } from './doc.js';
+import { LAYER_KINDS, NOTE_DEFAULTS, diagonalRule, gridLayer, gridStepPx, layerVisible, measureRoute } from './doc.js';
 import * as hex from './hex.js';
 import { pushEntry, restore, snapBytes, snapshot } from './history.js';
 import * as R from './render.js';
@@ -1586,6 +1586,10 @@ define({
 define({
   id: 'measure',
   snaps: true,
+  // Squares are counted from the square a stop is in, so a map that counts
+  // them puts the stops in the middle of one, where a token stands; one
+  // measured as a straight line keeps the corners it always had.
+  get snapTo() { return app.doc && diagonalRule(app.doc) !== 'exact' ? 'centre' : 'corner'; },
   label: 'Measure',
   icon: 'measure',
   assetKind: null,
@@ -1650,7 +1654,21 @@ define({
     // On a hex grid the answer is a count of hexes, so show which ones: a
     // straight line labelled "4 hexes" is the one place a measurement can look
     // like it is lying when it is not.
-    if (reading && reading.path) {
+    if (reading && reading.path && reading.square) {
+      // The same on a square grid that counts squares: the squares charged
+      // for, with the dog-leg a rule that allows no diagonals walks.
+      const grid = gridLayer(app.doc);
+      const size = grid.size || 64, ox = grid.offsetX || 0, oy = grid.offsetY || 0;
+      ctx.fillStyle = 'rgba(217,164,65,.18)';
+      ctx.strokeStyle = 'rgba(217,164,65,.5)';
+      ctx.lineWidth = 1;
+      for (const cell of reading.path) {
+        const p = R.mapToScreen(ox + cell.col * size, oy + cell.row * size);
+        const q = R.mapToScreen(ox + (cell.col + 1) * size, oy + (cell.row + 1) * size);
+        ctx.fillRect(p.x, p.y, q.x - p.x, q.y - p.y);
+        ctx.strokeRect(p.x + 0.5, p.y + 0.5, q.x - p.x - 1, q.y - p.y - 1);
+      }
+    } else if (reading && reading.path) {
       const grid = gridLayer(app.doc);
       ctx.fillStyle = 'rgba(217,164,65,.18)';
       ctx.strokeStyle = 'rgba(217,164,65,.5)';

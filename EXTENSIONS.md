@@ -216,7 +216,7 @@ api.registerExporter({
 | `api.server` | the local HTTP API: `state`, `packs`, `importAsset`, `projects`, `createProject`, `readProject`, `writeProject`, `deleteProject`, `writeLayer`, `writeThumb`, `exportImage`, `openFolder` |
 | `api.ui` | `{ el, modal, toast, icon }` |
 | `api.util` | `{ clamp, rng, uid, hashString }` — `rng` is seeded, for repeatable noise |
-| `api.map` | `{ makeLayer, snapPoint, distanceLabel, measureBetween, measureRoute, travelPerDay, terrainCosts, roadCosts, roadHexes, gridStepPx, hex, LAYER_KINDS }` — see *Grids* below |
+| `api.map` | `{ makeLayer, snapPoint, distanceLabel, measureBetween, measureRoute, travelPerDay, terrainCosts, roadCosts, roadHexes, gridStepPx, diagonalRule, squareSteps, DIAGONAL_RULES, hex, LAYER_KINDS }` — see *Grids* below |
 | `api.onUnload(fn)` | run `fn` when the extension is turned off — see *Unloading* |
 | `api.markDirty()` | mark the document changed |
 | `api.scheduleAutosave()` | poke the autosave timer |
@@ -306,11 +306,27 @@ reporting a distance should go through it.
 
 `api.map.measureBetween(doc, from, to)` returns `{ text, cells, pixels, hex,
 path }`. On a hex grid `cells` is a count of hexes and `path` is the hexes
-crossed; on a square grid `cells` is a fraction and `path` is `null`.
+crossed; on a square grid `cells` is a fraction and `path` is `null` -- unless
+the map counts squares (below).
+
+**Diagonals on a square grid.** `api.map.diagonalRule(doc)` is how the map
+counts a diagonal: `'exact'` (the straight line, and the answer off a square
+grid or for a map that never chose), `'equal'` (every square is one, as 5e
+counts), `'alternate'` (one, then two, in turn, as Pathfinder counts) or
+`'manhattan'` (along the sides only). `api.map.DIAGONAL_RULES` is the four with
+the Map panel's names for them. It reads `doc.scale.diagonals`, which is only
+written when the rule is not `'exact'`. Under any rule but `'exact'`,
+`measureBetween` returns `square: true`, a whole number of `cells`, the
+`diagonals` it made, and `path` as the squares moved over, each `{ col, row }`,
+the first being the square it starts in; it takes an optional fourth argument
+`{ diagonals }`, the diagonals already made, so the one-two count can carry on
+across a stop. `measureRoute` does that for you and gives `square` and
+`diagonals` for the whole route. `api.map.squareSteps(grid, from, to, rule,
+before)` is the same count with no document: `{ cells, diagonals, path }`.
 
 `api.map.measureRoute(doc, points)` measures a route through any number of
 points, leg by leg, as the Measure tool does: `{ text, cells, pixels, distance,
-hex, path, points, legs, perDay, days, daysText, effort, costed, goingText,
+hex, square, diagonals, path, points, legs, perDay, days, daysText, effort, costed, goingText,
 byRoad, alongRoad, roadText, plainDays }`. Each of `legs` is `{ from, to, cells, upTo, text }`, `upTo`
 being the running total. Zero-length legs are dropped. `distance` is in the
 map's units. `api.map.travelPerDay(doc)` is the day's travel: the map's own

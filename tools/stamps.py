@@ -6406,6 +6406,293 @@ def rug_pile(rng):
     return _svg(w, h, "".join(parts))
 
 
+# ------------------------------------------------------------------ fair day
+#
+# What comes to the green when the fair does, seen from above at battle scale
+# like the market: a carousel under its canopy, a puppet booth with benches
+# before it, a ring-toss stall, the strongman's high striker, a fortune
+# teller's tent, archery butts, a tilt barrier for the jousting and a skittle
+# alley. Added 2026-12-21 (art version 24), with square-grid diagonals.
+
+STRIPE = [("#b8333c", "#f0e6d0"), ("#2f5a8c", "#f0e6d0"), ("#c9a24a", "#7a2f3a"),
+          ("#3c6e48", "#f2e2b0"), ("#6a3f80", "#e8c76a")]
+STAR = "#f2d77a"
+
+
+def _wedges(cx, cy, r, n, a0, cols, opacity=1.0):
+    """A round canopy in alternating panels, as fairground canvas is sewn."""
+    out = []
+    for k in range(n):
+        a1, a2 = a0 + k * 2 * math.pi / n, a0 + (k + 1) * 2 * math.pi / n
+        out.append('<path d="M%.1f,%.1f L%.1f,%.1f A%.1f,%.1f 0 0 1 %.1f,%.1f z" fill="%s" opacity="%.2f"/>'
+                   % (cx, cy, cx + math.cos(a1) * r, cy + math.sin(a1) * r, r, r,
+                      cx + math.cos(a2) * r, cy + math.sin(a2) * r, cols[k % len(cols)], opacity))
+    return "".join(out)
+
+
+def carousel(rng):
+    w = h = 150
+    c, r = 75, 62
+    a, b = rng.choice(STRIPE)
+    n = rng.choice((12, 16, 16, 20))
+    a0 = rng.uniform(0, 2 * math.pi)
+    parts = ['<circle cx="%d" cy="%d" r="%d" fill="%s" opacity="0.28"/>' % (c + 4, c + 5, r + 6, SHADOW)]
+    # The valance hangs past the canopy in scallops, one to a panel, so the
+    # outline reads as a fairground ride and not a tent.
+    for k in range(n):
+        t = a0 + (k + 0.5) * 2 * math.pi / n
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="1"/>'
+                     % (c + math.cos(t) * r, c + math.sin(t) * r, math.pi * r / n * 0.95,
+                        a if k % 2 else b, INK))
+    parts.append('<circle cx="%d" cy="%d" r="%d" fill="%s" stroke="%s" stroke-width="1.4"/>' % (c, c, r, b, INK))
+    parts.append(_wedges(c, c, r, n, a0, [a, b]))
+    parts.append('<circle cx="%d" cy="%d" r="%d" stroke="%s" stroke-width="1.4"/>' % (c, c, r, INK))
+    for k in range(n):
+        t = a0 + k * 2 * math.pi / n
+        parts.append('<line x1="%d" y1="%d" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.6" opacity="0.6"/>'
+                     % (c, c, c + math.cos(t) * r, c + math.sin(t) * r, INK_SOFT))
+    # Light from the north-west: the far half of the cone in shade.
+    parts.append('<path d="M%.1f,%.1f A%d,%d 0 0 1 %.1f,%.1f L%d,%d Z" fill="%s" opacity="0.22"/>'
+                 % (c + r * 0.707, c - r * 0.707, r, r, c - r * 0.707, c + r * 0.707, c, c, INK))
+    # The crown: a gilt finial and a pennant.
+    parts.append('<circle cx="%d" cy="%d" r="9" fill="%s" stroke="%s" stroke-width="1.2"/>' % (c, c, GILT, INK))
+    parts.append('<circle cx="%d" cy="%d" r="3.5" fill="%s"/>' % (c - 2, c - 2, GILT_LIGHT))
+    pa = rng.uniform(0, 2 * math.pi)
+    parts.append('<path d="M%d,%d L%.1f,%.1f L%.1f,%.1f z" fill="%s" stroke="%s" stroke-width="0.8"/>'
+                 % (c, c, c + math.cos(pa) * 22, c + math.sin(pa) * 22,
+                    c + math.cos(pa + 0.25) * 14, c + math.sin(pa + 0.25) * 14, a, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def puppet_stage(rng):
+    w, h = 110, 104
+    a, b = rng.choice(STRIPE)
+    parts = ['<rect x="34" y="10" width="46" height="34" fill="%s" opacity="0.3"/>' % SHADOW]
+    # The booth from above: a tall striped box with its roof, the playboard
+    # sticking out at the front where the puppets work, and the benches set
+    # out before it for the children.
+    parts.append('<rect x="30" y="6" width="46" height="34" fill="%s" stroke="%s" stroke-width="1.3"/>' % (b, INK))
+    for k in range(6):
+        if k % 2:
+            parts.append('<rect x="%.1f" y="6" width="7.67" height="34" fill="%s"/>' % (30 + k * 7.67, a))
+    parts.append('<rect x="30" y="6" width="46" height="34" stroke="%s" stroke-width="1.3"/>' % INK)
+    parts.append('<line x1="30" y1="23" x2="76" y2="23" stroke="%s" stroke-width="0.7" opacity="0.6"/>' % INK_SOFT)
+    parts.append('<rect x="27" y="40" width="52" height="6" fill="%s" stroke="%s" stroke-width="1.1"/>' % (WOOD_LIGHT, INK))
+    # A puppet on the playboard, and its slapstick.
+    px = rng.uniform(40, 66)
+    parts.append('<circle cx="%.1f" cy="43" r="3.4" fill="%s" stroke="%s" stroke-width="0.8"/>' % (px, "#e8b48c", INK))
+    parts.append('<path d="M%.1f,40 l2,-4 l2,4" fill="%s" stroke="%s" stroke-width="0.7"/>' % (px - 2, a, INK))
+    parts.append('<line x1="%.1f" y1="44" x2="%.1f" y2="38" stroke="%s" stroke-width="1.4"/>' % (px + 4, px + 11, WOOD_DARK))
+    rows = rng.choice((2, 3, 3))
+    for k in range(rows):
+        y = 58 + k * 15
+        wid = 52 + k * 10
+        x = 53 - wid / 2
+        parts.append('<rect x="%.1f" y="%.1f" width="%.1f" height="6" rx="1" fill="%s" stroke="%s" stroke-width="1"/>' % (x, y, wid, WOOD, INK))
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.6" opacity="0.6"/>'
+                     % (x + 2, y + 2, x + wid - 2, y + 2, WOOD_LIGHT))
+    # A dropped hat or a sweet on the grass in front.
+    if rng.random() < 0.5:
+        parts.append('<circle cx="%.1f" cy="%.1f" r="4" fill="%s" stroke="%s" stroke-width="0.8"/>'
+                     % (rng.uniform(10, 96), rng.uniform(96, 100), rng.choice(RIBBON), INK))
+    return _svg(w, h, "".join(parts))
+
+
+def ring_toss(rng):
+    w, h = 104, 78
+    a, b = rng.choice(STRIPE)
+    parts = ['<rect x="6" y="6" width="98" height="70" fill="%s" opacity="0.25"/>' % SHADOW]
+    # The stall's awning at the back, then its counter, and the pegs inside
+    # set out in a grid with prizes on some of them. Rings missed lie in front.
+    parts.append('<rect x="2" y="2" width="98" height="16" fill="%s" stroke="%s" stroke-width="1.2"/>' % (b, INK))
+    for k in range(7):
+        if k % 2 == 0:
+            parts.append('<rect x="%.1f" y="2" width="14" height="16" fill="%s"/>' % (2 + k * 14, a))
+    parts.append('<rect x="2" y="2" width="98" height="16" stroke="%s" stroke-width="1.2"/>' % INK)
+    parts.append('<rect x="4" y="18" width="94" height="38" fill="%s" stroke="%s" stroke-width="1"/>' % (FILL_MID, INK))
+    for row in range(3):
+        for col in range(6):
+            x, y = 14 + col * 15, 26 + row * 11
+            prize = rng.random()
+            if prize < 0.3:
+                parts.append('<circle cx="%d" cy="%d" r="3.6" fill="%s" stroke="%s" stroke-width="0.7"/>'
+                             % (x, y, rng.choice(RIBBON), INK))
+            else:
+                parts.append('<circle cx="%d" cy="%d" r="1.8" fill="%s" stroke="%s" stroke-width="0.6"/>' % (x, y, WOOD_DARK, INK))
+            if rng.random() < 0.15:
+                parts.append('<circle cx="%d" cy="%d" r="4.4" stroke="%s" stroke-width="1.4"/>' % (x, y, ROPE))
+    parts.append('<rect x="2" y="56" width="98" height="8" fill="%s" stroke="%s" stroke-width="1.2"/>' % (WOOD, INK))
+    for _ in range(rng.randint(2, 5)):
+        parts.append('<circle cx="%.1f" cy="%.1f" r="4.4" stroke="%s" stroke-width="1.6"/>'
+                     % (rng.uniform(12, 92), rng.uniform(68, 74), ROPE))
+    return _svg(w, h, "".join(parts))
+
+
+def high_striker(rng):
+    w, h = 96, 96
+    parts = ['<line x1="48" y1="48" x2="%d" y2="%d" stroke="%s" stroke-width="0.8" opacity="0.7"/>' % (x, y, INK_SOFT)
+             for x, y in ((10, 10), (86, 10), (10, 86), (86, 86))]
+    for x, y in ((10, 10), (86, 10), (10, 86), (86, 86)):
+        parts.append('<circle cx="%d" cy="%d" r="1.8" fill="%s"/>' % (x, y, WOOD_DARK))
+    # From above the tower is foreshortened to its top: the bell, with the
+    # guy ropes out to stakes, the scale board down one side and the base
+    # with its striking pad in front.
+    parts.append('<rect x="24" y="60" width="48" height="30" rx="1.5" fill="%s" stroke="%s" stroke-width="1.2"/>' % (WOOD_DARK, INK))
+    for k in range(1, 4):
+        parts.append('<line x1="24" y1="%.1f" x2="72" y2="%.1f" stroke="%s" stroke-width="0.6" opacity="0.6"/>' % (60 + k * 7.5, 60 + k * 7.5, WOOD))
+    parts.append('<rect x="38" y="44" width="20" height="40" rx="2" fill="%s" stroke="%s" stroke-width="1.2"/>' % (WOOD, INK))
+    parts.append('<rect x="44" y="50" width="8" height="30" fill="%s" stroke="%s" stroke-width="0.8"/>' % (rng.choice(RIBBON[:4]), INK))
+    for k in range(5):
+        parts.append('<line x1="44" y1="%d" x2="52" y2="%d" stroke="%s" stroke-width="0.6"/>' % (52 + k * 6, 52 + k * 6, FILL_LIGHT))
+    parts.append('<circle cx="48" cy="78" r="6" fill="%s" stroke="%s" stroke-width="1.2"/>' % ("#7a2f2a", INK))
+    parts.append('<circle cx="48" cy="44" r="10" fill="%s" stroke="%s" stroke-width="1.3"/>' % (BRASS, INK))
+    parts.append('<circle cx="45.5" cy="41.5" r="4" fill="%s"/>' % BRASS_LIGHT)
+    parts.append('<circle cx="48" cy="44" r="2" fill="%s"/>' % IRON)
+    # The mallet left on the grass.
+    side = rng.choice((-1, 1))
+    a = math.pi / 2 + rng.uniform(-0.35, 0.35)
+    mx, my = 48 + side * 34, 48
+    ex, ey = mx + math.cos(a) * 18, my + math.sin(a) * 18
+    parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2.2"/>' % (mx, my, ex, ey, WOOD_LIGHT))
+    parts.append('<rect x="%.1f" y="%.1f" width="12" height="8" rx="1.5" fill="%s" stroke="%s" stroke-width="1" transform="rotate(%.1f %.1f %.1f)"/>'
+                 % (ex - 6, ey - 4, WOOD_DARK, INK, math.degrees(a) + 90, ex, ey))
+    return _svg(w, h, "".join(parts))
+
+
+def fortune_tent(rng):
+    w = h = 108
+    c, r = 54, 40
+    cloth = rng.choice(("#4a2f66", "#2f3a66", "#66283a"))
+    n = rng.choice((6, 8))
+    a0 = rng.uniform(0, 2 * math.pi)
+    pts = [(c + math.cos(a0 + k * 2 * math.pi / n) * r, c + math.sin(a0 + k * 2 * math.pi / n) * r) for k in range(n)]
+    parts = ['<polygon points="%s" fill="%s" opacity="0.3" transform="translate(4 5)"/>' % (_pts(pts), SHADOW)]
+    # A small many-sided tent in dark cloth sewn with stars, its door flap
+    # pinned back on the south to show the table and the crystal ball.
+    parts.append('<polygon points="%s" fill="%s" stroke="%s" stroke-width="1.4"/>' % (_pts(pts), cloth, INK))
+    for x, y in pts:
+        parts.append('<line x1="%d" y1="%d" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.7" opacity="0.7"/>' % (c, c, x, y, GILT))
+    for _ in range(rng.randint(7, 12)):
+        t, d = rng.random() * 2 * math.pi, r * 0.85 * math.sqrt(rng.random())
+        x, y = c + math.cos(t) * d, c + math.sin(t) * d
+        s_ = rng.uniform(1.6, 2.6)
+        parts.append('<path d="M%.1f,%.1f l%.1f,%.1f l%.1f,%.1f l%.1f,%.1f z" fill="%s"/>'
+                     % (x, y - s_, s_ * 0.4, s_ * 0.6, s_ * 0.6, s_ * 0.4, -s_, 0, STAR)
+                     + '<path d="M%.1f,%.1f l%.1f,%.1f l%.1f,%.1f l%.1f,%.1f z" fill="%s"/>'
+                     % (x, y + s_, -s_ * 0.4, -s_ * 0.6, -s_ * 0.6, -s_ * 0.4, s_, 0, STAR))
+    parts.append('<path d="M%.1f,%.1f A%d,%d 0 0 1 %.1f,%.1f L%d,%d Z" fill="%s" opacity="0.25"/>'
+                 % (c + r * 0.707, c - r * 0.707, r, r, c - r * 0.707, c + r * 0.707, c, c, INK))
+    # The door, the table inside it and the ball on the table.
+    parts.append('<path d="M%d,%d L%d,%d L%d,%d Z" fill="%s" stroke="%s" stroke-width="1"/>'
+                 % (c - 12, c + r - 4, c, c + 14, c + 12, c + r - 4, "#2a1a20", INK))
+    parts.append('<circle cx="%d" cy="%d" r="6" fill="%s" stroke="%s" stroke-width="0.8"/>' % (c, c + 26, WOOD, INK))
+    parts.append('<circle cx="%d" cy="%d" r="3" fill="%s" stroke="%s" stroke-width="0.6"/>' % (c, c + 26, GLASS, INK))
+    parts.append('<circle cx="%d" cy="%d" r="1" fill="%s"/>' % (c - 1, c + 25, GLASS_LIGHT))
+    parts.append('<path d="M%d,%d L%d,%d L%d,%d" fill="%s" stroke="%s" stroke-width="1"/>'
+                 % (c - 12, c + r - 4, c - 18, c + r + 6, c - 4, c + r + 4, cloth, INK))
+    parts.append('<circle cx="%d" cy="%d" r="4" fill="%s" stroke="%s" stroke-width="1"/>' % (c, c, GILT, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def _target(cx, cy, r):
+    out = []
+    # Seen from above the face is foreshortened to a band, so the rings are
+    # ellipses, wide and shallow.
+    for k, col in enumerate(("#f0ece0", "#2a2a2a", "#3c6aa8", "#b8333c", "#e0b83c")):
+        f = 1 - k * 0.19
+        out.append('<ellipse cx="%.1f" cy="%.1f" rx="%.1f" ry="%.1f" fill="%s" stroke="%s" stroke-width="%.1f"/>'
+                   % (cx, cy, r * f, r * 0.26 * f, col, INK, 0.9 if k == 0 else 0.4))
+    return "".join(out)
+
+
+def archery_butts(rng):
+    w, h = 124, 72
+    parts = []
+    n = rng.choice((2, 3, 3))
+    gap = 112 / n
+    # Straw bales with the targets pinned to their faces, all turned to the
+    # shooting line at the south, arrows in them and a few that missed.
+    for k in range(n):
+        x = 6 + k * gap + gap / 2 - 16
+        parts.append('<rect x="%.1f" y="%d" width="32" height="20" fill="%s" opacity="0.3"/>' % (x + 3, 9, SHADOW))
+        parts.append('<rect x="%.1f" y="6" width="32" height="20" rx="2" fill="%s" stroke="%s" stroke-width="1.2"/>' % (x, HAY, INK))
+        for j in range(4):
+            parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.6"/>'
+                         % (x + 2, 9 + j * 5, x + 30, 9 + j * 5, HAY_DARK))
+        parts.append('<rect x="%.1f" y="24" width="32" height="5" fill="%s" stroke="%s" stroke-width="0.8"/>' % (x, "#e8e0c8", INK))
+        parts.append(_target(x + 16, 26.5, 11))
+        for _ in range(rng.randint(1, 4)):
+            ax, ay = x + 16 + rng.uniform(-10, 10), 26 + rng.uniform(-0.5, 2)
+            parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.9"/>'
+                         % (ax, ay, ax + rng.uniform(-2, 2), ay + 9, WOOD_DARK))
+            parts.append('<path d="M%.1f,%.1f l-1.6,2 l3.2,0 z" fill="%s"/>' % (ax, ay + 9, rng.choice(("#f0ece0", "#b8333c"))))
+    # The shooting line, pegged.
+    parts.append('<line x1="6" y1="66" x2="118" y2="66" stroke="%s" stroke-width="1" stroke-dasharray="4 3"/>' % FILL_LIGHT)
+    parts.append('<circle cx="6" cy="66" r="2" fill="%s"/><circle cx="118" cy="66" r="2" fill="%s"/>' % (WOOD_DARK, WOOD_DARK))
+    if rng.random() < 0.7:
+        ax, ay = rng.uniform(20, 104), rng.uniform(38, 54)
+        a = rng.uniform(-0.4, 0.4) - math.pi / 2
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.9"/>'
+                     % (ax, ay, ax + math.cos(a) * 12, ay + math.sin(a) * 12, WOOD_DARK))
+    return _svg(w, h, "".join(parts))
+
+
+def tilt_barrier(rng):
+    w, h = 210, 44
+    a, b = rng.choice(STRIPE)
+    parts = ['<rect x="12" y="22" width="190" height="8" fill="%s" opacity="0.25"/>' % SHADOW]
+    # The tilt: a long wooden barrier the knights ride either side of, a
+    # post every few yards, the rails painted in the house colours, and a
+    # striped pole at each end with its pennant.
+    parts.append('<rect x="8" y="17" width="190" height="8" fill="%s" stroke="%s" stroke-width="1.2"/>' % (b, INK))
+    for k in range(0, 19, 2):
+        parts.append('<rect x="%.1f" y="17" width="10" height="8" fill="%s"/>' % (8 + k * 10, a))
+    parts.append('<rect x="8" y="17" width="190" height="8" stroke="%s" stroke-width="1.2"/>' % INK)
+    for k in range(6):
+        x = 8 + k * 38
+        parts.append('<rect x="%.1f" y="15" width="5" height="12" fill="%s" stroke="%s" stroke-width="0.9"/>' % (x - 2.5, WOOD_DARK, INK))
+    for x in (8, 198):
+        parts.append('<circle cx="%d" cy="21" r="5" fill="%s" stroke="%s" stroke-width="1.1"/>' % (x, a, INK))
+        parts.append('<circle cx="%d" cy="21" r="2" fill="%s"/>' % (x, GILT))
+    parts.append('<path d="M8,17 L1,9 L9,11 z" fill="%s" stroke="%s" stroke-width="0.7"/>' % (b, INK))
+    parts.append('<path d="M198,25 L205,33 L197,31 z" fill="%s" stroke="%s" stroke-width="0.7"/>' % (b, INK))
+    # A broken lance in the sand beside it, now and then.
+    if rng.random() < 0.6:
+        x = rng.uniform(40, 160)
+        y = rng.choice((6, 36))
+        parts.append('<line x1="%.1f" y1="%d" x2="%.1f" y2="%d" stroke="%s" stroke-width="2.4"/>' % (x, y, x + 22, y + 2, WOOD_LIGHT))
+        parts.append('<line x1="%.1f" y1="%d" x2="%.1f" y2="%d" stroke="%s" stroke-width="2.4"/>' % (x + 26, y + 3, x + 36, y + 5, WOOD_LIGHT))
+    return _svg(w, h, "".join(parts))
+
+
+def skittle_alley(rng):
+    w, h = 54, 160
+    parts = ['<rect x="10" y="6" width="38" height="150" fill="%s" opacity="0.25"/>' % SHADOW]
+    # A boarded lane with a gutter either side, the nine pins set in a
+    # diamond at the far end -- some already down -- and the ball at the
+    # near end waiting for the next throw.
+    parts.append('<rect x="6" y="2" width="38" height="150" fill="%s" stroke="%s" stroke-width="1.2"/>' % (WOOD_DARK, INK))
+    parts.append('<rect x="11" y="2" width="28" height="150" fill="%s" stroke="%s" stroke-width="0.8"/>' % (WOOD_LIGHT, INK))
+    for x in (18, 25, 32):
+        parts.append('<line x1="%d" y1="4" x2="%d" y2="150" stroke="%s" stroke-width="0.6" opacity="0.6"/>' % (x, x, WOOD))
+    down = rng.randint(0, 5)
+    spots = [(25, 14), (19, 20), (31, 20), (13, 26), (25, 26), (37, 26), (19, 32), (31, 32), (25, 38)]
+    fallen = set(rng.sample(range(9), down))
+    for k, (x, y) in enumerate(spots):
+        if k in fallen:
+            a = rng.uniform(0, 2 * math.pi)
+            parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="3.2"/>'
+                         % (x, y, x + math.cos(a) * 7, y + math.sin(a) * 7, INK))
+            parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2"/>'
+                         % (x, y, x + math.cos(a) * 7, y + math.sin(a) * 7, FILL_LIGHT))
+        else:
+            parts.append('<circle cx="%d" cy="%d" r="2.6" fill="%s" stroke="%s" stroke-width="0.8"/>' % (x, y, FILL_LIGHT, INK))
+    by = rng.uniform(110, 140)
+    parts.append('<circle cx="25" cy="%.1f" r="5" fill="%s" stroke="%s" stroke-width="1"/>' % (by, "#5a3a22", INK))
+    parts.append('<circle cx="23.5" cy="%.1f" r="1.6" fill="%s" opacity="0.6"/>' % (by - 1.5, FILL_LIGHT))
+    parts.append('<line x1="11" y1="146" x2="39" y2="146" stroke="%s" stroke-width="1.2"/>' % FILL_LIGHT)
+    return _svg(w, h, "".join(parts))
+
 CATALOGUE = [
     ("mountain-peak", "Mountain", "terrain", lambda r: mountain(r, False, 1)),
     ("mountain-range", "Mountain Range", "terrain", lambda r: mountain(r, False, 3)),
@@ -6612,13 +6899,21 @@ CATALOGUE = [
     ("weighing-scales", "Weighing Scales", "market", weighing_scales),
     ("pottery-mat", "Pots for Sale", "market", pottery_mat),
     ("rug-pile", "Pile of Rugs", "market", rug_pile),
+    ("carousel", "Carousel", "fair", carousel),
+    ("puppet-stage", "Puppet Booth", "fair", puppet_stage),
+    ("ring-toss", "Ring-Toss Stall", "fair", ring_toss),
+    ("high-striker", "High Striker", "fair", high_striker),
+    ("fortune-tent", "Fortune Teller's Tent", "fair", fortune_tent),
+    ("archery-butts", "Archery Butts", "fair", archery_butts),
+    ("tilt-barrier", "Tilt Barrier", "fair", tilt_barrier),
+    ("skittle-alley", "Skittle Alley", "fair", skittle_alley),
 ]
 
 # Symbols drawn in three random variants, which the Stamp tool mixes so a
 # scatter of them does not look stencilled.
 VARIED = ("terrain", "flora", "furnishing", "underground", "fittings", "camp", "coast", "farm", "river",
           "town", "workshop", "wilds", "keep", "garden", "harbour", "siege",
-          "road", "graveyard", "mine", "shipyard", "kitchen", "market")
+          "road", "graveyard", "mine", "shipyard", "kitchen", "market", "fair")
 
 
 def build(seed):

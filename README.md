@@ -120,6 +120,7 @@ test/ground.mjs       51 more, for terrain in the legend and more art for the wi
 test/routes.mjs       43 more, for routes in legs and days and the art for the long road
 test/going.mjs        40 more, for routes costed by their country and the kitchen art
 test/roads.mjs        44 more, for roads that speed the going and the market-day art
+test/diagonals.mjs    42 more, for diagonals on a square grid and the fair-day art
 docs/DAILY-LOG.md     what changed, day by day
 EXTENSIONS.md         how to write your own extension
 ASSETS.md             how to add your own art
@@ -476,6 +477,21 @@ that is worth spelling out rather than leaving to be discovered.
 
 *New map* offers a battle map as well as a region map: feet instead of miles,
 five-foot squares, snapping on by default, and a walls layer.
+
+**Diagonals.** A battle map is moved over square by square, and the games
+disagree about what a diagonal square costs. Under *Scale* in the Map panel,
+*Diagonals* says which rule this map is played by, and the Measure tool counts
+squares by it: **Every square is one** (D&D 5e: four across and three down is
+four squares), **One, then two, in turn** (Pathfinder and 3.5: the first
+diagonal is one, the second two, the third one again, and the count runs on
+across the stops of a route), or **Along the sides only** (no diagonals: four
+across and three down is seven). The reading gives both -- *20 ft · 4
+squares* -- and shades the squares it counted, turning the corner at each
+diagonal under the last rule. Under any of the three the Measure tool's stops
+land in the middle of a square, where a token stands. **Straight line**, the
+default, measures as Cartograph always has, so an older map reads the same.
+The rule is saved with the map and is not an undo step, like the rest of the
+scale; a hex map counts hexes and is not asked.
 
 **Wall** draws walls, doors, secret doors and windows along the grid. They are
 drawn on the map *and* written into the export as data: tick *Also write a
@@ -1160,7 +1176,16 @@ settings surviving a restart, presets round-tripping, the history panel winding
 a map back and replaying it to exactly the same pixels, the scale bar, and the
 extension host loading all three examples and rendering a custom layer kind.
 
-There are narrower scripts beside it, 1,844 assertions in all: `roads.mjs`
+There are narrower scripts beside it, 1,886 assertions in all: `diagonals.mjs`
+(the four rules for a square grid chosen in the Map panel: the straight line
+measuring as before with corner snapping, every square one with the squares
+charged for shaded and each a step of one, one-then-two with the count
+running on across a stop but not into a fresh measurement, along the sides
+only turning the corner at each diagonal, days on the squares, a map in hexes
+as its unit, corners and a hair either side of one, nonsense in a file and a
+hex map both read as the straight line, the rule taken off the scale, the
+extension API, the rule saved and reopened, no rule offered on a hex map; and
+the three textures and eight fair symbols), `roads.mjs`
 (a road drawn with the Path tool on a hex map: no box before there is one, a
 box only for the kinds drawn, shares stored only below 1 and held at a tenth,
 nonsense and other path kinds ignored, the hexes entered along the road at

@@ -5,6 +5,100 @@ starts, so it knows what has already been done and does not do it twice.
 
 ---
 
+## 2026-12-21 -- diagonals on a square grid, and the fair-day art
+
+Anthony's working copy matched `origin/main` across all 120 tracked source
+files (every one staged and compared with line endings normalised; the
+committed `__pycache__` files were left out, as `.gitignore` covers them). A
+feature day.
+
+**Baseline: green.** 1,844 of 1,844 across the forty-six suites, plus `battle`
+and `demo` with no errors, against a pristine clone on port 7871 while
+today's work went into a second copy on 7872.
+
+**Review.** `node --check` on every module, extension and test, `py_compile`
+on every Python file, the non-ASCII scan (comments and docstrings only, before
+and after), and the Origin check in `server/http.py`. The reading was aimed at
+what today's feature leans on: `measureBetween` and `measureRoute`, the
+Measure tool's snapping and overlay, how `define()` keeps a tool (by
+reference, so a getter on a tool stays live -- the Room tool already relies
+on that for `snaps`), and the Map panel's scale section. Yesterday's
+`roadHexes` and the road branch of `measureRoute` were read again with an
+empty price list on either side; both fall back to 1 as they should. No
+defect found, and nothing changed outside the feature.
+
+**The feature: diagonals on a square grid.** Research: Foundry VTT (v12 on)
+has a *Square Grid Diagonals* setting -- equidistant, exact, approximate,
+rectilinear, alternating 1/2 and 2/1 -- and the module that used to add
+alternating diagonals was retired for it; Owlbear Rodeo's grid has
+Chebyshev, alternating, Euclidean and Manhattan measurement. Cartograph's
+Measure tool on a square grid read only the straight line, so a 5e table
+read 21 ft where its rules say 15, and a Pathfinder one could not have its
+1-2-1 at all. The gap is real, small enough to do whole, and needs nothing
+outside the constraints. Passed over: difficult terrain on square maps (the
+natural next slice, now that squares are counted one by one -- see below);
+keeping a measured route as a path; elevation, as before.
+
+- `DIAGONAL_RULES` (`doc.js`): `exact` (the straight line, the default, so
+  older maps read the same), `equal` (every square one), `alternate` (one,
+  then two, in turn) and `manhattan` (along the sides only). Kept as
+  `scale.diagonals`, written only when not `exact`; `diagonalRule(doc)` is
+  the one reader, and gives `exact` off a square grid or for nonsense.
+- `squareAt(grid, pt)` and `squareSteps(grid, from, to, rule, before)`: the
+  squares between two points, one step at a time (a dog-leg at each diagonal
+  under `manhattan`), with the cost. `before` is the diagonals already made,
+  so the one-two count runs on across a stop of a route, as Foundry's does
+  across waypoints.
+- `measureBetween` takes an optional `{ diagonals }`, and under any rule but
+  the straight line returns `square: true`, whole `cells`, `diagonals` and
+  `path` as `{ col, row }` squares. `measureRoute` carries the diagonal count
+  through the legs and returns `square` and `diagonals`. Readings say both:
+  *20 ft · 4 squares*.
+- Measure tool: `snapTo` is now a getter -- the middle of a square when the
+  map counts squares, the corner as before when it does not. The overlay
+  shades the squares counted, as it shades hexes.
+- Map panel, *Scale*: a *Diagonals* select on square grids only. Not an undo
+  step, like the rest of the scale.
+- Extension API: `api.map.diagonalRule`, `api.map.squareSteps`,
+  `api.map.DIAGONAL_RULES`. `API_VERSION` stays 1.
+
+**Art version 24 (fair day).** Textures: **trodden grass** (land, `_trodden`:
+the green worn to earth along a crowd's ways, a crease in one wrapping ridged
+field, mud in the low places, a fair's litter in the grass), **sawdust**
+(floor, `_sawdust`: fine grain in raked drifts, rake marks and boot prints),
+**lavender field** (land, `_lavender`: rows of domed bushes, a whole number of
+rows and of bushes to a row, so the planting crosses the seam). Stamps, a new
+`fair` group (added to `VARIED`), top-down, three variants each: carousel,
+puppet booth (`puppet-stage`), ring-toss stall, high striker, fortune
+teller's tent (`fortune-tent`), archery butts, tilt barrier, skittle alley.
+New constants `STRIPE` and `STAR` and helpers `_wedges` and `_target`; every
+module-level name was checked for a clash (none). All 672 assets of version 23
+bake byte-identical at seed `v1`; 699 at version 24. ASSETS.md: 86 textures,
+213 symbols.
+
+**Verification.** New suite `diagonals` (42): `node test/diagonals.mjs
+http://127.0.0.1:7871` (`npm run diagonals`). It makes "Diagonal Check"
+(battle, saved and reloaded) and "Diagonal Hex" (hex, unsaved, last open).
+Then every suite twice, back to back: 1,886 of 1,886 across forty-seven suites both
+times, results identical suite by suite, plus `battle` and `demo` with no errors. Screenshots looked at: a
+4-by-3 drag under one-then-two with the squares shaded (*25 ft · 5
+squares*) on a reopened map, a two-leg route along the sides only turning its
+corners (*70 ft · 14 squares · 2 legs*) with the Map panel's *Diagonals*
+beside it, and contact sheets of the three textures tiled two by two and the
+twenty-four new symbols.
+
+**Limits, left honestly.** The rule counts squares; it does not yet price
+them -- difficult terrain on a square map (drawn regions or painted squares
+at a cost, as Foundry's Enhanced Terrain Layer does) is the obvious next
+slice and would reuse `squareSteps`' path. The *exact* and *approximate*
+Foundry rules beyond these four are not offered (the straight line covers
+exact). A held path's length in the Selected panel is still the line along
+it, not squares. The Universal VTT export has no field for the rule, so it is
+chosen again on the tabletop side. Art ideas left: covered bridge, shop
+signs, greenhouse; library scroll shelves, plunge pool; siege camp tents and a
+field kitchen; a ship's cabin set; curved mine rails, points and a turntable;
+a menagerie (cages, a bear pit) to go with the fair.
+
 ## 2026-12-20 -- roads in the going, and the market-day art
 
 Anthony's working copy matched `origin/main` across all 131 tracked files
