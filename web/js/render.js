@@ -573,6 +573,7 @@ export function rebuildLayer(layer) {
     case 'objects': return renderObjects(layer, ctx);
     case 'paths':   return renderPaths(layer, ctx);
     case 'regions': return renderRegions(layer, ctx);
+    case 'difficult': return renderDifficult(layer, ctx);
     case 'walls':   return renderWalls(layer, ctx);
     case 'lights':  return renderLights(layer, ctx);
     case 'labels':  return renderLabels(layer, ctx);
@@ -955,6 +956,110 @@ export function pathGeometry(item) {
   const pts = item.points;
   if (pts.length < 2) return null;
   return pts;
+}
+
+/* ----------------------------------------------------- difficult terrain */
+
+/* Each marked square drawn where the grid has it, in the conventions printed
+ * battle maps use: hatching (crossed for the worst ground), a triangle to a
+ * square, or a plain wash. Hatching is laid along lines of the whole map, not
+ * of each square, so a run of marked squares reads as one patch of ground,
+ * and its rim is drawn only where it meets unmarked squares for the same
+ * reason. Drawn from the ops and the grid alone, so a reopened map matches. */
+
+export const DIFFICULT_DEFAULTS = { color: '#8c4a2f', mark: 'hatch' };
+
+function renderDifficult(layer, ctx) {
+  const grid = gridLayer(view.doc);
+  if (!grid || grid.type !== 'square' || !layer.ops.length) return;
+  const size = grid.size || 64, ox = grid.offsetX || 0, oy = grid.offsetY || 0;
+  const colour = layer.color || DIFFICULT_DEFAULTS.color;
+  const mark = layer.mark || DIFFICULT_DEFAULTS.mark;
+  const cost = new Map();
+  for (const op of layer.ops) {
+    if (!op || !Number.isInteger(op.col) || !Number.isInteger(op.row) || !(op.cost > 1)) continue;
+    const k = op.col + ',' + op.row;
+    cost.set(k, Math.max(cost.get(k) || 1, op.cost));
+  }
+  if (!cost.size) return;
+  const squares = [...cost.keys()].map((k) => { const [c, r] = k.split(',').map(Number); return { c, r, n: cost.get(k) }; });
+  const lw = Math.max(1.25, size / 30);
+
+  ctx.save();
+  ctx.fillStyle = colour;
+  ctx.globalAlpha = mark === 'tint' ? 0.34 : 0.14;
+  ctx.beginPath();
+  for (const q of squares) ctx.rect(ox + q.c * size, oy + q.r * size, size, size);
+  ctx.fill();
+  ctx.restore();
+
+  if (mark === 'hatch') {
+    for (const worst of [false, true]) {
+      const set = squares.filter((q) => (q.n > 2) === worst);
+      if (!set.length) continue;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      ctx.save();
+      ctx.beginPath();
+      for (const q of set) {
+        const x = ox + q.c * size, y = oy + q.r * size;
+        ctx.rect(x, y, size, size);
+        x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + size); y1 = Math.max(y1, y + size);
+      }
+      ctx.clip();
+      ctx.strokeStyle = colour;
+      ctx.globalAlpha = 0.62;
+      ctx.lineWidth = lw;
+      const sp = size / 5;
+      ctx.beginPath();
+      // Lines x + y = k * sp, and for the worst ground x - y = k * sp across
+      // them; both counted from the map's corner, so neighbours line up.
+      for (let k = Math.floor((x0 + y0) / sp); k * sp <= x1 + y1; k++) {
+        ctx.moveTo(k * sp - y0, y0); ctx.lineTo(k * sp - y1, y1);
+      }
+      if (worst) {
+        for (let k = Math.floor((x0 - y1) / sp); k * sp <= x1 - y0; k++) {
+          ctx.moveTo(k * sp + y0, y0); ctx.lineTo(k * sp + y1, y1);
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+  } else if (mark === 'triangles') {
+    ctx.save();
+    ctx.strokeStyle = colour;
+    ctx.fillStyle = colour;
+    ctx.lineWidth = lw * 1.2;
+    ctx.lineJoin = 'round';
+    ctx.globalAlpha = 0.85;
+    for (const q of squares) {
+      const cx = ox + (q.c + 0.5) * size, cy = oy + (q.r + 0.5) * size, t = size * 0.2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - t);
+      ctx.lineTo(cx + t * 0.94, cy + t * 0.66);
+      ctx.lineTo(cx - t * 0.94, cy + t * 0.66);
+      ctx.closePath();
+      // Filled for the worst ground, so the two read apart at a glance.
+      if (q.n > 2) ctx.fill(); else ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // The rim: only the edges that face unmarked ground.
+  ctx.save();
+  ctx.strokeStyle = colour;
+  ctx.globalAlpha = 0.8;
+  ctx.lineWidth = lw;
+  ctx.lineCap = 'square';
+  ctx.beginPath();
+  for (const q of squares) {
+    const x = ox + q.c * size, y = oy + q.r * size;
+    if (!cost.has(q.c + ',' + (q.r - 1))) { ctx.moveTo(x, y); ctx.lineTo(x + size, y); }
+    if (!cost.has(q.c + ',' + (q.r + 1))) { ctx.moveTo(x, y + size); ctx.lineTo(x + size, y + size); }
+    if (!cost.has((q.c - 1) + ',' + q.r)) { ctx.moveTo(x, y); ctx.lineTo(x, y + size); }
+    if (!cost.has((q.c + 1) + ',' + q.r)) { ctx.moveTo(x + size, y); ctx.lineTo(x + size, y + size); }
+  }
+  ctx.stroke();
+  ctx.restore();
 }
 
 /* --------------------------------------------------------------- regions */
@@ -4059,6 +4164,8 @@ export function invalidate(layer, box) {
   // changes the grid passes through, the extension API's included.
   if (layer && layer.kind === 'grid' && view.doc) {
     for (const l of view.doc.layers) if (frameFollowsGrid(l)) { rebuildLayer(l); box = undefined; }
+    // Marked squares are kept as squares of the grid, so they go where it goes.
+    for (const l of view.doc.layers) if (l.kind === 'difficult') { rebuildLayer(l); box = undefined; }
   }
   if (layer && layer.kind === 'land' && followLand()) box = undefined;
   // A shadow reaches as far as the light that casts it, which is nothing like

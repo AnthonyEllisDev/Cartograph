@@ -216,7 +216,7 @@ api.registerExporter({
 | `api.server` | the local HTTP API: `state`, `packs`, `importAsset`, `projects`, `createProject`, `readProject`, `writeProject`, `deleteProject`, `writeLayer`, `writeThumb`, `exportImage`, `openFolder` |
 | `api.ui` | `{ el, modal, toast, icon }` |
 | `api.util` | `{ clamp, rng, uid, hashString }` — `rng` is seeded, for repeatable noise |
-| `api.map` | `{ makeLayer, snapPoint, distanceLabel, measureBetween, measureRoute, travelPerDay, terrainCosts, roadCosts, roadHexes, gridStepPx, diagonalRule, squareSteps, DIAGONAL_RULES, hex, LAYER_KINDS }` — see *Grids* below |
+| `api.map` | `{ makeLayer, snapPoint, distanceLabel, measureBetween, measureRoute, travelPerDay, terrainCosts, roadCosts, roadHexes, gridStepPx, diagonalRule, squareSteps, DIAGONAL_RULES, difficultSquares, DIFFICULT_COSTS, hex, LAYER_KINDS }` — see *Grids* below |
 | `api.onUnload(fn)` | run `fn` when the extension is turned off — see *Unloading* |
 | `api.markDirty()` | mark the document changed |
 | `api.scheduleAutosave()` | poke the autosave timer |
@@ -324,10 +324,25 @@ across a stop. `measureRoute` does that for you and gives `square` and
 `diagonals` for the whole route. `api.map.squareSteps(grid, from, to, rule,
 before)` is the same count with no document: `{ cells, diagonals, path }`.
 
+**Difficult terrain on a square grid.** A `difficult` layer holds one op a
+marked square, `{ col, row, cost }`, in the grid's own columns and rows (the
+square `measureBetween`'s `path` would name), `cost` being 2 or 3 as the
+Difficult tool marks it. `api.map.difficultSquares(doc)` reads every visible
+one into a Map of `'col,row'` to cost (the dearer, where two layers mark the
+same square; empty off a square grid), and `api.map.DIFFICULT_COSTS` is the
+costs with the tool's names for them. When the map counts squares,
+`measureRoute` prices each step at the rule's cost times the square it
+enters (under `'alternate'`, a diagonal into a marked square is a flat 1.5
+times its cost and is left out of the one-two count): `effort` is the route in squares of open ground, `costed` says
+whether that differs from `cells`, `goingText` reads *moving costs 50 ft*,
+`roughSteps` counts the dear squares entered and `onDifficult` marks them
+along `path`. An extension that makes a layer with `api.map.makeLayer
+('difficult')` and puts ops on it is read the same way.
+
 `api.map.measureRoute(doc, points)` measures a route through any number of
 points, leg by leg, as the Measure tool does: `{ text, cells, pixels, distance,
 hex, square, diagonals, path, points, legs, perDay, days, daysText, effort, costed, goingText,
-byRoad, alongRoad, roadText, plainDays }`. Each of `legs` is `{ from, to, cells, upTo, text }`, `upTo`
+byRoad, alongRoad, roadText, roughSteps, onDifficult, plainDays }`. Each of `legs` is `{ from, to, cells, upTo, steps, text }`, `upTo`
 being the running total. Zero-length legs are dropped. `distance` is in the
 map's units. `api.map.travelPerDay(doc)` is the day's travel: the map's own
 (`doc.scale.dayTravel`), else a scale bar's, else 0.

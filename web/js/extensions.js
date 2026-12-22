@@ -15,7 +15,7 @@
 import { api as serverApi } from './api.js';
 import { image, imageNow, library, pattern, warm } from './assets.js';
 import { activeLayer, app, emit, markDirty, on, scheduleAutosave } from './app.js';
-import { DIAGONAL_RULES, LAYER_KINDS, diagonalRule, distanceLabel, gridStepPx, makeLayer, measureBetween, measureRoute, roadCosts, roadHexes, snapPoint, squareSteps, terrainCosts, travelPerDay } from './doc.js';
+import { DIAGONAL_RULES, DIFFICULT_COSTS, LAYER_KINDS, diagonalRule, difficultSquares, distanceLabel, gridStepPx, makeLayer, measureBetween, measureRoute, roadCosts, roadHexes, snapPoint, squareSteps, terrainCosts, travelPerDay } from './doc.js';
 import * as hex from './hex.js';
 import { pushEntry, restore, snapshot } from './history.js';
 import { icon, ICONS } from './icons.js';
@@ -129,7 +129,7 @@ function makeApi(manifest) {
     ui: { el, modal, toast, icon },
     util: { clamp, rng, uid, hashString },
     // Additive only: API_VERSION stays 1 because nothing here was taken away.
-    map: { makeLayer, snapPoint, distanceLabel, measureBetween, measureRoute, travelPerDay, terrainCosts, roadCosts, roadHexes, gridStepPx, diagonalRule, squareSteps, DIAGONAL_RULES, hex, LAYER_KINDS },
+    map: { makeLayer, snapPoint, distanceLabel, measureBetween, measureRoute, travelPerDay, terrainCosts, roadCosts, roadHexes, gridStepPx, diagonalRule, squareSteps, DIAGONAL_RULES, difficultSquares, DIFFICULT_COSTS, hex, LAYER_KINDS },
     markDirty,
     scheduleAutosave,
     invalidate: (layer, box) => R.invalidate(layer, box),

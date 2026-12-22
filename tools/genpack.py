@@ -66,7 +66,9 @@ PACK_ID = "starter"
 #      symbols for market day
 #  24  2026-12-21: trodden grass, sawdust, lavender field; eight symbols
 #      for fair day
-ART_VERSION = 24
+#  25  2026-12-22: wooden shingles, glasshouse roof, tanbark; eight symbols
+#      for a menagerie
+ART_VERSION = 25
 
 
 def build(out_dir, seed="v1", size=256, log=print):

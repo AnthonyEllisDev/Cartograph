@@ -8,7 +8,8 @@
 
 import { imageNow, library, warm } from './assets.js';
 import { app, activeLayer, emit, markDirty, on, scheduleAutosave, setToolSetting, toolSetting } from './app.js';
-import { LAYER_KINDS, NOTE_DEFAULTS, diagonalRule, gridLayer, gridStepPx, layerVisible, measureRoute } from './doc.js';
+import { DIFFICULT_COSTS, LAYER_KINDS, NOTE_DEFAULTS, diagonalRule, gridLayer, gridStepPx, layerVisible, measureRoute, squareAt } from './doc.js';
+import { brushSquares, planSquares, squareGrid, squareLine, squaresOnMap } from './difficult.js';
 import * as hex from './hex.js';
 import { pushEntry, restore, snapBytes, snapshot } from './history.js';
 import * as R from './render.js';
@@ -1578,6 +1579,112 @@ define({
   },
 });
 
+/* Difficult terrain is the Hex paint gesture on squares: click or drag across
+ * them, and the release is one undo step. Nothing goes on the layer until
+ * then; the squares under the stroke are shown as it goes. */
+define({
+  id: 'difficult',
+  label: 'Difficult',
+  icon: 'difficult',
+  assetKind: null,
+  writesTo: ['difficult'],
+  snaps: false,
+  wantsHover: true,
+  hint: 'Mark difficult terrain square by square: click or drag across the squares. The Measure tool prices a route over them once the map counts squares (Map panel, Diagonals).',
+  options: () => ([
+    { key: 'mode', type: 'select', label: 'Mark as', value: S('difficult', 'mode', '2'),
+      options: Object.entries(DIFFICULT_COSTS).concat([['clear', 'Clear squares']]) },
+    { key: 'radius', type: 'range', label: 'Squares round it', min: 0, max: 3, step: 1, value: S('difficult', 'radius', 0) },
+  ]),
+  // `from` marks a stroke in progress and `points` holds the squares it has
+  // covered, as 'col,row' keys: both names the 'document' listener clears.
+  state: { from: null, points: [], hover: null },
+  finish() { this.state.points = []; this.state.from = null; },
+  where() {
+    const doc = app.doc;
+    const grid = squareGrid(doc);
+    if (!grid) { toast('Difficult terrain is marked on a square grid; on hexes, Hex paint and the going do this', 'bad'); return null; }
+    const layer = targetLayer(['difficult']);
+    if (!layer) { toast('Add a difficult terrain layer first — the tool panel has a link for one', 'bad'); return null; }
+    return { doc, grid, layer, on: squaresOnMap(doc, grid) };
+  },
+  key(ev) {
+    if (ev.key !== 'Escape' || !this.state.from) return false;
+    this.finish();
+    R.requestDraw();
+    return true;
+  },
+  down(pt) {
+    const at = this.where();
+    if (!at) return;
+    const mode = S('difficult', 'mode', '2');
+    const sq = squareAt(at.grid, pt);
+    this.state.from = { at, cost: mode === 'clear' ? 1 : Number(mode) || 2, last: sq };
+    this.state.points = brushSquares(sq, S('difficult', 'radius', 0), at.on);
+    this.state.hover = pt;
+    R.requestDraw();
+  },
+  move(pt) {
+    this.state.hover = pt;
+    const s = this.state.from;
+    if (s) {
+      const sq = squareAt(s.at.grid, pt);
+      const seen = new Set(this.state.points);
+      for (const step of squareLine(s.last, sq)) {
+        for (const k of brushSquares(step, S('difficult', 'radius', 0), s.at.on)) {
+          if (!seen.has(k)) { seen.add(k); this.state.points.push(k); }
+        }
+      }
+      s.last = sq;
+    }
+    R.requestDraw();
+  },
+  up() {
+    const s = this.state.from;
+    const keys = this.state.points;
+    this.finish();
+    R.requestDraw();
+    if (!s || !keys.length) return;
+    // The layer can have gone, or been locked, while the button was down.
+    if (!app.doc.layers.includes(s.at.layer) || s.at.layer.locked) return;
+    const first = !s.at.layer.ops.length;
+    // Hex paint's commit, which knows nothing of hexes: one undo entry for
+    // the stroke, and none for a stroke that changed nothing.
+    const changed = commitHexes(s.cost > 1 ? 'Difficult terrain' : 'Clear difficult terrain', s.at.layer,
+                                planSquares(s.at.layer, keys, s.cost));
+    // Painted on a map that measures the straight line, the marks would
+    // change no reading, and nothing on screen would say why.
+    if (changed && first && s.cost > 1 && diagonalRule(app.doc) === 'exact') {
+      toast('Marked. The Measure tool prices it once the map counts squares: Map panel, Diagonals');
+    }
+  },
+  overlay(ctx) {
+    const doc = app.doc;
+    const grid = doc && squareGrid(doc);
+    const hover = this.state.hover;
+    if (!grid || !hover) return;
+    const s = this.state.from;
+    const keys = s ? this.state.points
+      : brushSquares(squareAt(grid, hover), S('difficult', 'radius', 0), squaresOnMap(doc, grid));
+    if (!keys.length) return;
+    const size = grid.size || 64, ox = grid.offsetX || 0, oy = grid.offsetY || 0;
+    const clear = s ? s.cost <= 1 : S('difficult', 'mode', '2') === 'clear';
+    ctx.save();
+    ctx.beginPath();
+    for (const k of keys) {
+      const [c, r] = k.split(',').map(Number);
+      const a = R.mapToScreen(ox + c * size, oy + r * size), b = R.mapToScreen(ox + (c + 1) * size, oy + (r + 1) * size);
+      ctx.rect(a.x, a.y, b.x - a.x, b.y - a.y);
+    }
+    ctx.fillStyle = clear ? 'rgba(190,70,60,.24)' : 'rgba(217,164,65,.2)';
+    ctx.fill();
+    ctx.strokeStyle = clear ? 'rgba(210,90,80,.95)' : 'rgba(217,164,65,.95)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  },
+});
+
 /* A measurement is a route: a drag measures one leg as it always did, and a
  * click adds a stop from the last one, so a road with three bends is three
  * clicks rather than three measurements added up in the head. Nothing here
@@ -1662,12 +1769,15 @@ define({
       ctx.fillStyle = 'rgba(217,164,65,.18)';
       ctx.strokeStyle = 'rgba(217,164,65,.5)';
       ctx.lineWidth = 1;
-      for (const cell of reading.path) {
+      reading.path.forEach((cell, k) => {
         const p = R.mapToScreen(ox + cell.col * size, oy + cell.row * size);
         const q = R.mapToScreen(ox + (cell.col + 1) * size, oy + (cell.row + 1) * size);
+        // A square entered over difficult ground is shaded darker, so where
+        // the price went up is on the map and not only in the sum.
+        ctx.fillStyle = reading.onDifficult && reading.onDifficult[k] ? 'rgba(200,96,52,.34)' : 'rgba(217,164,65,.18)';
         ctx.fillRect(p.x, p.y, q.x - p.x, q.y - p.y);
         ctx.strokeRect(p.x + 0.5, p.y + 0.5, q.x - p.x - 1, q.y - p.y - 1);
-      }
+      });
     } else if (reading && reading.path) {
       const grid = gridLayer(app.doc);
       ctx.fillStyle = 'rgba(217,164,65,.18)';

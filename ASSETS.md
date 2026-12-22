@@ -19,7 +19,7 @@ pack's `pack.json`, so a pack you liked can always be rebuilt.
 The generated pack is **CC0 1.0** — public domain. Maps you make with it are
 yours, commercially or otherwise.
 
-Eighty-six terrain tiles: parchment, ocean, shallows, a coral reef, a stony
+Eighty-nine terrain tiles: parchment, ocean, shallows, a coral reef, a stony
 riverbed, grass,
 meadow, broadleaf and pine forest, sand, dunes, rock, highland, snow, tundra,
 marsh, a reed bed, a mudflat, farmland, a vineyard, a wheat field, ashland, a
@@ -41,9 +41,10 @@ glacier and canyon country for the long road across one; and a cloud forest,
 terrazzo for a great house's floors and rock pools on the shore at low tide;
 and an orchard in blossom, a rutted cart track and a duckweed pond for the
 country round a market town; and trodden grass, sawdust and a lavender field
-for a fair and the country it comes to.
+for a fair and the country it comes to; and wooden shingles, a
+glasshouse roof and tanbark for a menagerie and the buildings round it.
 
-Two hundred and thirteen symbols. Drawn side-on, the way an atlas draws them: mountains,
+Two hundred and twenty-one symbols. Drawn side-on, the way an atlas draws them: mountains,
 hills, volcanoes, caves, standing stones, five kinds of tree, villages, towns,
 cities, castles, towers, ruins, windmills, lighthouses, mines, bridges, ships,
 a sea serpent and a compass rose. Drawn from above, at five feet to seventy
@@ -82,7 +83,9 @@ apples, a stack of cheeses, bolts of cloth, open sacks of spice, buckets of
 cut flowers, a merchant's scales, a potter's wares on a mat and a pile of
 rugs; and, when the fair comes, a carousel, a puppet booth, a ring-toss
 stall, a high striker, a fortune teller's tent, archery butts, a tilt barrier
-and a skittle alley. Side-on again, for a hex crawl: a barrow, a
+and a skittle alley; and, in the menagerie, a cage wagon, a bear pit,
+an aviary, a hurdle pen, a tethering post, a snake charmer's basket, a
+falconer's bow perch and a beast crate. Side-on again, for a hex crawl: a barrow, a
 temple, an obelisk, a monster's lair, a mesa, an oasis, a crater, a wayside
 inn, a ziggurat, a great tree, a sinkhole, an old battlefield, a hamlet, a
 geyser, a giant's bones and a wizard's tower; and for the long road, a

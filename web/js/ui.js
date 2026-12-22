@@ -5,7 +5,7 @@
 import { assetsOfKind, groupNames, library, warm } from './assets.js';
 import { app, activeLayer, emit, markDirty, on, saveSettings, scheduleAutosave,
          setActiveLayer, setToolSetting } from './app.js';
-import { DIAGONAL_RULES, LAYER_KINDS, NOTE_DEFAULTS, OBJECT_NOUNS, ROAD_COST_MIN, ROAD_KINDS, TERRAIN_COST_MAX, TERRAIN_COST_MIN, daysText, gridLayer, gridStepPx, groupOf, kindOf, layerGM, layerVisible, makeLayer, membersOf, roadHexes, travelPerDay } from './doc.js';
+import { DIAGONAL_RULES, DIFFICULT_MARKS, LAYER_KINDS, NOTE_DEFAULTS, OBJECT_NOUNS, ROAD_COST_MIN, ROAD_KINDS, TERRAIN_COST_MAX, TERRAIN_COST_MIN, daysText, gridLayer, gridStepPx, groupOf, kindOf, layerGM, layerVisible, makeLayer, membersOf, roadHexes, travelPerDay } from './doc.js';
 import * as hex from './hex.js';
 import { hexGrid, isHexFill } from './hexpaint.js';
 import { clearHistory, history, jumpTo, pushEntry, timeline } from './history.js';
@@ -129,6 +129,7 @@ export function renderToolOptions() {
           class: 'link', text: 'Add a ' + label.toLowerCase() + ' layer',
           onclick: () => {
             if (kind === 'raster') addPaintLayer();
+            else if (kind === 'difficult') addDifficultLayer();
             else insertLayer(makeLayer(kind));
             renderToolOptions();
           },
@@ -705,6 +706,19 @@ function renderLayerProps() {
         + 'Drag a border point with the Select tool to move one, Delete to remove it.'
       : 'Empty. Draw a territory with the Region tool, then name it.' }));
   }
+  if (layer.kind === 'difficult') {
+    const redraw = () => { R.invalidate(layer); markDirty(); scheduleAutosave(); };
+    root.appendChild(field({ type: 'select', label: 'Marked with', value: layer.mark || R.DIFFICULT_DEFAULTS.mark,
+      options: Object.entries(DIFFICULT_MARKS) }, (v) => { layer.mark = v; redraw(); }));
+    root.appendChild(field({ type: 'color', label: 'Colour', value: layer.color || R.DIFFICULT_DEFAULTS.color, commit: true },
+      (v) => { layer.color = v; redraw(); }));
+    const n = layer.ops.length;
+    const g = gridLayer(app.doc);
+    root.appendChild(el('p', { class: 'empty', text: !g || g.type !== 'square'
+      ? 'Marked squares follow a square grid; this map has none, so they are not drawn or counted.'
+      : n ? `${n} square${n === 1 ? '' : 's'} marked. The Difficult tool marks and clears them; the Measure tool prices a route over them when the map counts squares.`
+        : 'Nothing marked yet. The Difficult tool marks squares that cost more to move over.' }));
+  }
   if (layer.kind === 'notes') {
     const redraw = () => { R.invalidate(layer); markDirty(); scheduleAutosave(); };
     root.appendChild(field({ type: 'range', label: 'Pin size', min: 14, max: 90, step: 1,
@@ -933,7 +947,17 @@ export function insertLayer(layer) {
  *  history, as a frame is. */
 export function addPathsLayer() {
   if (!app.doc) return null;
-  const layer = makeLayer('paths');
+  return addUnderStamps(makeLayer('paths'), 'Add paths layer');
+}
+
+/** A difficult terrain layer, under the stamps for the same reason: a crate
+ *  or a tree standing in the rubble stands on it, not under its hatching. */
+export function addDifficultLayer() {
+  if (!app.doc) return null;
+  return addUnderStamps(makeLayer('difficult'), 'Add difficult terrain layer');
+}
+
+function addUnderStamps(layer, label) {
   const under = ['objects', 'walls', 'lights', 'labels'];
   let at = app.doc.layers.findIndex((l) => under.includes(l.kind));
   if (at < 0) {
@@ -956,7 +980,7 @@ export function addPathsLayer() {
     emit('layers');
   };
   put();
-  pushEntry({ label: 'Add paths layer', bytes: 0, undo: take, redo: put });
+  pushEntry({ label, bytes: 0, undo: take, redo: put });
   markDirty(); scheduleAutosave();
   return layer;
 }
@@ -1379,6 +1403,7 @@ async function addLayerClicked() {
     el('option', { value: 'raster', text: 'Paint layer' }),
     el('option', { value: 'paths', text: 'Paths — roads, rivers, fences, hedges and cliffs' }),
     el('option', { value: 'group', text: 'Group — a folder for other layers' }),
+    el('option', { value: 'difficult', text: 'Difficult terrain — squares that cost more to cross' }),
     el('option', { value: 'frame', text: 'Frame — a decorative border round the map' }),
     el('option', { value: 'trace', text: 'Trace image — a picture to draw over, never exported' }),
   ].concat(kinds.map((k) => el('option', { value: k.id, text: k.label || k.id }))));
@@ -1393,6 +1418,7 @@ async function addLayerClicked() {
   if (choice.value === 'raster') return addPaintLayer();
   if (choice.value === 'paths') return addPathsLayer();
   if (choice.value === 'group') return addGroup();
+  if (choice.value === 'difficult') return addDifficultLayer();
   if (choice.value === 'frame') return addFrame();
   if (choice.value === 'trace') return addTrace();
   const kind = kinds.find((k) => k.id === choice.value);

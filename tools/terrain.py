@@ -576,6 +576,22 @@ TERRAINS = {
         stops=[(118, 102, 76), (138, 120, 90), (156, 138, 104)],
         rows=6, bloom=[(124, 92, 178), (146, 112, 204), (104, 78, 158), (172, 144, 220)],
         stem=(104, 120, 98)),
+    # Three for the menagerie and the buildings round it (art version 25):
+    # a roof of split wooden shingles for a covered bridge or a keeper's hut,
+    # the glass roof of a greenhouse or an orangery, and the tanbark laid in
+    # a ring or a beast's pen.
+    "wood-shingles": dict(
+        group="roof", label="Wooden Shingles", pattern="shakes",
+        stops=[(92, 80, 66), (118, 104, 86), (142, 128, 108)],
+        gap=(40, 32, 26), courses=10, moss=(104, 116, 64)),
+    "glasshouse-roof": dict(
+        group="roof", label="Glasshouse Roof", pattern="glasshouse",
+        stops=[(118, 146, 144), (146, 172, 168), (184, 204, 198)],
+        bar=(226, 228, 220), bar_shade=(150, 156, 152), algae=(102, 130, 84), panes=4, rows=6),
+    "tanbark": dict(
+        group="floor", label="Tanbark", pattern="tanbark",
+        stops=[(66, 40, 28), (88, 56, 38), (112, 74, 50)],
+        chip=[(126, 84, 56), (98, 62, 40), (144, 102, 70), (74, 46, 32)], fibre=(170, 130, 92)),
 }
 
 
@@ -3513,6 +3529,137 @@ def _lavender(spec, size, rng):
                       _shade(rng.choice(spec["bloom"]), lift), 0.9, 0.4)
     return px
 
+def _shakes(spec, size, rng):
+    """Split wooden shingles in staggered courses: each a different width,
+    because a shake is split from the round and not sawn, silvered by the
+    weather and streaked along its grain, its butt end throwing a dark line
+    of shadow onto the course below, and moss in the joints where the roof
+    stays damp. Each course's widths are scaled to fill the tile exactly, and
+    there is an even number of courses, so the roof carries on over the seam."""
+    lo, mid, hi = spec["stops"]
+    courses = spec["courses"]
+    ch = size / courses
+    rows = []
+    for _ in range(courses):
+        widths = [rng.uniform(0.6, 1.5) for _ in range(rng.randint(9, 13))]
+        total = sum(widths)
+        edges, at = [], rng.uniform(0, size)
+        for w in widths:
+            edges.append((at, w * size / total, rng.random()))
+            at += w * size / total
+        rows.append(edges)
+    grain = fbm(size, 16, 3, rng)
+    damp = fbm(size, 4, 3, rng)
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        r = int(y / ch) % courses
+        top = y - r * ch
+        for x in range(size):
+            i = y * size + x
+            v, left = 0.5, 99.0
+            for x0, w, tone in rows[r]:
+                u = (x - x0) % size
+                if u < w:
+                    v, left = tone, u
+                    break
+            c = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+            # Grain runs down the shake, so one row of the field serves the
+            # whole course and the streaks run its full length.
+            c = _shade(c, (grain[(r * 7) % size * size + x] - 0.5) * 0.4 + (grain[i] - 0.5) * 0.08)
+            if top > ch - 2.0:
+                c = spec["gap"]
+            elif top > ch - 4.5:
+                c = _shade(c, -0.25)
+            elif top < 3.0:
+                c = _shade(c, 0.08)
+            if left < 1.0:
+                c = mix_rgb(c, spec["gap"], 0.8)
+                if damp[i] > 0.62:
+                    c = mix_rgb(c, spec["moss"], 0.7)
+            _put(px, i, c)
+    scale = size / 256.0
+    for _ in range(int(14 * scale * scale) + 3):
+        cx, cy = rng.random() * size, rng.random() * size
+        if damp[(int(cy) % size) * size + int(cx) % size] < 0.55:
+            continue
+        _blob(px, size, cx, cy, rng.uniform(2, 5) * max(0.6, scale), spec["moss"], 0.55, 0.7)
+    return px
+
+
+def _glasshouse(spec, size, rng):
+    """The glass roof of a greenhouse from above: panes in a whole number of
+    columns and rows, held by white-painted glazing bars with their shaded
+    side to the south-east, each pane lapped over the one below so the joint
+    shows as a thin line, the sky lying across the glass in long diagonal
+    sheens, green growth creeping up from the laps, and here and there a
+    pane cracked across or gone dull with age."""
+    lo, mid, hi = spec["stops"]
+    cols, rows = spec["panes"], spec["rows"]
+    pw, ph = size / cols, size / rows
+    tones = [[rng.random() for _ in range(cols)] for _ in range(rows)]
+    cloud = fbm(size, 4, 3, rng)
+    px = bytearray(size * size * 4)
+    bar = max(2.0, size / 64.0)
+    for y in range(size):
+        r = int(y / ph) % rows
+        top = y - r * ph
+        for x in range(size):
+            i = y * size + x
+            k = int(x / pw) % cols
+            left = x - k * pw
+            # Two whole periods of sheen across the tile, so it meets itself.
+            sheen = 0.5 + 0.5 * math.sin((x + y) * 2 * math.pi * 2 / size + cloud[i] * 2.0)
+            v = clamp(0.25 + sheen * 0.55 + (tones[r][k] - 0.5) * 0.3)
+            c = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+            if tones[r][k] > 0.9:
+                c = mix_rgb(c, (150, 150, 130), 0.35)
+            # Growth from the lap below, thinning upwards.
+            g = clamp((top - ph * 0.72) / (ph * 0.28)) * clamp((cloud[i] - 0.4) * 3.0)
+            c = mix_rgb(c, spec["algae"], g * 0.55)
+            if top > ph - 1.5:
+                c = _shade(c, -0.3)
+            if left < bar or top < bar * 0.6:
+                c = spec["bar"] if left < bar * 0.6 or top < bar * 0.35 else spec["bar_shade"]
+            _put(px, i, c)
+    for _ in range(rng.randint(1, 3)):
+        k, r = rng.randrange(cols), rng.randrange(rows)
+        x0, y0 = k * pw + bar + 2, r * ph + bar + 2
+        x1, y1 = x0 + rng.uniform(0.4, 0.9) * (pw - bar - 4), y0 + rng.uniform(0.4, 0.9) * (ph - bar - 4)
+        mx, my = (x0 + x1) / 2 + rng.uniform(-4, 4), (y0 + y1) / 2 + rng.uniform(-4, 4)
+        _line(px, size, x0, y0, mx, my, (236, 244, 240), 0.8)
+        _line(px, size, mx, my, x1, y1, (236, 244, 240), 0.8)
+    return px
+
+
+def _tanbark(spec, size, rng):
+    """Tanbark, the shredded oak bark spread in a riding ring or a beast's
+    pen: a dark ground of fine crumb, thick with chips lying every which way,
+    each lit along one edge and shadowed along the other, and a few pale
+    fibrous strands where the bark has pulled apart."""
+    lo, mid, hi = spec["stops"]
+    field = fbm(size, 8, 4, rng)
+    px = bytearray(size * size * 4)
+    for i in range(size * size):
+        v = clamp(0.5 + (field[i] - 0.5) * 1.1)
+        _put(px, i, mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0))
+    scale = size / 256.0
+    for _ in range(int(1500 * scale * scale) + 20):
+        x, y = rng.random() * size, rng.random() * size
+        a = rng.random() * math.pi
+        ln = rng.uniform(3.0, 7.0) * max(0.6, scale)
+        dx, dy = math.cos(a) * ln, math.sin(a) * ln
+        nx, ny = -math.sin(a), math.cos(a)
+        c = rng.choice(spec["chip"])
+        _line(px, size, x + nx, y + ny, x + nx + dx, y + ny + dy, _shade(lo, -0.3), 0.7)
+        _line(px, size, x, y, x + dx, y + dy, c, 0.95)
+        _line(px, size, x - nx * 0.8, y - ny * 0.8, x - nx * 0.8 + dx, y - ny * 0.8 + dy, _shade(c, 0.22), 0.85)
+    for _ in range(int(60 * scale * scale) + 4):
+        x, y = rng.random() * size, rng.random() * size
+        a = rng.random() * math.pi
+        ln = rng.uniform(5.0, 11.0) * max(0.6, scale)
+        _line(px, size, x, y, x + math.cos(a) * ln, y + math.sin(a) * ln, spec["fibre"], 0.6)
+    return px
+
 PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava": _lava,
             "brick": _brick, "carpet": _carpet, "marble": _marble,
             "ashlar": _ashlar, "straw": _straw, "ice": _ice,
@@ -3534,7 +3681,8 @@ PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava
             "steppe": _steppe, "glacier": _glacier, "canyon": _canyon,
             "cloudforest": _cloudforest, "terrazzo": _terrazzo, "rockpools": _rockpools,
             "orchard": _orchard, "ruts": _ruts, "duckweed": _duckweed,
-            "trodden": _trodden, "sawdust": _sawdust, "lavender": _lavender}
+            "trodden": _trodden, "sawdust": _sawdust, "lavender": _lavender,
+            "shakes": _shakes, "glasshouse": _glasshouse, "tanbark": _tanbark}
 
 
 def render(name, size, seed):

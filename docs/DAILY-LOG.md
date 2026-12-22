@@ -5,6 +5,118 @@ starts, so it knows what has already been done and does not do it twice.
 
 ---
 
+## 2026-12-22 -- difficult terrain on a square grid, and the menagerie art
+
+Anthony's working copy matched `origin/main` across all 121 tracked source
+files (every one staged and compared with line endings normalised; the
+committed `__pycache__` files were left out, as `.gitignore` covers them). A
+feature day.
+
+**Baseline: green.** 1,886 of 1,886 across the forty-seven suites, plus
+`battle` and `demo` with no errors, against a pristine clone on port 7871
+while today's work went into a second copy on 7872.
+
+**Review.** `node --check` on every module, extension and test, `py_compile`
+on every Python file, the non-ASCII scan (comments and UI strings only, before
+and after), and the Origin check in `server/http.py`. The reading was aimed at
+what today's feature leans on: `measureRoute`'s pricing loop (the hex going
+and the road shares) and yesterday's `squareSteps`, the Hex paint tool's
+stroke and `commitHexes`, `invalidate`'s grid hook that drags the frames
+along, `insertLayer` and `addPathsLayer`, and the tool panel's "add a layer"
+link. No defect found. One thing worth knowing: `commitHexes` has nothing to
+do with hexes -- it puts an op list on a layer as one undo step, or none for
+no change -- so today's tool uses it rather than a copy of it.
+
+**The feature: difficult terrain on a square grid.** Research: on Foundry,
+difficult terrain long came from community modules -- a terrain layer
+(*Enhanced Terrain Layer*, and the older *TerrainLayer*, which painted
+difficult squares and used 5e's triangle as the mark) and a ruler that reads
+it (*Terrain Ruler*, *Drag Ruler*). Cartograph's Measure tool counted
+squares by the map's diagonal rule since yesterday, but every square cost the
+same, so a route through rubble read like one across a ballroom. Yesterday's
+hand-off named it as the next slice. Passed over: keeping a measured route as
+a path (a convenience, not a gap); drawn regions with a cost, Foundry-style
+(Cartograph's regions are smoothed splines, which on a battle grid turn a
+rectangle of rubble into a blob, so squares are the honest unit here);
+elevation, as before.
+
+- A `difficult` layer kind (`LAYER_KINDS`, a recipe, an icon). One op a
+  square, `{ col, row, cost }`, in the grid's own columns and rows, kept in
+  reading order so the same marking always writes the same file. The marks
+  belong to the grid: `invalidate()` on the grid rebuilds every difficult
+  layer, as it already did frames.
+- `difficultSquares(doc)` (`doc.js`) is the one reader: visible layers only,
+  the dearer where two mark one square, empty off a square grid.
+  `DIFFICULT_COSTS` is 2 (*Difficult*) and 3 (*Very difficult*).
+- `measureRoute`, when the map counts squares and something is marked,
+  prices each step at the rule's cost times the square it enters. Under
+  one-then-two, a diagonal into marked ground is a flat 1.5 times its cost and
+  stays out of the one-two count -- Pathfinder's core rule ("each diagonal
+  move into a difficult terrain square counts as 3 squares"). The first draft
+  multiplied the alternating 1-or-2 instead, which averages three but gives
+  two or four; the rule text was checked and the code changed to match it.
+  `goingText` reads *moving costs 50 ft* (not rounded to whole squares,
+  since triple ground diagonally is four and a half); `roughSteps` and
+  `onDifficult` say which squares were dear, and the overlay shades those
+  darker.
+- `web/js/difficult.js` (new): the squares on the map, a square brush, the
+  plan of a stroke, and the squares along a drag.
+- The **Difficult** tool: click or drag, *Mark as* double, triple or *Clear
+  squares*, *Squares round it* 0-3. Nothing touches the layer until the
+  release, which is one undo step. On a map still measuring the straight
+  line, the first marks bring a toast pointing at *Diagonals*; on a hex map it
+  says the going does this job there. The tool panel's "add a layer" link and
+  the New layer menu both add the layer under the stamps (`addDifficultLayer`,
+  sharing `addUnderStamps` with `addPathsLayer`), as one undo step.
+- Rendering (`renderDifficult`): a light wash, then hatching laid along lines
+  of the whole map so neighbouring squares read as one patch (crossed for the
+  worst ground), or a triangle to a square (filled for the worst), or the
+  tint alone; the rim drawn only where marked meets unmarked. Layers panel:
+  *Marked with* and *Colour*.
+- Extension API: `api.map.difficultSquares`, `api.map.DIFFICULT_COSTS`;
+  `measureRoute` gives `roughSteps`, `onDifficult`, and each leg's `steps`.
+  `API_VERSION` stays 1.
+
+**Art version 25 (the menagerie).** Textures: **wooden shingles** (roof,
+`_shakes`: split shakes of uneven widths in staggered courses, each course
+scaled to fill the tile exactly, grain along the shake, moss in the damp
+joints), **glasshouse roof** (roof, `_glasshouse`: whole columns and rows of
+panes in white glazing bars, the sky lying across in two whole periods of
+diagonal sheen, growth up from the laps, a cracked pane or two), **tanbark**
+(floor, `_tanbark`: shredded bark chips lit on one edge, pale fibres). Stamps,
+a new `menagerie` group (added to `VARIED`), top-down, three variants each:
+cage wagon, bear pit, aviary, hurdle pen (`animal-pen`), tethering post, snake
+charmer's basket, bow perch (`falconry-perch`), beast crate. New constants
+`PELT` and `BARS` and helper `_beast`; an AST check found no module-level name
+defined twice in either generator. All 699 assets of version 24 bake
+byte-identical at seed `v1`; 726 at version 25. ASSETS.md: 89 textures, 221
+symbols.
+
+**Verification.** New suite `difficult` (45): `node test/difficult.mjs
+http://127.0.0.1:7871` (`npm run difficult`). It makes "Difficult Check"
+(battle, saved and reloaded) and "Difficult Hex" (hex, unsaved, last open).
+Its first run failed one check, and the fault was the check (it expected the
+wrong square on the path to be marked), not the code. Then every suite twice, back to back: 1,931 of 1,931 across forty-eight
+suites both times, results identical suite by suite, plus `battle` and `demo`
+with no errors. Screenshots looked at: a battle map with a row of hatched
+double-cost squares, a cross-hatched triple square and a cleared brush patch,
+a route over them reading *35 ft · 7 squares · moving costs 55 ft* with the
+dear squares shaded darker, on a reopened map; and contact sheets of the
+three textures tiled two by two and the twenty-four new symbols.
+
+**Limits, left honestly.** Squares only: a gridless or hex map has no marks
+(a hex map has the going). Marks are per square, not drawn shapes, so a
+diagonal river bank is a staircase. Flying, or a creature that ignores some
+kinds of ground, is not modelled -- the Measure tool prices the ground, not
+the mover. 5e's "difficult terrain costs one extra foot" and Pathfinder's
+double are the same number; Pathfinder 2e's "greater difficult terrain" is
+triple, which *Very difficult* covers. The frame's legend does not list
+difficult terrain yet, and the Universal VTT export has no field for it (the
+marks go across in the picture). The *Selected* panel's path length is still
+the line. Art ideas left: covered bridge (now has its roof), shop signs;
+library scroll shelves, plunge pool; a field kitchen; a ship's cabin set;
+curved mine rails, points and a turntable.
+
 ## 2026-12-21 -- diagonals on a square grid, and the fair-day art
 
 Anthony's working copy matched `origin/main` across all 120 tracked source

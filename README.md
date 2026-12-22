@@ -121,6 +121,7 @@ test/routes.mjs       43 more, for routes in legs and days and the art for the l
 test/going.mjs        40 more, for routes costed by their country and the kitchen art
 test/roads.mjs        44 more, for roads that speed the going and the market-day art
 test/diagonals.mjs    42 more, for diagonals on a square grid and the fair-day art
+test/difficult.mjs    45 more, for difficult terrain on a square grid and the menagerie art
 docs/DAILY-LOG.md     what changed, day by day
 EXTENSIONS.md         how to write your own extension
 ASSETS.md             how to add your own art
@@ -492,6 +493,23 @@ land in the middle of a square, where a token stands. **Straight line**, the
 default, measures as Cartograph always has, so an older map reads the same.
 The rule is saved with the map and is not an undo step, like the rest of the
 scale; a hex map counts hexes and is not asked.
+
+**Difficult terrain.** Rubble, a bog, a thicket: ground that costs more to
+move over. The **Difficult** tool marks it a square at a time -- click a
+square or drag across several, with *Squares round it* for a wider brush --
+as **Difficult** (each square costs double) or **Very difficult** (triple);
+*Clear squares* takes the marks off. Each stroke is one undo step. The marks
+go on a *Difficult terrain* layer, which the tool offers to add (under the
+stamps, so a crate standing in the rubble stands on it), and the Layers
+panel draws them as hatching (crossed for the worst ground), a triangle to a
+square, or a plain tint, in a colour of your choosing. Once the map counts
+squares (*Diagonals*, above), the Measure tool prices a route square by
+square -- each step at the rule's price times what the square it enters is
+marked as, and under one-then-two a diagonal into difficult ground is the
+flat three squares Pathfinder's rules give it -- and says so: *30 ft · 6 squares · moving costs 50 ft*, with the
+dear squares shaded darker. The marks belong to the grid, so they move with
+it; a hidden layer's marks are not counted; and on a hex map the going (see
+*Hex crawls*) does this job instead.
 
 **Wall** draws walls, doors, secret doors and windows along the grid. They are
 drawn on the map *and* written into the export as data: tick *Also write a
@@ -1176,7 +1194,16 @@ settings surviving a restart, presets round-tripping, the history panel winding
 a map back and replaying it to exactly the same pixels, the scale bar, and the
 extension host loading all three examples and rendering a custom layer kind.
 
-There are narrower scripts beside it, 1,886 assertions in all: `diagonals.mjs`
+There are narrower scripts beside it, 1,931 assertions in all: `difficult.mjs`
+(the Difficult tool on a battle map: the layer offered, added under the
+stamps as one undo step, a drag marking the squares it crosses one op a
+square, the picture, the toast on a map measuring the straight line, routes
+priced under every square one, one-then-two and along the sides only, a
+route's price carried leg to leg, the wider brush, Clear and its undo and
+redo, a clear over nothing pushing no step, a hidden layer not counted, the
+three marks in the Layers panel, the marks moving with the grid, the
+extension API, a reopened map drawn and priced the same, a hex map left
+alone; and the three textures and eight menagerie symbols), `diagonals.mjs`
 (the four rules for a square grid chosen in the Map panel: the straight line
 measuring as before with corner snapping, every square one with the squares
 charged for shaded and each a step of one, one-then-two with the count

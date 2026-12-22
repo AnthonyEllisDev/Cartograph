@@ -16,6 +16,7 @@ export const LAYER_KINDS = {
   raster:  { label: 'Paint',    paint: true,  icon: 'brush' },
   paths:   { label: 'Paths',    paint: false, icon: 'path'  },
   regions: { label: 'Regions',  paint: false, icon: 'region' },
+  difficult: { label: 'Difficult terrain', paint: false, icon: 'difficult' },
   objects: { label: 'Objects',  paint: false, icon: 'stamp' },
   labels:  { label: 'Labels',   paint: false, icon: 'text'  },
   walls:   { label: 'Walls',    paint: false, icon: 'wall'  },
@@ -75,6 +76,8 @@ export function makeLayer(kind, extra = {}) {
     shadow: 0, shadowAngle: 55, shadowLength: 0.16, shadowBlur: 0.05,
     shadowColor: '#241c10', tint: '#6f8a4a', tintStrength: 0,
   });
+  // Marked squares on a square grid, one op a square: { col, row, cost }.
+  if (kind === 'difficult') Object.assign(base, { color: '#8c4a2f', mark: 'hatch' });
   if (kind === 'walls') Object.assign(base, {
     color: '#20242c', thickness: 7, doorColor: '#a8763c',
   });
@@ -157,6 +160,7 @@ const LAYER_RECIPES = {
   floor: () => makeLayer('floor'),
   paths: () => makeLayer('paths'),
   regions: () => makeLayer('regions', { showNames: true, nameSize: 34 }),
+  difficult: () => makeLayer('difficult'),
   objects: () => makeLayer('objects'),
   walls: () => makeLayer('walls'),
   lights: () => makeLayer('lights'),
@@ -497,7 +501,8 @@ export function measureRoute(doc, points) {
       // Each leg's line starts on the hex the last one ended on.
       path = path ? path.concat(r.path.slice(1)) : r.path.slice();
     }
-    legs.push({ from: pts[i - 1], to: pts[i], cells: r.cells, upTo: cells });
+    legs.push({ from: pts[i - 1], to: pts[i], cells: r.cells, upTo: cells,
+                steps: r.square ? r.path.length - 1 : r.cells });
   }
   const distance = cells * perCell;
   // What the going costs: each hex entered at the price of its country, so
@@ -537,6 +542,34 @@ export function measureRoute(doc, points) {
       leg.effortUpTo = effort;
     }
   }
+  // The same on a square grid that counts squares: each square entered at
+  // the rule's price for the step, times what the square is marked as. Under
+  // one-then-two a diagonal into marked ground is the book's flat one and a
+  // half times its cost -- three squares for difficult, as Pathfinder's
+  // core rules have it -- and is left out of the one-two count, rather than
+  // costing two or four by turns.
+  let roughSteps = 0, onDifficult = null;
+  const rough = squareRoute ? difficultSquares(doc) : null;
+  if (rough && rough.size) {
+    const rule = diagonalRule(doc);
+    effort = 0;
+    onDifficult = path.map(() => false);
+    let k = 1, d = 0;
+    for (const leg of legs) {
+      for (let j = 0; j < leg.steps; j++, k++) {
+        const a = path[k - 1], b = path[k];
+        const m = rough.get(b.col + ',' + b.row) || 1;
+        let c = 1;
+        if (a.col !== b.col && a.row !== b.row && rule === 'alternate') {
+          if (m > 1) c = 1.5;
+          else if (++d % 2 === 0) c = 2;
+        }
+        if (m > 1) { onDifficult[k] = true; roughSteps++; }
+        effort += c * m;
+      }
+      leg.effortUpTo = effort;
+    }
+  }
   const costed = Math.abs(effort - cells) > 1e-9;
   const words = (c) => {
     if (hexRoute) {
@@ -553,7 +586,9 @@ export function measureRoute(doc, points) {
   return {
     hex: hexRoute, square: squareRoute, diagonals, cells, pixels, distance, legs, path, points: pts, perDay, days,
     text: words(cells), daysText: daysText(days),
-    effort, costed, goingText: costed ? goingText(effort) : '',
+    effort, costed,
+    goingText: costed ? (squareRoute ? movementText(effort, unit, perCell) : goingText(effort)) : '',
+    roughSteps, onDifficult,
     byRoad, alongRoad, roadText: byRoad ? byRoad + (byRoad === 1 ? ' hex' : ' hexes') + ' by road' : '',
     plainDays: perDay > 0 ? distance / perDay : 0,
   };
@@ -630,6 +665,48 @@ export function roadHexes(doc, grid) {
     }
   }
   return out;
+}
+
+/* ------------------------------------------------------ difficult terrain */
+
+/* Rubble, undergrowth, a shallow stream: ground a battle map is moved over at
+ * a cost. Foundry's terrain modules and printed battle maps mark it, and
+ * the games price it much the same way -- a square of it costs double, and
+ * the worst of it triple. Marked square by
+ * square on a `difficult` layer, one op a square, and read here and nowhere
+ * else, so the picture, the Measure tool and an extension agree. */
+export const DIFFICULT_COSTS = { 2: 'Difficult (costs double)', 3: 'Very difficult (costs triple)' };
+export const DIFFICULT_MARKS = { hatch: 'Hatching', triangles: 'Triangles', tint: 'Tint only' };
+
+/** Every marked square on a square grid, as a Map of 'col,row' to its cost.
+ *  Where two visible layers mark one square the dearer counts. Nothing on a
+ *  hex grid (the hex paint's going is the price there) or with no grid. */
+export function difficultSquares(doc) {
+  const out = new Map();
+  const grid = gridLayer(doc);
+  if (!grid || grid.type !== 'square') return out;
+  for (const layer of (doc && doc.layers) || []) {
+    if (layer.kind !== 'difficult' || !layerVisible(doc, layer)) continue;
+    for (const op of layer.ops || []) {
+      if (!op || !Number.isInteger(op.col) || !Number.isInteger(op.row)) continue;
+      const c = Number(op.cost);
+      if (!(c > 1)) continue;
+      const key = op.col + ',' + op.row;
+      out.set(key, Math.max(out.get(key) || 1, Math.min(DIFFICULT_COST_MAX, c)));
+    }
+  }
+  return out;
+}
+
+export const DIFFICULT_COST_MAX = 4;
+
+/** "moving costs 50 ft", a square route's price in the map's units. */
+export function movementText(effort, unit, perCell) {
+  // Not rounded to whole squares: a diagonal into triple ground is four and
+  // a half, and saying five would be a price the rules never asked.
+  const n = roundish(effort);
+  if (unit === 'hex') return 'moving costs ' + n + (n === 1 ? ' square' : ' squares');
+  return 'moving costs ' + roundish(effort * (perCell || 1)) + ' ' + (unit || 'units');
 }
 
 /** "going as 9 hexes", the route's length in hexes of clear country. */
