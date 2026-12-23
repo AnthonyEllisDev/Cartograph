@@ -47,6 +47,7 @@
     "roads": "node test/roads.mjs",
     "diagonals": "node test/diagonals.mjs",
     "difficult": "node test/difficult.mjs",
+    "heights": "node test/heights.mjs",
     "demo": "node test/demo.mjs"
   },
   "devDependencies": {

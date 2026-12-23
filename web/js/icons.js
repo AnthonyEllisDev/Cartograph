@@ -21,6 +21,7 @@ export const ICONS = {
   wall: P('<path d="M3 8h18M3 16h18"/><path d="M3 8v8M9 8v8M15 8v8M21 8v8"/>'),
   hexpaint: P('<path d="M7.5 3.5h9L21 12l-4.5 8.5h-9L3 12z"/><path d="M9.6 8h4.8l2.4 4-2.4 4H9.6L7.2 12z" fill="currentColor" fill-opacity=".5"/>'),
   difficult: P('<rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 11l8-8M3 19L19 3M11 21l10-10"/>'),
+  elevation: P('<path d="M3 20h18"/><path d="M3 20v-5h5v-5h5V5h8v15"/><path d="M8 15l-2 2M13 10l-2 2M21 5l-2 2"/>'),
   room: P('<path d="M3 4h18v10h-7v6H3z" fill="currentColor" fill-opacity=".12"/><path d="M3 9V4h18v10h-7v6H3v-6"/>'),
   light: P('<circle cx="12" cy="12" r="3.6"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>'
           + '<path d="M5 5l2.1 2.1M16.9 16.9L19 19M19 5l-2.1 2.1M7.1 16.9L5 19"/>'),

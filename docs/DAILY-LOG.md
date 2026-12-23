@@ -5,6 +5,130 @@ starts, so it knows what has already been done and does not do it twice.
 
 ---
 
+## 2026-12-23 -- heights on a square grid, and the wizard's-study art
+
+Anthony's working copy matched `origin/main` across all 123 tracked source
+files (every one staged and compared byte for byte; the committed
+`__pycache__` files were left out, as `.gitignore` covers them). A feature
+day.
+
+**Baseline: green.** 1,931 of 1,931 across the forty-eight suites, plus
+`battle` and `demo` with no errors. One false start worth recording: the
+first baseline ran against the same folder the day's edits were going into,
+and the server serves `web/` live, so the later suites were testing
+half-written code. It was stopped and run again from a pristine copy of
+`origin/main` on 7871, with the work on 7872 -- as yesterday's entry says to
+do, and as the next run should do from the start.
+
+**Review.** `node --check` on every module, extension and test,
+`py_compile` on the generators, the non-ASCII scan (comments and UI strings
+only, before and after), and an AST check that no module-level name is
+defined twice in either generator. The reading was aimed at yesterday's
+difficult terrain, which today's feature is built beside: `measureRoute`'s
+pricing loop and the legs' `steps`, `difficultSquares`, `renderDifficult`,
+the Difficult tool's stroke and `commitHexes`, `invalidate`'s grid hook and
+`addUnderStamps`. No defect found. One inconsistency noted and left: the
+renderer and the Difficult tool take a hand-edited cost above 4 as it is,
+while `difficultSquares` caps it at `DIFFICULT_COST_MAX`, so such a file
+draws as triple and measures as four. The tool cannot write one, and the
+measurement is the one that matters, so nothing was changed.
+
+**The feature: heights on a square grid.** Research: Foundry's *Terrain
+Height Tools* ("painting grid cells with terrain heights") and *Elevated
+Vision* ("fill by grid... set the elevation for that grid space") both set
+heights a grid square at a time, and printed battle maps (and
+Dungeonographer) mark a change of level with a ledge line and hachures down
+the side that falls away. Cartograph had nothing for it: a dais or a pit was
+a picture, and the Measure tool could not say a route went up ten feet.
+Elevation has been in the hand-off's "passed over" list every day for a
+week. Passed over again: keeping a measured route as a path (a convenience);
+difficult terrain in the frame legend (small, and a natural next slice);
+line of sight over heights, Terrain Height Tools' other half (a real
+feature, but Cartograph's sight is walls in `light.js`, and heights casting
+shadow is a second day's work); multi-level maps (DungeonFog's levels --
+large, and an architectural change to what a map is).
+
+- An `elevation` layer kind, labelled *Heights* (`LAYER_KINDS`, a recipe, an
+  icon). One op a square, `{ col, row, height }`, in the grid's columns and
+  rows and the map's own units, negative below ground; ground level is no op
+  at all. Layer fields `color` (the ledges), `shade`, `numbers`.
+- `elevationSquares(doc)` (`doc.js`) is the one reader: visible layers only,
+  the upper layer's height where two set a square, each kept within
+  `HEIGHT_LIMIT` (1000) either side of the ground, empty off a square grid.
+- `measureRoute` returns `climb`, `drop` and `climbText` (*climbs 10 ft,
+  drops 5 ft*): the square path when the map counts squares, and when it
+  measures the straight line, the squares under each leg's line, sampled
+  at an eighth of a square (`squaresAlong`). The Measure tool's tag shows it.
+- The Measure tool's stops go in the middle of a square on a map with
+  heights, even under the straight-line rule (`snapTo`). Found by the new
+  suite: corner snapping ran the line along a grid line, which is in the
+  squares either side of it, and `squareAt` put it in the row below the
+  dais. Corner to corner and middle to middle are the same distance, so no
+  reading changes.
+- `web/js/elevation.js` (new): `readHeights`, `planHeights` and
+  `cleanHeight`; the squares, the brush and the line along a drag are
+  yesterday's, from `difficult.js`.
+- The **Height** tool: *Set the height* or *Back to ground level*, a height
+  in the map's units stepping a square's worth (5 ft; 10 to start),
+  *Squares round it* 0-3. Nothing touches the layer until the release,
+  which is one undo step (*Set height*, *Clear heights*), and none for a
+  stroke that changes nothing. The "add a layer" link and the New layer menu
+  both put the layer under the stamps (`addElevationLayer`).
+- Rendering (`renderElevation`): a raised square washed lighter and a
+  sunken one darker, more the further from the ground relative to the
+  layer's own highest; a ledge wherever two squares differ, drawn once from
+  the square above or to the left, with four hachures into the lower square,
+  longer for a deeper drop; one number to each patch of level ground,
+  flooded from its first square in reading order and written in the middle
+  of it (the first draft put it in the corner, and a pit's hachures ran
+  through it -- seen in the screenshot, not the source). Drawn from the ops
+  and the grid alone, not the scale, which can change without the layer
+  being redrawn; `invalidate()` on the grid rebuilds heights layers with the
+  difficult ones. Layers panel: *Shade raised and sunken squares*, *Write the
+  heights*, *Ledges* colour.
+- Extension API: `api.map.elevationSquares`, `api.map.HEIGHT_LIMIT`;
+  `measureRoute` gives `climb`, `drop`, `climbText`. `API_VERSION` stays 1.
+
+**Art version 26 (the wizard's study).** Textures: **lapis tiles** (floor,
+`_lapis`: four slabs to the tile of mottled blue, calcite streaks from one
+ridged field across all of them, pyrite pricks, a gilt fillet in every
+joint), **rune-cut flagstones** (floor, `_runeflags`: a running bond of grey
+slabs, each course scaled to fill the tile, a third of the big slabs cut
+with a made-up rune whose groove holds a faint glow; `_rune_glyph`),
+**blighted ground** (land, `_blight`: ash-mauve earth cracked along the
+creases of a ridged field, sickly green welling up in the wider cracks, dead
+stalks). Stamps, a new `arcane` group (added to `VARIED`), top-down, three
+variants each: alchemist's bench, athanor, summoning circle (a five-, six- or
+seven-pointed star; chalk, or red one time in three), orrery, scroll rack,
+scrying pool, telescope, specimen jars. New constants `CHALK`, `WARD_GLOW`,
+`POTION`, `PICKLE`; helpers `_flask`, `_candle`, `_glyph`. All 726 assets of
+version 25 bake byte-identical at seed `v1`; 753 at version 26. ASSETS.md: 92
+textures, 229 symbols. The README had not been told about art versions 24
+and 25; it has a paragraph for each now, and one for 26.
+
+**Verification.** New suite `heights` (51): `node test/heights.mjs
+http://127.0.0.1:7871` (`npm run heights`). It makes "Heights Check" (battle,
+saved and reloaded) and "Heights Hex" (hex, unsaved, last open). Its first
+run failed five checks: four were the corner-snapping fault above, and one
+was the suite's own stray undo. Then every suite twice, back to back, on a freshly started server: 1,982 of
+1,982 across forty-nine suites both times, results identical suite by suite,
+plus `battle` and `demo` with no errors. Screenshots looked at: a
+battle map with a +10 dais, a -5 pit and a +15/+5 stepped platform, a route
+over it reading *40.3 ft · climbs 15 ft, drops 15 ft*, and a close view
+showing the hachures outside the dais and inside the pit; and contact sheets
+of the three textures tiled two by two and the twenty-four new symbols.
+
+**Limits, left honestly.** Squares only: a gridless or hex map has no
+heights. Heights do not block sight or cast shadow, and the walls know
+nothing of them. Climbing is reported, not priced: what a climb costs is a
+rule (5e's climbing speed, Pathfinder's Climb checks) the Measure tool does
+not guess at, and a ledge is not a wall a route goes round. The numbers are
+the height only, without the unit. Heights are not in the frame's legend or
+the Universal VTT export (the picture carries them). Art ideas left: shop
+signs; a plunge pool; a field kitchen; a ship's cabin set; curved mine
+rails, points and a turntable; a wizard's bedchamber or library to go with
+today's study.
+
 ## 2026-12-22 -- difficult terrain on a square grid, and the menagerie art
 
 Anthony's working copy matched `origin/main` across all 121 tracked source

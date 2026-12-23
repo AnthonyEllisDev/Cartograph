@@ -122,6 +122,7 @@ test/going.mjs        40 more, for routes costed by their country and the kitche
 test/roads.mjs        44 more, for roads that speed the going and the market-day art
 test/diagonals.mjs    42 more, for diagonals on a square grid and the fair-day art
 test/difficult.mjs    45 more, for difficult terrain on a square grid and the menagerie art
+test/heights.mjs      51 more, for heights on a square grid and the wizard's-study art
 docs/DAILY-LOG.md     what changed, day by day
 EXTENSIONS.md         how to write your own extension
 ASSETS.md             how to add your own art
@@ -510,6 +511,26 @@ flat three squares Pathfinder's rules give it -- and says so: *30 ft · 6 square
 dear squares shaded darker. The marks belong to the grid, so they move with
 it; a hidden layer's marks are not counted; and on a hex map the going (see
 *Hex crawls*) does this job instead.
+
+**Heights.** A dais, a gallery, a pit, the shelves of a cave climbing away
+from its pool: ground that stands above or below the floor round it. The
+**Height** tool sets it a square at a time -- choose a height in the map's
+units (negative is below ground), then click a square or drag across
+several, with *Squares round it* for a wider brush; *Back to ground level*
+clears them. Each stroke is one undo step. The heights go on a *Heights*
+layer, which the tool offers to add (under the stamps, so a statue on a dais
+stands on it), and are drawn the way a printed battle map draws them: a
+raised square washed lighter and a sunken one darker, a ledge inked wherever
+two squares stand at different heights, with hachures running down the side
+that falls away, and each patch of level ground numbered once (+10, -5). The
+Layers panel turns the shading and the numbers off and sets the ledges'
+colour. The Measure tool says how far a route goes up and down, square by
+square: *35 ft · climbs 10 ft, drops 10 ft*. On a map with heights the
+Measure tool's stops go in the middle of a square, where a token stands, even
+when it measures the straight line -- a line run along a grid line could be
+in the squares either side of it, and a ledge is not; the distances are the
+same. Where two visible layers set one square the upper one counts. Heights
+belong to the grid and move with it, and a hex map has none.
 
 **Wall** draws walls, doors, secret doors and windows along the grid. They are
 drawn on the map *and* written into the export as data: tick *Also write a
@@ -1115,6 +1136,33 @@ with a scoop in one, buckets of cut flowers, a merchant's scales with goods in
 one pan and weights in the other, a potter's wares on a reed mat and a pile
 of folded rugs, three variants of each.
 
+Art version 24 is fair day: **trodden grass**, a green the crowd has walked
+bare in patches, and a **lavender field** in rows, are land; **sawdust**, as
+laid in a show ring or a booth, is a floor. Under *fair*: a carousel, a
+puppet booth, a ring-toss stall, a high striker, a fortune teller's tent,
+archery butts, a tilt barrier and a skittle alley.
+
+Art version 25 is the menagerie: **wooden shingles** and a **glasshouse
+roof** are roofs, **tanbark** a floor. Under *menagerie*: a cage wagon, a
+bear pit, an aviary, a hurdle pen, a tethering post, a snake charmer's
+basket, a falconer's bow perch and a beast crate.
+
+Art version 26 is the wizard's study. **Lapis tiles**, polished slabs of
+lapis lazuli streaked with calcite and pricked with gold, set in gilt
+fillets, and **rune-cut flagstones**, grey slabs in a running bond with a
+warding rune glowing in the groove of some of them, are floors; **blighted
+ground**, ash-grey earth split by cracks where something green and sickly
+wells up, among dead stalks, is land. Under *arcane*, seen from above at
+battle scale: an alchemist's bench with its alembic over a spirit lamp,
+vials, mortar and book of receipts; an athanor, the alchemist's round brick
+furnace with a crucible in its sand bath and the coals glowing at the stoke
+hole; a summoning circle chalked (or painted in red) with a five-, six- or
+seven-pointed star and a candle at every point; an orrery on its round
+table; a rack of scrolls in pigeonholes; an octagonal scrying pool of black
+water with the wrong stars in it; a brass telescope on its tripod with the
+astronomer's stool and chart; and a crowd of specimen jars, three variants
+of each.
+
 ## Adding your own art
 
 See [ASSETS.md](ASSETS.md). Short version: drop a folder of PNGs into
@@ -1194,7 +1242,18 @@ settings surviving a restart, presets round-tripping, the history panel winding
 a map back and replaying it to exactly the same pixels, the scale bar, and the
 extension host loading all three examples and rendering a custom layer kind.
 
-There are narrower scripts beside it, 1,931 assertions in all: `difficult.mjs`
+There are narrower scripts beside it, 1,982 assertions in all: `heights.mjs`
+(the Height tool on a battle map: the layer offered, added under the stamps
+as one undo step, the height in the map's units, a drag raising the squares
+it crosses one op a square, the wash, the ledge and which side its hachures
+fall, one number to a patch, a pit, the climb and drop of a route measured
+as the straight line and counted in squares, the stops in the middle of a
+square, Back to ground level and its undo and redo, a clear over nothing
+pushing no step, a hidden layer not measured, the limit on a height, the
+Layers panel's shading and numbers, a file out of order drawn the same, the
+upper of two layers winning, the heights moving with the grid, the extension
+API, a reopened map drawn and measured the same, a hex map left alone; and
+the three textures and eight symbols for the wizard's study), `difficult.mjs`
 (the Difficult tool on a battle map: the layer offered, added under the
 stamps as one undo step, a drag marking the squares it crosses one op a
 square, the picture, the toast on a map measuring the straight line, routes

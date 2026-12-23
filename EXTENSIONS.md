@@ -216,7 +216,7 @@ api.registerExporter({
 | `api.server` | the local HTTP API: `state`, `packs`, `importAsset`, `projects`, `createProject`, `readProject`, `writeProject`, `deleteProject`, `writeLayer`, `writeThumb`, `exportImage`, `openFolder` |
 | `api.ui` | `{ el, modal, toast, icon }` |
 | `api.util` | `{ clamp, rng, uid, hashString }` — `rng` is seeded, for repeatable noise |
-| `api.map` | `{ makeLayer, snapPoint, distanceLabel, measureBetween, measureRoute, travelPerDay, terrainCosts, roadCosts, roadHexes, gridStepPx, diagonalRule, squareSteps, DIAGONAL_RULES, difficultSquares, DIFFICULT_COSTS, hex, LAYER_KINDS }` — see *Grids* below |
+| `api.map` | `{ makeLayer, snapPoint, distanceLabel, measureBetween, measureRoute, travelPerDay, terrainCosts, roadCosts, roadHexes, gridStepPx, diagonalRule, squareSteps, DIAGONAL_RULES, difficultSquares, DIFFICULT_COSTS, elevationSquares, HEIGHT_LIMIT, hex, LAYER_KINDS }` — see *Grids* below |
 | `api.onUnload(fn)` | run `fn` when the extension is turned off — see *Unloading* |
 | `api.markDirty()` | mark the document changed |
 | `api.scheduleAutosave()` | poke the autosave timer |
@@ -339,10 +339,22 @@ whether that differs from `cells`, `goingText` reads *moving costs 50 ft*,
 along `path`. An extension that makes a layer with `api.map.makeLayer
 ('difficult')` and puts ops on it is read the same way.
 
+**Heights on a square grid.** An `elevation` layer holds one op a square
+standing above or below the ground, `{ col, row, height }`, in the grid's
+columns and rows and the map's own units (negative is below ground; ground
+level is no op at all). `api.map.elevationSquares(doc)` reads every visible
+one into a Map of `'col,row'` to height (the upper layer's, where two set the
+same square; empty off a square grid), each kept within
+`api.map.HEIGHT_LIMIT` either side of the ground. `measureRoute` walks a
+route square by square over them -- the square path when the map counts
+squares, the squares under each leg's line when it measures the straight line
+-- and returns `climb` and `drop`, the total up and down in map units, and
+`climbText`, *climbs 10 ft, drops 5 ft*, or `''` on the level.
+
 `api.map.measureRoute(doc, points)` measures a route through any number of
 points, leg by leg, as the Measure tool does: `{ text, cells, pixels, distance,
 hex, square, diagonals, path, points, legs, perDay, days, daysText, effort, costed, goingText,
-byRoad, alongRoad, roadText, roughSteps, onDifficult, plainDays }`. Each of `legs` is `{ from, to, cells, upTo, steps, text }`, `upTo`
+byRoad, alongRoad, roadText, roughSteps, onDifficult, climb, drop, climbText, plainDays }`. Each of `legs` is `{ from, to, cells, upTo, steps, text }`, `upTo`
 being the running total. Zero-length legs are dropped. `distance` is in the
 map's units. `api.map.travelPerDay(doc)` is the day's travel: the map's own
 (`doc.scale.dayTravel`), else a scale bar's, else 0.

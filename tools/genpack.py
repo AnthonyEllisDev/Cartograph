@@ -68,7 +68,9 @@ PACK_ID = "starter"
 #      for fair day
 #  25  2026-12-22: wooden shingles, glasshouse roof, tanbark; eight symbols
 #      for a menagerie
-ART_VERSION = 25
+#  26  2026-12-23: lapis tiles, rune-cut flagstones, blighted ground; eight
+#      symbols for the wizard's study
+ART_VERSION = 26
 
 
 def build(out_dir, seed="v1", size=256, log=print):

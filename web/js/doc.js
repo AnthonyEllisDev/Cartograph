@@ -17,6 +17,7 @@ export const LAYER_KINDS = {
   paths:   { label: 'Paths',    paint: false, icon: 'path'  },
   regions: { label: 'Regions',  paint: false, icon: 'region' },
   difficult: { label: 'Difficult terrain', paint: false, icon: 'difficult' },
+  elevation: { label: 'Heights', paint: false, icon: 'elevation' },
   objects: { label: 'Objects',  paint: false, icon: 'stamp' },
   labels:  { label: 'Labels',   paint: false, icon: 'text'  },
   walls:   { label: 'Walls',    paint: false, icon: 'wall'  },
@@ -78,6 +79,8 @@ export function makeLayer(kind, extra = {}) {
   });
   // Marked squares on a square grid, one op a square: { col, row, cost }.
   if (kind === 'difficult') Object.assign(base, { color: '#8c4a2f', mark: 'hatch' });
+  // Heights on a square grid, one op a square: { col, row, height } in map units.
+  if (kind === 'elevation') Object.assign(base, { color: '#3a2c1e', shade: true, numbers: true });
   if (kind === 'walls') Object.assign(base, {
     color: '#20242c', thickness: 7, doorColor: '#a8763c',
   });
@@ -161,6 +164,7 @@ const LAYER_RECIPES = {
   paths: () => makeLayer('paths'),
   regions: () => makeLayer('regions', { showNames: true, nameSize: 34 }),
   difficult: () => makeLayer('difficult'),
+  elevation: () => makeLayer('elevation'),
   objects: () => makeLayer('objects'),
   walls: () => makeLayer('walls'),
   lights: () => makeLayer('lights'),
@@ -570,6 +574,28 @@ export function measureRoute(doc, points) {
       leg.effortUpTo = effort;
     }
   }
+  // How far the route goes up and down, square by square, over the map's
+  // heights. A map measuring the straight line has no square path of its
+  // own, so its legs are walked square by square for this alone: the ledge
+  // a line crosses is climbed whichever way the distance is counted.
+  let climb = 0, drop = 0;
+  const heights = elevationSquares(doc);
+  if (heights.size && pts.length > 1) {
+    let walk = squareRoute ? path : null;
+    if (!walk) {
+      const grid = gridLayer(doc);
+      walk = [];
+      for (let i = 1; i < pts.length; i++) {
+        const seg = squaresAlong(grid, pts[i - 1], pts[i]);
+        walk = walk.length ? walk.concat(seg.slice(1)) : seg;
+      }
+    }
+    for (let k = 1; k < walk.length; k++) {
+      const d = (heights.get(walk[k].col + ',' + walk[k].row) || 0)
+        - (heights.get(walk[k - 1].col + ',' + walk[k - 1].row) || 0);
+      if (d > 0) climb += d; else drop -= d;
+    }
+  }
   const costed = Math.abs(effort - cells) > 1e-9;
   const words = (c) => {
     if (hexRoute) {
@@ -589,6 +615,7 @@ export function measureRoute(doc, points) {
     effort, costed,
     goingText: costed ? (squareRoute ? movementText(effort, unit, perCell) : goingText(effort)) : '',
     roughSteps, onDifficult,
+    climb, drop, climbText: climbText(climb, drop, unit),
     byRoad, alongRoad, roadText: byRoad ? byRoad + (byRoad === 1 ? ' hex' : ' hexes') + ' by road' : '',
     plainDays: perDay > 0 ? distance / perDay : 0,
   };
@@ -699,6 +726,60 @@ export function difficultSquares(doc) {
 }
 
 export const DIFFICULT_COST_MAX = 4;
+
+/* ---------------------------------------------------------------- heights */
+
+/* How high the ground stands, square by square: a dais, a ledge, a pit, the
+ * shelves of a cave climbing away from the water. Foundry's height modules
+ * (Terrain Height Tools, Elevated Vision) paint it a grid square at a time,
+ * and a printed battle map shows it with a ledge line and hachures on the
+ * side that falls away. Kept on an `elevation` layer, one op a square, in
+ * the map's own units, and read here and nowhere else. */
+export const HEIGHT_LIMIT = 1000;
+
+/** Every square with a height on a square grid, as a Map of 'col,row' to
+ *  its height in map units; a square not in it is at ground level, 0. Where
+ *  two visible layers set one square the upper one wins, as it would if
+ *  they were painted. Nothing on a hex grid or with no grid. */
+export function elevationSquares(doc) {
+  const out = new Map();
+  const grid = gridLayer(doc);
+  if (!grid || grid.type !== 'square') return out;
+  for (const layer of (doc && doc.layers) || []) {
+    if (layer.kind !== 'elevation' || !layerVisible(doc, layer)) continue;
+    for (const op of layer.ops || []) {
+      if (!op || !Number.isInteger(op.col) || !Number.isInteger(op.row)) continue;
+      const h = Number(op.height);
+      if (!Number.isFinite(h) || h === 0) continue;
+      out.set(op.col + ',' + op.row, Math.max(-HEIGHT_LIMIT, Math.min(HEIGHT_LIMIT, h)));
+    }
+  }
+  return out;
+}
+
+/** The squares a straight line passes through, in order, from the one it
+ *  starts in. Sampled at an eighth of a square, which can clip the corner of
+ *  a square the line only grazes -- a hair's width of ledge nobody walks. */
+function squaresAlong(grid, a, b) {
+  const size = (grid && grid.size) || 64;
+  const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (size / 8)));
+  const out = [];
+  for (let i = 0; i <= n; i++) {
+    const sq = squareAt(grid, { x: a.x + (b.x - a.x) * i / n, y: a.y + (b.y - a.y) * i / n });
+    const last = out[out.length - 1];
+    if (!last || last.col !== sq.col || last.row !== sq.row) out.push(sq);
+  }
+  return out;
+}
+
+/** "climbs 10 ft, drops 5 ft", or nothing for a route on the level. */
+export function climbText(climb, drop, unit) {
+  const u = ' ' + (unit || 'units');
+  const parts = [];
+  if (climb > 1e-9) parts.push('climbs ' + roundish(climb) + u);
+  if (drop > 1e-9) parts.push('drops ' + roundish(drop) + u);
+  return parts.join(', ');
+}
 
 /** "moving costs 50 ft", a square route's price in the map's units. */
 export function movementText(effort, unit, perCell) {

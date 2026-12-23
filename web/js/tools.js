@@ -8,8 +8,9 @@
 
 import { imageNow, library, warm } from './assets.js';
 import { app, activeLayer, emit, markDirty, on, scheduleAutosave, setToolSetting, toolSetting } from './app.js';
-import { DIFFICULT_COSTS, LAYER_KINDS, NOTE_DEFAULTS, diagonalRule, gridLayer, gridStepPx, layerVisible, measureRoute, squareAt } from './doc.js';
+import { DIFFICULT_COSTS, HEIGHT_LIMIT, LAYER_KINDS, NOTE_DEFAULTS, diagonalRule, elevationSquares, gridLayer, gridStepPx, layerVisible, measureRoute, squareAt } from './doc.js';
 import { brushSquares, planSquares, squareGrid, squareLine, squaresOnMap } from './difficult.js';
+import { cleanHeight, planHeights } from './elevation.js';
 import * as hex from './hex.js';
 import { pushEntry, restore, snapBytes, snapshot } from './history.js';
 import * as R from './render.js';
@@ -1685,6 +1686,113 @@ define({
   },
 });
 
+/* Heights are the Difficult tool's gesture with a number in place of a
+ * cost: click or drag across the squares, and the release is one undo step.
+ * Nothing goes on the layer until then; the squares under the stroke are
+ * shown as it goes. */
+define({
+  id: 'elevation',
+  label: 'Height',
+  icon: 'elevation',
+  assetKind: null,
+  writesTo: ['elevation'],
+  snaps: false,
+  wantsHover: true,
+  hint: 'Raise or sink the ground square by square: set a height, then click or drag across the squares; below ground is a negative height. The Measure tool says how far a route climbs and drops.',
+  options: () => {
+    const scale = (app.doc && app.doc.scale) || {};
+    const step = Number(scale.perCell) > 0 ? Number(scale.perCell) : 5;
+    return [
+      { key: 'mode', type: 'select', label: 'Mode', value: S('elevation', 'mode', 'set'),
+        options: [['set', 'Set the height'], ['clear', 'Back to ground level']] },
+      { key: 'height', type: 'number', label: 'Height in ' + (scale.unit || 'units'), min: -HEIGHT_LIMIT, max: HEIGHT_LIMIT,
+        step, value: S('elevation', 'height', step * 2) },
+      { key: 'radius', type: 'range', label: 'Squares round it', min: 0, max: 3, step: 1, value: S('elevation', 'radius', 0) },
+    ];
+  },
+  // `from` marks a stroke in progress and `points` holds the squares it has
+  // covered, as 'col,row' keys: both names the 'document' listener clears.
+  state: { from: null, points: [], hover: null },
+  finish() { this.state.points = []; this.state.from = null; },
+  /** The height a stroke sets now: 0 for Back to ground level. */
+  height() {
+    return S('elevation', 'mode', 'set') === 'clear' ? 0 : cleanHeight(S('elevation', 'height', 10), HEIGHT_LIMIT);
+  },
+  where() {
+    const doc = app.doc;
+    const grid = squareGrid(doc);
+    if (!grid) { toast('Heights are set on a square grid; this map has none', 'bad'); return null; }
+    const layer = targetLayer(['elevation']);
+    if (!layer) { toast('Add a heights layer first \u2014 the tool panel has a link for one', 'bad'); return null; }
+    return { doc, grid, layer, on: squaresOnMap(doc, grid) };
+  },
+  key(ev) {
+    if (ev.key !== 'Escape' || !this.state.from) return false;
+    this.finish();
+    R.requestDraw();
+    return true;
+  },
+  down(pt) {
+    const at = this.where();
+    if (!at) return;
+    const sq = squareAt(at.grid, pt);
+    this.state.from = { at, height: this.height(), last: sq };
+    this.state.points = brushSquares(sq, S('elevation', 'radius', 0), at.on);
+    this.state.hover = pt;
+    R.requestDraw();
+  },
+  move(pt) {
+    this.state.hover = pt;
+    const s = this.state.from;
+    if (s) {
+      const sq = squareAt(s.at.grid, pt);
+      const seen = new Set(this.state.points);
+      for (const step of squareLine(s.last, sq)) {
+        for (const k of brushSquares(step, S('elevation', 'radius', 0), s.at.on)) {
+          if (!seen.has(k)) { seen.add(k); this.state.points.push(k); }
+        }
+      }
+      s.last = sq;
+    }
+    R.requestDraw();
+  },
+  up() {
+    const s = this.state.from;
+    const keys = this.state.points;
+    this.finish();
+    R.requestDraw();
+    if (!s || !keys.length) return;
+    // The layer can have gone, or been locked, while the button was down.
+    if (!app.doc.layers.includes(s.at.layer) || s.at.layer.locked) return;
+    commitHexes(s.height ? 'Set height' : 'Clear heights', s.at.layer, planHeights(s.at.layer, keys, s.height));
+  },
+  overlay(ctx) {
+    const doc = app.doc;
+    const grid = doc && squareGrid(doc);
+    const hover = this.state.hover;
+    if (!grid || !hover) return;
+    const s = this.state.from;
+    const keys = s ? this.state.points
+      : brushSquares(squareAt(grid, hover), S('elevation', 'radius', 0), squaresOnMap(doc, grid));
+    if (!keys.length) return;
+    const size = grid.size || 64, ox = grid.offsetX || 0, oy = grid.offsetY || 0;
+    const h = s ? s.height : this.height();
+    ctx.save();
+    ctx.beginPath();
+    for (const k of keys) {
+      const [c, r] = k.split(',').map(Number);
+      const a = R.mapToScreen(ox + c * size, oy + r * size), b = R.mapToScreen(ox + (c + 1) * size, oy + (r + 1) * size);
+      ctx.rect(a.x, a.y, b.x - a.x, b.y - a.y);
+    }
+    ctx.fillStyle = !h ? 'rgba(190,70,60,.24)' : h > 0 ? 'rgba(240,226,190,.28)' : 'rgba(40,30,20,.32)';
+    ctx.fill();
+    ctx.strokeStyle = !h ? 'rgba(210,90,80,.95)' : 'rgba(217,164,65,.95)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  },
+});
+
 /* A measurement is a route: a drag measures one leg as it always did, and a
  * click adds a stop from the last one, so a road with three bends is three
  * clicks rather than three measurements added up in the head. Nothing here
@@ -1695,8 +1803,13 @@ define({
   snaps: true,
   // Squares are counted from the square a stop is in, so a map that counts
   // them puts the stops in the middle of one, where a token stands; one
-  // measured as a straight line keeps the corners it always had.
-  get snapTo() { return app.doc && diagonalRule(app.doc) !== 'exact' ? 'centre' : 'corner'; },
+  // measured as a straight line keeps the corners it always had -- unless
+  // it has heights, whose climb is a token's too: a line run along a grid
+  // line could be in the squares either side of it, and a ledge is not.
+  // Corner to corner and middle to middle are the same distance.
+  get snapTo() {
+    return app.doc && (diagonalRule(app.doc) !== 'exact' || elevationSquares(app.doc).size) ? 'centre' : 'corner';
+  },
   label: 'Measure',
   icon: 'measure',
   assetKind: null,
@@ -1834,6 +1947,7 @@ define({
       // One leg reads as it always did, over the middle of the line.
       const a = scr[0], b = scr[scr.length - 1];
       const text = reading.text + (reading.goingText ? '  \u00b7  ' + reading.goingText : '')
+        + (reading.climbText ? '  \u00b7  ' + reading.climbText : '')
         + (reading.roadText ? '  \u00b7  ' + reading.roadText : '')
         + (reading.daysText ? '  \u00b7  ' + reading.daysText : '');
       tag(text, (a.x + b.x) / 2, (a.y + b.y) / 2 - 12, true);
@@ -1849,6 +1963,7 @@ define({
       const end = R.mapToScreen(reading.points[reading.points.length - 1].x, reading.points[reading.points.length - 1].y);
       const text = reading.text + '  \u00b7  ' + reading.legs.length + ' legs'
         + (reading.goingText ? '  \u00b7  ' + reading.goingText : '')
+        + (reading.climbText ? '  \u00b7  ' + reading.climbText : '')
         + (reading.roadText ? '  \u00b7  ' + reading.roadText : '')
         + (reading.daysText ? '  \u00b7  ' + reading.daysText : '');
       tag(text, end.x, end.y - 18, true);

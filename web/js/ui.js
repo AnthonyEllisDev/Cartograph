@@ -130,6 +130,7 @@ export function renderToolOptions() {
           onclick: () => {
             if (kind === 'raster') addPaintLayer();
             else if (kind === 'difficult') addDifficultLayer();
+            else if (kind === 'elevation') addElevationLayer();
             else insertLayer(makeLayer(kind));
             renderToolOptions();
           },
@@ -719,6 +720,21 @@ function renderLayerProps() {
       : n ? `${n} square${n === 1 ? '' : 's'} marked. The Difficult tool marks and clears them; the Measure tool prices a route over them when the map counts squares.`
         : 'Nothing marked yet. The Difficult tool marks squares that cost more to move over.' }));
   }
+  if (layer.kind === 'elevation') {
+    const redraw = () => { R.invalidate(layer); markDirty(); scheduleAutosave(); };
+    root.appendChild(field({ type: 'toggle', label: 'Shade raised and sunken squares', value: layer.shade !== false },
+      (v) => { layer.shade = v; redraw(); }));
+    root.appendChild(field({ type: 'toggle', label: 'Write the heights', value: layer.numbers !== false },
+      (v) => { layer.numbers = v; redraw(); }));
+    root.appendChild(field({ type: 'color', label: 'Ledges', value: layer.color || R.ELEVATION_DEFAULTS.color, commit: true },
+      (v) => { layer.color = v; redraw(); }));
+    const n = layer.ops.length;
+    const g = gridLayer(app.doc);
+    root.appendChild(el('p', { class: 'empty', text: !g || g.type !== 'square'
+      ? 'Heights follow a square grid; this map has none, so they are not drawn or measured.'
+      : n ? `${n} square${n === 1 ? '' : 's'} above or below the ground. The Height tool sets and clears them; the Measure tool says how far a route climbs and drops.`
+        : 'All at ground level so far. The Height tool raises and sinks squares.' }));
+  }
   if (layer.kind === 'notes') {
     const redraw = () => { R.invalidate(layer); markDirty(); scheduleAutosave(); };
     root.appendChild(field({ type: 'range', label: 'Pin size', min: 14, max: 90, step: 1,
@@ -955,6 +971,12 @@ export function addPathsLayer() {
 export function addDifficultLayer() {
   if (!app.doc) return null;
   return addUnderStamps(makeLayer('difficult'), 'Add difficult terrain layer');
+}
+
+/** A heights layer, under the stamps too: a statue on a dais stands on it. */
+export function addElevationLayer() {
+  if (!app.doc) return null;
+  return addUnderStamps(makeLayer('elevation'), 'Add heights layer');
 }
 
 function addUnderStamps(layer, label) {
@@ -1404,6 +1426,7 @@ async function addLayerClicked() {
     el('option', { value: 'paths', text: 'Paths — roads, rivers, fences, hedges and cliffs' }),
     el('option', { value: 'group', text: 'Group — a folder for other layers' }),
     el('option', { value: 'difficult', text: 'Difficult terrain — squares that cost more to cross' }),
+    el('option', { value: 'elevation', text: 'Heights \u2014 squares raised above or sunk below the ground' }),
     el('option', { value: 'frame', text: 'Frame — a decorative border round the map' }),
     el('option', { value: 'trace', text: 'Trace image — a picture to draw over, never exported' }),
   ].concat(kinds.map((k) => el('option', { value: k.id, text: k.label || k.id }))));
@@ -1419,6 +1442,7 @@ async function addLayerClicked() {
   if (choice.value === 'paths') return addPathsLayer();
   if (choice.value === 'group') return addGroup();
   if (choice.value === 'difficult') return addDifficultLayer();
+  if (choice.value === 'elevation') return addElevationLayer();
   if (choice.value === 'frame') return addFrame();
   if (choice.value === 'trace') return addTrace();
   const kind = kinds.find((k) => k.id === choice.value);

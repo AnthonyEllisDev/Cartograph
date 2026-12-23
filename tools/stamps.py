@@ -7049,6 +7049,364 @@ def beast_crate(rng):
     return _svg(w, h, "".join(parts))
 
 
+# --------------------------------------------------------------------- arcane
+#
+# The wizard's study and the alchemist's cellar from above at battle scale:
+# a bench of glassware, the athanor that keeps it warm, a circle chalked on
+# the floor, an orrery, a rack of scrolls, a scrying pool, a telescope at its
+# window and a shelf of specimens in jars. Added 2026-12-23 (art version 26).
+
+CHALK = "#ece6d6"
+WARD_GLOW = "#8fd8e0"
+POTION = ["#c0392b", "#2e86c1", "#27ae60", "#8e44ad", "#d4ac0d", "#16a085"]
+PICKLE = "#b8b46a"
+
+
+def _flask(cx, cy, r, liquid, neck=0.0):
+    """A round flask from above: the bowl, the liquid in it, a glint, and the
+    mouth of the neck in the middle -- or pushed off centre by `neck` where
+    the flask is tipped on its stand."""
+    out = ['<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="0.9"/>' % (cx, cy, r, GLASS, INK),
+           '<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.85"/>' % (cx + r * 0.1, cy + r * 0.12, r * 0.72, liquid),
+           '<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.9"/>' % (cx - r * 0.4, cy - r * 0.4, max(0.8, r * 0.18), GLASS_LIGHT),
+           '<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="0.7"/>' % (cx + neck, cy, max(1.4, r * 0.28), GLASS_LIGHT, INK)]
+    return "".join(out)
+
+
+def _candle(cx, cy, r=3.2, lit=True):
+    """A candle from above: its wax, a puddle of drips, and the flame."""
+    out = ['<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.8"/>' % (cx + 1, cy + 1.2, r * 1.5, "#efe6cc"),
+           '<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="0.7"/>' % (cx, cy, r, "#f6eedb", INK)]
+    if lit:
+        out.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.35"/>' % (cx, cy, r * 2.4, LAMPLIGHT))
+        out.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s"/>' % (cx, cy, r * 0.55, FLAME))
+        out.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s"/>' % (cx, cy, r * 0.25, FLAME_HOT))
+    return "".join(out)
+
+
+def _glyph(rng, cx, cy, g, colour, width=0.9):
+    """A made-up sigil a few strokes long, `g` high: a stave and twigs."""
+    strokes = [(0.5, 0.0, 0.5, 1.0)]
+    for _ in range(rng.randint(1, 3)):
+        y0 = rng.choice((0.0, 0.3, 0.6))
+        strokes.append((0.5, y0, 0.5 + rng.choice((-1, 1)) * 0.4, y0 + rng.choice((-0.25, 0.25, 0.4))))
+    if rng.random() < 0.3:
+        strokes.append((0.2, 1.0, 0.8, 1.0))
+    return "".join('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="%.1f"/>'
+                   % (cx + (a - 0.5) * g * 0.7, cy + (b - 0.5) * g, cx + (c - 0.5) * g * 0.7, cy + (d - 0.5) * g, colour, width)
+                   for a, b, c, d in strokes)
+
+
+def alchemy_bench(rng):
+    w, h = 156, 72
+    body, light, dark = _wood(rng)
+    parts = ['<rect x="6" y="7" width="150" height="65" fill="%s" opacity="0.24"/>' % SHADOW,
+             '<rect x="2" y="2" width="150" height="64" rx="2" fill="%s" stroke="%s" stroke-width="1.4"/>' % (body, INK),
+             _boards(2, 2, 150, 64, 4, True, dark, 0.45),
+             '<line x1="4" y1="4" x2="150" y2="4" stroke="%s" stroke-width="1.2" opacity="0.7"/>' % light]
+    # Stains where things have been spilt on it before.
+    for _ in range(rng.randint(2, 4)):
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.25"/>'
+                     % (rng.uniform(14, 140), rng.uniform(12, 56), rng.uniform(3, 7), rng.choice(POTION)))
+    # The alembic: a spirit lamp under the cucurbit, the head on top of it,
+    # and the beak running down to the receiver.
+    ax, ay = rng.uniform(30, 40), rng.uniform(30, 38)
+    rx, ry = ax + rng.uniform(40, 48), ay + rng.uniform(-8, 10)
+    liquid = rng.choice(POTION)
+    parts.append('<circle cx="%.1f" cy="%.1f" r="17" fill="%s" opacity="0.28"/>' % (ax, ay, LAMPLIGHT))
+    parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2.4"/>' % (ax + 9, ay - 6, rx - 6, ry, GLASS))
+    parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.7"/>' % (ax + 9, ay - 7.2, rx - 6, ry - 1.2, INK))
+    parts.append(_flask(ax, ay, 14, liquid))
+    parts.append('<circle cx="%.1f" cy="%.1f" r="7" fill="%s" stroke="%s" stroke-width="0.8"/>' % (ax + 2, ay - 2, GLASS_LIGHT, INK))
+    parts.append(_flask(rx, ry, 9, _shade_hex(liquid, -0.1)))
+    # A rack of vials, each a different colour, stoppered.
+    vx, vy = rng.uniform(96, 104), rng.uniform(8, 12)
+    n = rng.randint(4, 6)
+    parts.append('<rect x="%.1f" y="%.1f" width="%.1f" height="12" rx="1.5" fill="%s" stroke="%s" stroke-width="0.9"/>' % (vx, vy, n * 8 + 4, dark, INK))
+    for k in range(n):
+        x = vx + 6 + k * 8
+        parts.append('<circle cx="%.1f" cy="%.1f" r="3" fill="%s" stroke="%s" stroke-width="0.6"/>' % (x, vy + 6, rng.choice(POTION), INK))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="1.3" fill="%s"/>' % (x, vy + 6, CORK))
+    # Mortar and pestle, and the open book of receipts.
+    mx, my = rng.uniform(120, 136), rng.uniform(42, 50)
+    parts.append('<circle cx="%.1f" cy="%.1f" r="9" fill="%s" stroke="%s" stroke-width="1"/>' % (mx, my, STONE, INK))
+    parts.append('<circle cx="%.1f" cy="%.1f" r="5.5" fill="%s" stroke="%s" stroke-width="0.7"/>' % (mx, my, STONE_DARK, INK))
+    pa = rng.uniform(0, 2 * math.pi)
+    parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="3.2"/>'
+                 % (mx, my, mx + math.cos(pa) * 14, my + math.sin(pa) * 14, STONE_LIGHT))
+    parts.append(_book(rng.uniform(70, 82), rng.uniform(42, 46), 30, 18, rng.choice(VELVET)))
+    return _svg(w, h, "".join(parts))
+
+
+def athanor(rng):
+    w = h = 104
+    c, r = 50, 40
+    parts = ['<circle cx="%d" cy="%d" r="%d" fill="%s" opacity="0.26"/>' % (c + 4, c + 5, r, SHADOW)]
+    # The stoke hole on the south side first, so the tower sits over its lip.
+    parts.append('<rect x="%d" y="%d" width="22" height="16" rx="3" fill="%s" stroke="%s" stroke-width="1.1"/>' % (c - 11, c + r - 8, KILN_BRICK, INK))
+    parts.append('<rect x="%d" y="%d" width="14" height="9" rx="2" fill="%s"/>' % (c - 7, c + r - 1, COAL))
+    parts.append('<rect x="%d" y="%d" width="10" height="5" rx="1.5" fill="%s" opacity="0.9"/>' % (c - 5, c + r + 1, COAL_GLOW))
+    # The tower: a round of brick in courses, the sand bath set into its top
+    # with a crucible in it, and the heat showing round the rim.
+    parts.append('<circle cx="%d" cy="%d" r="%d" fill="%s" stroke="%s" stroke-width="1.4"/>' % (c, c, r, KILN_BRICK, INK))
+    for rr in (r - 6, r - 12):
+        parts.append('<circle cx="%d" cy="%d" r="%d" stroke="%s" stroke-width="0.8" opacity="0.6"/>' % (c, c, rr, _shade_hex(KILN_BRICK, -0.35)))
+    n = rng.randint(18, 24)
+    a0 = rng.uniform(0, 1)
+    for k in range(n):
+        a = a0 + k * 2 * math.pi / n
+        for (r0, r1, off) in ((r - 6, r, 0), (r - 12, r - 6, math.pi / n)):
+            parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.7" opacity="0.55"/>'
+                         % (c + math.cos(a + off) * r0, c + math.sin(a + off) * r0, c + math.cos(a + off) * r1, c + math.sin(a + off) * r1,
+                            _shade_hex(KILN_BRICK, -0.35)))
+    parts.append('<circle cx="%d" cy="%d" r="%d" fill="%s" opacity="0.5"/>' % (c, c, r - 13, COAL_GLOW))
+    parts.append('<circle cx="%d" cy="%d" r="%d" fill="%s" stroke="%s" stroke-width="1.1"/>' % (c, c, r - 16, SAND, INK))
+    for _ in range(14):
+        a, d = rng.uniform(0, 2 * math.pi), rng.uniform(13, r - 18)
+        parts.append('<circle cx="%.1f" cy="%.1f" r="0.8" fill="%s"/>' % (c + math.cos(a) * d, c + math.sin(a) * d, SAND_DARK))
+    cr = rng.uniform(9, 12)
+    parts.append('<circle cx="%d" cy="%d" r="%.1f" fill="%s" stroke="%s" stroke-width="1.1"/>' % (c, c, cr, CLAY_DARK, INK))
+    parts.append('<circle cx="%d" cy="%d" r="%.1f" fill="%s"/>' % (c, c, cr - 3, rng.choice((COAL_GLOW, GILT, "#9ec9c2"))))
+    parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.8"/>' % (c - 2, c - 2, (cr - 3) * 0.4, FLAME_HOT))
+    # A pair of bellows laid by the stoke hole, sometimes.
+    if rng.random() < 0.6:
+        bx = c + rng.choice((-1, 1)) * 30
+        parts.append('<path d="M%.1f,%d l-9,10 l9,6 l9,-6 Z" fill="%s" stroke="%s" stroke-width="0.9"/>' % (bx, c + r - 16, LEATHER, INK))
+        parts.append('<line x1="%.1f" y1="%d" x2="%.1f" y2="%d" stroke="%s" stroke-width="2"/>' % (bx, c + r, bx, c + r + 8, WOOD_DARK))
+    return _svg(w, h, "".join(parts))
+
+
+def summoning_circle(rng):
+    w = h = 176
+    c, r = 88, 80
+    colour = CHALK if rng.random() < 0.65 else "#9c2a24"
+    parts = []
+    # Two rings with sigils written between them, a star drawn point to
+    # point inside, and a candle stood at every point.
+    parts.append('<circle cx="%d" cy="%d" r="%d" fill="%s" opacity="0.06"/>' % (c, c, r, colour))
+    for rr, sw in ((r, 1.8), (r - 14, 1.3), (r - 17, 0.8)):
+        parts.append('<circle cx="%d" cy="%d" r="%d" stroke="%s" stroke-width="%.1f" opacity="0.9"/>' % (c, c, rr, colour, sw))
+    n_sig = rng.randint(12, 16)
+    for k in range(n_sig):
+        a = k * 2 * math.pi / n_sig
+        x, y = c + math.cos(a) * (r - 7), c + math.sin(a) * (r - 7)
+        parts.append('<g transform="rotate(%.1f %.1f %.1f)">%s</g>' % (math.degrees(a) + 90, x, y, _glyph(rng, x, y, 9, colour, 0.9)))
+    points = rng.choice((5, 6, 7))
+    step = 2 if points != 6 else 1
+    a0 = -math.pi / 2 + rng.uniform(-0.2, 0.2)
+    vs = [(c + math.cos(a0 + k * 2 * math.pi / points) * (r - 17), c + math.sin(a0 + k * 2 * math.pi / points) * (r - 17))
+          for k in range(points)]
+    if points == 6:
+        # Two triangles, which is how a six-pointed star is drawn.
+        for start in (0, 1):
+            tri = [vs[(start + 2 * k) % 6] for k in range(3)]
+            parts.append('<polygon points="%s" stroke="%s" stroke-width="1.3" opacity="0.9"/>' % (_pts(tri), colour))
+    else:
+        order = [vs[(k * step) % points] for k in range(points)]
+        parts.append('<polygon points="%s" stroke="%s" stroke-width="1.3" opacity="0.9"/>' % (_pts(order), colour))
+    parts.append(_glyph(rng, c, c, 18, colour, 1.4))
+    # Scuffs where someone stood too close.
+    for _ in range(rng.randint(1, 3)):
+        a = rng.uniform(0, 2 * math.pi)
+        x, y = c + math.cos(a) * r, c + math.sin(a) * r
+        parts.append('<ellipse cx="%.1f" cy="%.1f" rx="%.1f" ry="%.1f" transform="rotate(%.1f %.1f %.1f)" fill="%s" opacity="0.18"/>'
+                     % (x, y, rng.uniform(5, 9), rng.uniform(2, 3), math.degrees(a) + 90, x, y, SHADOW))
+    for x, y in vs:
+        parts.append(_candle(x, y, 3.2, rng.random() < 0.85))
+    return _svg(w, h, "".join(parts))
+
+
+def orrery(rng):
+    w = h = 124
+    c = 62
+    body, light, dark = _wood(rng)
+    parts = ['<circle cx="%d" cy="%d" r="58" fill="%s" opacity="0.2"/>' % (c + 3, c + 4, SHADOW)]
+    # A round table for a base, the tracks the planets run in, then each
+    # planet on its arm, and the sun on top of the column in the middle.
+    parts.append('<circle cx="%d" cy="%d" r="58" fill="%s" stroke="%s" stroke-width="1.3"/>' % (c, c, body, INK))
+    parts.append('<circle cx="%d" cy="%d" r="54" stroke="%s" stroke-width="1" opacity="0.7"/>' % (c, c, light))
+    for k in range(12):
+        a = k * math.pi / 6
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1"/>'
+                     % (c + math.cos(a) * 54, c + math.sin(a) * 54, c + math.cos(a) * 58, c + math.sin(a) * 58, GILT))
+    radii = [16, 25, 34, 43, 51][:rng.randint(4, 5)]
+    for rr in radii:
+        parts.append('<circle cx="%d" cy="%d" r="%d" stroke="%s" stroke-width="0.8" opacity="0.55" stroke-dasharray="2 2"/>' % (c, c, rr, BRASS))
+    planets = ["#b5651d", "#d9c28a", "#4f7fb3", "#c0503a", "#a89a7a", "#d2b48c"]
+    for k, rr in enumerate(radii):
+        a = rng.uniform(0, 2 * math.pi)
+        x, y = c + math.cos(a) * rr, c + math.sin(a) * rr
+        parts.append('<line x1="%d" y1="%d" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.6"/>' % (c, c, x, y, BRASS))
+        pr = rng.uniform(2.6, 4.2) + (1.5 if k >= 3 else 0)
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="0.8"/>' % (x, y, pr, rng.choice(planets), INK))
+        if k == 2 or (k == 4 and rng.random() < 0.5):
+            mb = rng.uniform(0, 2 * math.pi)
+            mx, my = x + math.cos(mb) * (pr + 4), y + math.sin(mb) * (pr + 4)
+            parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.8"/>' % (x, y, mx, my, BRASS_LIGHT))
+            parts.append('<circle cx="%.1f" cy="%.1f" r="1.5" fill="%s" stroke="%s" stroke-width="0.5"/>' % (mx, my, STONE_LIGHT, INK))
+        if k == 3 and rng.random() < 0.6:
+            parts.append('<ellipse cx="%.1f" cy="%.1f" rx="%.1f" ry="%.1f" transform="rotate(%.1f %.1f %.1f)" stroke="%s" stroke-width="1"/>'
+                         % (x, y, pr + 3.5, pr * 0.5, rng.uniform(0, 180), x, y, BRASS_LIGHT))
+    parts.append('<circle cx="%d" cy="%d" r="8" fill="%s" stroke="%s" stroke-width="1.1"/>' % (c, c, GILT, INK))
+    for k in range(8):
+        a = k * math.pi / 4
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.2"/>'
+                     % (c + math.cos(a) * 8, c + math.sin(a) * 8, c + math.cos(a) * 11, c + math.sin(a) * 11, GILT))
+    parts.append('<circle cx="%.1f" cy="%.1f" r="3" fill="%s"/>' % (c - 2, c - 2, GILT_LIGHT))
+    return _svg(w, h, "".join(parts))
+
+
+def scroll_rack(rng):
+    w, h = 132, 36
+    body, light, dark = _wood(rng)
+    cols = rng.choice((6, 7, 8))
+    cw = (w - 6) / cols
+    parts = ['<rect x="0" y="0" width="%d" height="%d" fill="%s" stroke="%s" stroke-width="1.4"/>' % (w, h, body, INK),
+             '<rect x="3" y="3" width="%d" height="%d" fill="%s"/>' % (w - 6, h - 9, dark)]
+    # The top tier of pigeonholes, each holding a few scrolls laid front to
+    # back, so their rolled ends and the knobs of their rollers face the room.
+    for k in range(cols):
+        x0 = 3 + k * cw
+        n = rng.choice((0, 1, 2, 2, 3, 3))
+        for j in range(n):
+            sw = (cw - 3) / max(n, 1)
+            x = x0 + 1.5 + j * sw
+            depth = rng.uniform(h - 16, h - 11)
+            paper = rng.choice(PAPER)
+            parts.append('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="%.1f" fill="%s" stroke="%s" stroke-width="0.5"/>'
+                         % (x, h - 6 - depth, sw - 0.6, depth, (sw - 0.6) / 2, paper, INK))
+            parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.5" opacity="0.6"/>'
+                         % (x + sw * 0.3, h - 5 - depth, x + sw * 0.3, h - 7, _shade_hex(paper, -0.25)))
+            if rng.random() < 0.4:
+                parts.append('<rect x="%.1f" y="%.1f" width="%.1f" height="2" fill="%s"/>' % (x, h - 6 - depth * 0.5, sw - 0.6, rng.choice(VELVET)))
+            parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="0.5"/>'
+                         % (x + (sw - 0.6) / 2, h - 7.5, min(2.2, sw * 0.3), rng.choice((WOOD_DARK, GILT, BONE)), INK))
+    for k in range(1, cols):
+        x = 3 + k * cw
+        parts.append('<line x1="%.1f" y1="3" x2="%.1f" y2="%d" stroke="%s" stroke-width="1.6"/>' % (x, x, h - 6, body))
+    parts.append('<rect x="0" y="%d" width="%d" height="6" fill="%s" stroke="%s" stroke-width="1.1"/>' % (h - 6, w, light, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def scrying_pool(rng):
+    w = h = 112
+    c = 56
+    sides = 8
+    a0 = math.pi / sides
+    rim = [(c + math.cos(a0 + k * 2 * math.pi / sides) * 52, c + math.sin(a0 + k * 2 * math.pi / sides) * 52) for k in range(sides)]
+    inner = [(c + math.cos(a0 + k * 2 * math.pi / sides) * 40, c + math.sin(a0 + k * 2 * math.pi / sides) * 40) for k in range(sides)]
+    stone = rng.choice((STONE, "#8e9198", STONE_LIGHT))
+    parts = ['<polygon points="%s" fill="%s" opacity="0.24" transform="translate(4 5)"/>' % (_pts(rim), SHADOW),
+             '<polygon points="%s" fill="%s" stroke="%s" stroke-width="1.4"/>' % (_pts(rim), stone, INK)]
+    for (x0, y0), (x1, y1) in zip(rim, inner):
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.8" opacity="0.7"/>' % (x0, y0, x1, y1, STONE_DARK))
+    # A sigil cut on each face of the rim, the groove holding the glow.
+    for k in range(sides):
+        a = a0 + (k + 0.5) * 2 * math.pi / sides
+        x, y = c + math.cos(a) * 46, c + math.sin(a) * 46
+        g = _glyph(rng, x, y, 7, WARD_GLOW, 1.0)
+        parts.append('<g transform="rotate(%.1f %.1f %.1f)">%s</g>' % (math.degrees(a) + 90, x, y, g))
+    # The water: black and still, with the stars that are not overhead in it.
+    parts.append('<polygon points="%s" fill="%s" stroke="%s" stroke-width="1.2"/>' % (_pts(inner), "#141c2c", INK))
+    parts.append('<circle cx="%d" cy="%d" r="34" fill="%s" opacity="0.18"/>' % (c, c, WARD_GLOW))
+    for _ in range(rng.randint(14, 22)):
+        a, d = rng.uniform(0, 2 * math.pi), rng.uniform(0, 34)
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="%.2f"/>'
+                     % (c + math.cos(a) * d, c + math.sin(a) * d, rng.uniform(0.5, 1.3), GLASS_LIGHT, rng.uniform(0.5, 1.0)))
+    for rr in (10, 19):
+        parts.append('<circle cx="%d" cy="%d" r="%d" stroke="%s" stroke-width="0.7" opacity="0.4"/>' % (c, c, rr, WARD_GLOW))
+    if rng.random() < 0.5:
+        # A silver ewer left on the rim, for filling it.
+        k = rng.randrange(sides)
+        a = a0 + (k + 0.5) * 2 * math.pi / sides
+        x, y = c + math.cos(a) * 47, c + math.sin(a) * 47
+        parts.append('<circle cx="%.1f" cy="%.1f" r="5" fill="%s" stroke="%s" stroke-width="0.9"/>' % (x, y, STEEL_LIGHT, INK))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="2" fill="%s"/>' % (x, y, "#141c2c"))
+    return _svg(w, h, "".join(parts))
+
+
+def telescope(rng):
+    w = h = 116
+    c = 58
+    a = rng.uniform(0, 2 * math.pi)
+    ca, sa = math.cos(a), math.sin(a)
+    body, light, dark = _wood(rng)
+    parts = []
+    # The tripod's feet, splayed under the mount.
+    for k in range(3):
+        b = a + math.pi / 3 + k * 2 * math.pi / 3
+        parts.append('<line x1="%d" y1="%d" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="3"/>' % (c, c, c + math.cos(b) * 34, c + math.sin(b) * 34, INK))
+        parts.append('<line x1="%d" y1="%d" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.8"/>' % (c, c, c + math.cos(b) * 34, c + math.sin(b) * 34, dark))
+    # Its shadow, then the tube itself: a long taper of brass bound in
+    # leather, the objective glass at the wide end and the eyepiece at the
+    # other, pivoting on the mount.
+    fx, fy = c + ca * 48, c + sa * 48
+    bx, by = c - ca * 30, c - sa * 30
+    nx, ny = -sa, ca
+    tube = [(fx + nx * 7, fy + ny * 7), (fx - nx * 7, fy - ny * 7), (bx - nx * 3.5, by - ny * 3.5), (bx + nx * 3.5, by + ny * 3.5)]
+    parts.append('<polygon points="%s" fill="%s" opacity="0.22" transform="translate(4 6)"/>' % (_pts(tube), SHADOW))
+    parts.append('<polygon points="%s" fill="%s" stroke="%s" stroke-width="1.2"/>' % (_pts(tube), BRASS, INK))
+    parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.2" opacity="0.8"/>'
+                 % (fx + nx * 4, fy + ny * 4, bx + nx * 2, by + ny * 2, BRASS_LIGHT))
+    for t in (0.25, 0.55):
+        x, y = fx + (bx - fx) * t, fy + (by - fy) * t
+        wd = 7 + (3.5 - 7) * t
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="3"/>' % (x + nx * wd, y + ny * wd, x - nx * wd, y - ny * wd, LEATHER))
+    parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2.6"/>' % (fx + nx * 7.5, fy + ny * 7.5, fx - nx * 7.5, fy - ny * 7.5, GLASS_LIGHT))
+    ex, ey = bx - ca * 6, by - sa * 6
+    parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="3.2"/>' % (bx, by, ex, ey, BRASS_LIGHT))
+    parts.append('<circle cx="%d" cy="%d" r="4.5" fill="%s" stroke="%s" stroke-width="0.9"/>' % (c, c, IRON, INK))
+    # The astronomer's stool at the eyepiece, and a chart weighed down on it.
+    sx, sy = c - ca * 46 + nx * 8, c - sa * 46 + ny * 8
+    parts.append('<circle cx="%.1f" cy="%.1f" r="8" fill="%s" stroke="%s" stroke-width="1"/>' % (sx, sy, body, INK))
+    if rng.random() < 0.7:
+        px_, py_ = c + nx * 34 - ca * 6, c + ny * 34 - sa * 6
+        parts.append('<rect x="%.1f" y="%.1f" width="22" height="16" transform="rotate(%.1f %.1f %.1f)" fill="%s" stroke="%s" stroke-width="0.8"/>'
+                     % (px_ - 11, py_ - 8, rng.uniform(-30, 30), px_, py_, "#1e2a44", INK))
+        for _ in range(6):
+            parts.append('<circle cx="%.1f" cy="%.1f" r="0.8" fill="%s"/>' % (px_ + rng.uniform(-8, 8), py_ + rng.uniform(-5, 5), GILT_LIGHT))
+    return _svg(w, h, "".join(parts))
+
+
+def specimen_jars(rng):
+    w, h = 96, 80
+    parts = []
+    # Jars of every size crowded together, each with a stopper and something
+    # pale floating in it: an eye, a coil of tentacle, a small curled thing.
+    jars = []
+    for _ in range(80):
+        if len(jars) >= rng.randint(6, 9):
+            break
+        r = rng.uniform(8, 15)
+        x, y = rng.uniform(r + 2, w - r - 2), rng.uniform(r + 2, h - r - 2)
+        if all(math.hypot(x - jx, y - jy) > r + jr + 1 for jx, jy, jr in jars):
+            jars.append((x, y, r))
+    jars.sort(key=lambda j: j[1])
+    for x, y, r in jars:
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.22"/>' % (x + 2.5, y + 3, r, SHADOW))
+    for x, y, r in jars:
+        fluid = rng.choice((PICKLE, "#9fb8a0", "#c8b58a", "#a8b8c8"))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="1"/>' % (x, y, r, GLASS, INK))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.8"/>' % (x, y, r - 1.6, fluid))
+        thing = rng.choice(("eye", "coil", "curl"))
+        if thing == "eye":
+            parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="0.6"/>' % (x + 1, y + 1, r * 0.38, BONE, INK))
+            parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s"/>' % (x + 1 + r * 0.1, y + 1, r * 0.17, rng.choice(("#3b6e8f", "#7a5a2a", "#4a7a3a"))))
+        elif thing == "coil":
+            parts.append('<path d="M%.1f,%.1f q%.1f,%.1f %.1f,0 q%.1f,%.1f %.1f,0" stroke="%s" stroke-width="%.1f"/>'
+                         % (x - r * 0.5, y, r * 0.25, -r * 0.6, r * 0.5, r * 0.25, r * 0.6, r * 0.5, "#c9a0a0", max(1.4, r * 0.18)))
+        else:
+            parts.append('<ellipse cx="%.1f" cy="%.1f" rx="%.1f" ry="%.1f" fill="%s" stroke="%s" stroke-width="0.6" opacity="0.9"/>'
+                         % (x, y + 1, r * 0.45, r * 0.32, "#d8c0b0", INK))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="0.7"/>' % (x, y, r * 0.42, rng.choice((CORK, "#5a4a3a", IRON)), INK))
+        parts.append('<path d="M%.1f,%.1f a%.1f,%.1f 0 0 1 %.1f,%.1f" stroke="%s" stroke-width="1.2" opacity="0.85"/>'
+                     % (x - r * 0.75, y - r * 0.2, r * 0.8, r * 0.8, r * 0.5, -r * 0.55, GLASS_LIGHT))
+        if rng.random() < 0.4:
+            parts.append('<rect x="%.1f" y="%.1f" width="%.1f" height="3" fill="%s" stroke="%s" stroke-width="0.4" opacity="0.9"/>'
+                         % (x - r * 0.4, y + r * 0.55, r * 0.8, rng.choice(PAPER), INK))
+    return _svg(w, h, "".join(parts))
+
+
 CATALOGUE = [
     ("mountain-peak", "Mountain", "terrain", lambda r: mountain(r, False, 1)),
     ("mountain-range", "Mountain Range", "terrain", lambda r: mountain(r, False, 3)),
@@ -7271,13 +7629,21 @@ CATALOGUE = [
     ("snake-basket", "Snake Charmer's Basket", "menagerie", snake_basket),
     ("falconry-perch", "Bow Perch", "menagerie", falconry_perch),
     ("beast-crate", "Beast Crate", "menagerie", beast_crate),
+    ("alchemy-bench", "Alchemist's Bench", "arcane", alchemy_bench),
+    ("athanor", "Athanor", "arcane", athanor),
+    ("summoning-circle", "Summoning Circle", "arcane", summoning_circle),
+    ("orrery", "Orrery", "arcane", orrery),
+    ("scroll-rack", "Scroll Rack", "arcane", scroll_rack),
+    ("scrying-pool", "Scrying Pool", "arcane", scrying_pool),
+    ("telescope", "Telescope", "arcane", telescope),
+    ("specimen-jars", "Specimen Jars", "arcane", specimen_jars),
 ]
 
 # Symbols drawn in three random variants, which the Stamp tool mixes so a
 # scatter of them does not look stencilled.
 VARIED = ("terrain", "flora", "furnishing", "underground", "fittings", "camp", "coast", "farm", "river",
           "town", "workshop", "wilds", "keep", "garden", "harbour", "siege",
-          "road", "graveyard", "mine", "shipyard", "kitchen", "market", "fair", "menagerie")
+          "road", "graveyard", "mine", "shipyard", "kitchen", "market", "fair", "menagerie", "arcane")
 
 
 def build(seed):

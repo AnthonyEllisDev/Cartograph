@@ -592,6 +592,23 @@ TERRAINS = {
         group="floor", label="Tanbark", pattern="tanbark",
         stops=[(66, 40, 28), (88, 56, 38), (112, 74, 50)],
         chip=[(126, 84, 56), (98, 62, 40), (144, 102, 70), (74, 46, 32)], fibre=(170, 130, 92)),
+    # Three for the wizard's tower and the alchemist's cellar (art version
+    # 26): a floor of polished lapis slabs with gilt fillets between them,
+    # flagstones with a warding rune cut into some of them, and blighted
+    # ground for the country round a tower that has gone wrong.
+    "lapis-tiles": dict(
+        group="floor", label="Lapis Tiles", pattern="lapis",
+        stops=[(22, 36, 98), (36, 58, 140), (64, 92, 176)],
+        calcite=(214, 222, 232), pyrite=(232, 196, 92), fillet=(196, 160, 72),
+        grout=(18, 20, 34), tiles=4),
+    "rune-flags": dict(
+        group="floor", label="Rune-cut Flagstones", pattern="runeflags",
+        stops=[(78, 82, 88), (98, 102, 108), (122, 126, 130)],
+        joint=(38, 40, 44), glow=(126, 214, 222), rows=5, carved=0.35),
+    "blight": dict(
+        group="land", label="Blighted Ground", pattern="blight",
+        stops=[(70, 62, 70), (96, 88, 92), (124, 116, 112)],
+        ooze=(150, 176, 66), ooze_dark=(84, 104, 42), stalk=(150, 140, 120)),
 }
 
 
@@ -3660,6 +3677,173 @@ def _tanbark(spec, size, rng):
         _line(px, size, x, y, x + math.cos(a) * ln, y + math.sin(a) * ln, spec["fibre"], 0.6)
     return px
 
+def _lapis(spec, size, rng):
+    """Slabs of polished lapis lazuli: a deep blue mottled lighter and
+    darker, crossed by white streaks of calcite and pricked with gold where
+    the pyrite catches the light, each slab framed by a thin gilt fillet
+    laid in the joint. The calcite is one ridged field for the whole tile,
+    so the streaks run on from slab to slab as they would in a floor cut
+    from one block, and the slabs divide the tile exactly."""
+    lo, mid, hi = spec["stops"]
+    n = spec["tiles"]
+    cell = size / n
+    vein = ridged(size, 3, 5, rng)
+    vein = warp(vein, size, fbm(size, 4, 3, rng), fbm(size, 4, 3, rng), size * 0.1)
+    cloud = fbm(size, 6, 4, rng)
+    tones = [[rng.random() for _ in range(n)] for _ in range(n)]
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        cy = int(y / cell) % n
+        top = y - cy * cell
+        for x in range(size):
+            cx = int(x / cell) % n
+            left = x - cx * cell
+            i = y * size + x
+            edge = min(top, cell - top, left, cell - left)
+            if edge < 0.8:
+                _put(px, i, spec["grout"])
+                continue
+            if edge < 2.2:
+                # The fillet: lit on its north-west side, shaded on the other.
+                _put(px, i, _shade(spec["fillet"], 0.18 if edge in (top, left) else -0.22))
+                continue
+            if edge < 3.0:
+                _put(px, i, spec["grout"])
+                continue
+            v = clamp(0.5 + (cloud[i] - 0.5) * 1.3 + (tones[cy][cx] - 0.5) * 0.35)
+            rgb = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+            rgb = mix_rgb(rgb, spec["calcite"], (vein[i] ** 18) * 0.55)
+            # The polish: a faint sheen across the top-left of each slab.
+            if left + top < cell * 0.5:
+                rgb = _shade(rgb, 0.05)
+            _put(px, i, rgb)
+    scale = size / 256.0
+    for _ in range(int(260 * scale * scale) + 10):
+        x, y = rng.random() * size, rng.random() * size
+        cx, cy = int(x / cell) % n, int(y / cell) % n
+        left, top = x - cx * cell, y - cy * cell
+        if min(top, cell - top, left, cell - left) < 4.0:
+            continue
+        j = (int(y) % size * size + int(x) % size) * 4
+        lift = rng.uniform(-0.1, 0.25)
+        c = _shade(spec["pyrite"], lift)
+        px[j], px[j + 1], px[j + 2] = c
+    return px
+
+
+def _rune_glyph(rng):
+    """A rune as a few strokes on a unit square: a stave, and two or three
+    twigs off it. Nothing from a real alphabet, which is the point."""
+    strokes = [(0.5, 0.0, 0.5, 1.0)] if rng.random() < 0.7 else [(0.2, 0.0, 0.8, 1.0)]
+    for _ in range(rng.randint(2, 3)):
+        y0 = rng.choice((0.0, 0.25, 0.5, 0.75))
+        side = rng.choice((-1, 1))
+        y1 = clamp(y0 + rng.choice((-0.3, 0.3, 0.0)))
+        strokes.append((0.5, y0, 0.5 + side * 0.4, y1 if y1 != y0 else y0 + 0.001))
+    if rng.random() < 0.35:
+        strokes.append((0.15, 0.5, 0.85, 0.5))
+    return strokes
+
+
+def _runeflags(spec, size, rng):
+    """Grey flagstones in a running bond, some of them cut with a warding
+    rune whose groove still holds a faint glow. Each course's slabs are
+    scaled to fill the tile exactly and start at a random place, and the
+    courses divide the height, so the floor carries on over the seam. The
+    runes are kept inside their slabs, so none is cut in half by an edge."""
+    lo, mid, hi = spec["stops"]
+    rows = spec["rows"]
+    rh = size / rows
+    courses = []
+    for _ in range(rows):
+        widths = [rng.uniform(0.7, 1.4) for _ in range(rng.randint(3, 5))]
+        total = sum(widths)
+        at, slabs = rng.uniform(0, size), []
+        for w in widths:
+            slabs.append((at, w * size / total, rng.random()))
+            at += w * size / total
+        courses.append(slabs)
+    cloud = fbm(size, 8, 4, rng)
+    pit = fbm(size, 32, 2, rng)
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        r = int(y / rh) % rows
+        top = y - r * rh
+        for x in range(size):
+            i = y * size + x
+            tone, left, right = 0.5, 99.0, 99.0
+            for x0, w, t in courses[r]:
+                u = (x - x0) % size
+                if u < w:
+                    tone, left, right = t, u, w - u
+                    break
+            edge = min(top, rh - top, left, right)
+            if edge < 1.2:
+                _put(px, i, spec["joint"])
+                continue
+            v = clamp(0.5 + (cloud[i] - 0.5) * 0.9 + (tone - 0.5) * 0.4)
+            rgb = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+            if pit[i] > 0.7:
+                rgb = _shade(rgb, -0.12)
+            if edge < 3.0:
+                rgb = _shade(rgb, 0.08 if edge in (top, left) else -0.16)
+            _put(px, i, rgb)
+    for r, slabs in enumerate(courses):
+        for x0, w, t in slabs:
+            if rng.random() > spec["carved"]:
+                continue
+            g = min(w, rh) * 0.62
+            if g < 10:
+                continue
+            cx, cy = x0 + w / 2, r * rh + rh / 2
+            for (a, b, c, d) in _rune_glyph(rng):
+                ax, ay = cx + (a - 0.5) * g * 0.7, cy + (b - 0.5) * g
+                bx, by = cx + (c - 0.5) * g * 0.7, cy + (d - 0.5) * g
+                # A glow either side of the groove, then the groove itself.
+                for o in (-1.2, 1.2):
+                    _line(px, size, ax + o, ay, bx + o, by, spec["glow"], 0.25)
+                _line(px, size, ax, ay, bx, by, _shade(spec["joint"], 0.1), 0.9)
+                _line(px, size, ax + 0.6, ay + 0.6, bx + 0.6, by + 0.6, spec["glow"], 0.55)
+    return px
+
+
+def _blight(spec, size, rng):
+    """Ground gone bad: ash-grey earth with a bruised cast, split by a net of
+    cracks where something green and sickly wells up, pooling in the wider
+    ones, and the stalks of whatever grew here before standing dead and
+    bleached. The cracks are the creases of one ridged field, so they wrap
+    with the tile."""
+    lo, mid, hi = spec["stops"]
+    field = fbm(size, 6, 4, rng)
+    crack = ridged(size, 5, 4, rng)
+    crack = warp(crack, size, fbm(size, 6, 3, rng), fbm(size, 6, 3, rng), size * 0.06)
+    pool = fbm(size, 4, 3, rng)
+    px = bytearray(size * size * 4)
+    for i in range(size * size):
+        v = clamp(0.5 + (field[i] - 0.5) * 1.2)
+        rgb = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+        k = crack[i]
+        if k > 0.925:
+            # Wider where the pool field is high: there the ooze has risen.
+            wet = clamp((pool[i] - 0.5) * 4.0)
+            rgb = mix_rgb(spec["ooze_dark"], spec["ooze"], wet) if k > 0.97 and wet > 0.2 else mix_rgb(rgb, spec["ooze_dark"], 0.45 + wet * 0.3)
+        elif k > 0.84:
+            rgb = _shade(rgb, -0.22 * (k - 0.84) / 0.085)
+        _put(px, i, rgb)
+    scale = size / 256.0
+    for _ in range(int(10 * scale * scale) + 2):
+        cx, cy = rng.random() * size, rng.random() * size
+        if pool[(int(cy) % size) * size + int(cx) % size] < 0.55:
+            continue
+        _blob(px, size, cx, cy, rng.uniform(3, 7) * max(0.6, scale), spec["ooze"], 0.45, 0.8)
+    for _ in range(int(90 * scale * scale) + 6):
+        x, y = rng.random() * size, rng.random() * size
+        for _ in range(rng.randint(2, 4)):
+            a = rng.uniform(-math.pi, 0)
+            ln = rng.uniform(3, 7) * max(0.6, scale)
+            _line(px, size, x, y, x + math.cos(a) * ln, y + math.sin(a) * ln, spec["stalk"], 0.7)
+    return px
+
 PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava": _lava,
             "brick": _brick, "carpet": _carpet, "marble": _marble,
             "ashlar": _ashlar, "straw": _straw, "ice": _ice,
@@ -3682,7 +3866,8 @@ PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava
             "cloudforest": _cloudforest, "terrazzo": _terrazzo, "rockpools": _rockpools,
             "orchard": _orchard, "ruts": _ruts, "duckweed": _duckweed,
             "trodden": _trodden, "sawdust": _sawdust, "lavender": _lavender,
-            "shakes": _shakes, "glasshouse": _glasshouse, "tanbark": _tanbark}
+            "shakes": _shakes, "glasshouse": _glasshouse, "tanbark": _tanbark,
+            "lapis": _lapis, "runeflags": _runeflags, "blight": _blight}
 
 
 def render(name, size, seed):

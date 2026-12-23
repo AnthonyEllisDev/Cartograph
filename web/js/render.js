@@ -7,7 +7,7 @@
  */
 
 import { imageNow, library, pattern } from './assets.js';
-import { LAYER_KINDS, NOTE_DEFAULTS, gridLayer, gridStepPx, layerAlpha, layerGM, layerVisible } from './doc.js';
+import { HEIGHT_LIMIT, LAYER_KINDS, NOTE_DEFAULTS, gridLayer, gridStepPx, layerAlpha, layerGM, layerVisible } from './doc.js';
 import * as hex from './hex.js';
 import * as light from './light.js';
 import { forgetGround, groundShowing } from './ground.js';
@@ -574,6 +574,7 @@ export function rebuildLayer(layer) {
     case 'paths':   return renderPaths(layer, ctx);
     case 'regions': return renderRegions(layer, ctx);
     case 'difficult': return renderDifficult(layer, ctx);
+    case 'elevation': return renderElevation(layer, ctx);
     case 'walls':   return renderWalls(layer, ctx);
     case 'lights':  return renderLights(layer, ctx);
     case 'labels':  return renderLabels(layer, ctx);
@@ -968,6 +969,120 @@ export function pathGeometry(item) {
  * reason. Drawn from the ops and the grid alone, so a reopened map matches. */
 
 export const DIFFICULT_DEFAULTS = { color: '#8c4a2f', mark: 'hatch' };
+
+/* ---------------------------------------------------------------- heights */
+
+/* A raised square is washed lighter and a sunken one darker, the more the
+ * further it stands from the ground. Wherever two squares stand at different
+ * heights the edge between them is inked, with hachures running down the
+ * side that falls away, which is how a printed battle map draws a ledge; and
+ * each patch of level ground is numbered once, in the middle of its first
+ * square, where no hachure reaches whichever side of it falls away. Drawn
+ * from the ops and the grid alone -- not from the scale, which can change
+ * without this layer being redrawn -- so a reopened map matches. */
+
+export const ELEVATION_DEFAULTS = { color: '#3a2c1e', shade: true, numbers: true };
+
+function renderElevation(layer, ctx) {
+  const grid = gridLayer(view.doc);
+  if (!grid || grid.type !== 'square' || !layer.ops.length) return;
+  const size = grid.size || 64, ox = grid.offsetX || 0, oy = grid.offsetY || 0;
+  const colour = layer.color || ELEVATION_DEFAULTS.color;
+  const height = new Map();
+  for (const op of layer.ops) {
+    if (!op || !Number.isInteger(op.col) || !Number.isInteger(op.row)) continue;
+    const h = Number(op.height);
+    if (!Number.isFinite(h) || h === 0) continue;
+    height.set(op.col + ',' + op.row, Math.max(-HEIGHT_LIMIT, Math.min(HEIGHT_LIMIT, h)));
+  }
+  if (!height.size) return;
+  const at = (c, r) => height.get(c + ',' + r) || 0;
+  // In reading order whatever order the file is in, so the numbering lands
+  // on the same square every time.
+  const squares = [...height.entries()]
+    .map(([k, h]) => { const [c, r] = k.split(',').map(Number); return { c, r, h }; })
+    .sort((a, b) => a.r - b.r || a.c - b.c);
+  let reach = 0;
+  for (const q of squares) reach = Math.max(reach, Math.abs(q.h));
+  const lw = Math.max(1.5, size / 24);
+
+  ctx.save();
+  if (layer.shade !== false) {
+    for (const q of squares) {
+      const t = Math.abs(q.h) / reach;
+      ctx.fillStyle = q.h > 0 ? '#fff6e0' : '#140e08';
+      ctx.globalAlpha = q.h > 0 ? 0.12 + 0.22 * t : 0.14 + 0.3 * t;
+      ctx.fillRect(ox + q.c * size, oy + q.r * size, size, size);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // The ledges. An edge between two marked squares is met from both sides,
+  // so it is drawn from the one above or to the left of it only.
+  const sides = [[1, 0, true], [0, 1, true], [-1, 0, false], [0, -1, false]];
+  const edges = new Path2D(), ticks = new Path2D();
+  for (const q of squares) {
+    for (const [dc, dr, first] of sides) {
+      const nh = at(q.c + dc, q.r + dr);
+      if (nh === q.h || (!first && height.has((q.c + dc) + ',' + (q.r + dr)))) continue;
+      // The shared edge, from one corner to the other.
+      const x0 = ox + (q.c + (dc > 0 ? 1 : 0)) * size, y0 = oy + (q.r + (dr > 0 ? 1 : 0)) * size;
+      const x1 = dc ? x0 : x0 + size, y1 = dr ? y0 : y0 + size;
+      edges.moveTo(x0, y0); edges.lineTo(x1, y1);
+      // Hachures go into whichever square is lower, longer for a deeper drop.
+      const into = nh < q.h ? 1 : -1;
+      const len = size * (0.12 + 0.16 * Math.min(1, Math.abs(q.h - nh) / reach));
+      for (let i = 0; i < 4; i++) {
+        const t = (i + 0.5) / 4;
+        const x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
+        ticks.moveTo(x, y); ticks.lineTo(x + dc * into * len, y + dr * into * len);
+      }
+    }
+  }
+  ctx.strokeStyle = colour;
+  ctx.lineCap = 'square';
+  ctx.globalAlpha = 0.9;
+  ctx.lineWidth = lw;
+  ctx.stroke(edges);
+  ctx.lineCap = 'butt';
+  ctx.globalAlpha = 0.75;
+  ctx.lineWidth = lw * 0.6;
+  ctx.stroke(ticks);
+
+  if (layer.numbers !== false) {
+    // One number to a patch of level ground: flood each patch from its first
+    // square in reading order, and write the height in that square.
+    const seen = new Set();
+    const fontPx = Math.max(9, Math.round(size * 0.24));
+    ctx.font = '600 ' + fontPx + 'px Georgia, "Times New Roman", serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    for (const q of squares) {
+      const k0 = q.c + ',' + q.r;
+      if (seen.has(k0)) continue;
+      const todo = [q];
+      seen.add(k0);
+      while (todo.length) {
+        const p = todo.pop();
+        for (const [dc, dr] of sides) {
+          const k = (p.c + dc) + ',' + (p.r + dr);
+          if (!seen.has(k) && height.get(k) === q.h) { seen.add(k); todo.push({ c: p.c + dc, r: p.r + dr }); }
+        }
+      }
+      const text = (q.h > 0 ? '+' : '\u2212') + (Math.round(Math.abs(q.h) * 100) / 100);
+      const x = ox + (q.c + 0.5) * size, y = oy + (q.r + 0.5) * size;
+      ctx.globalAlpha = 0.85;
+      ctx.strokeStyle = '#f4ecd8';
+      ctx.lineWidth = Math.max(2, fontPx / 5);
+      ctx.strokeText(text, x, y);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = colour;
+      ctx.fillText(text, x, y);
+    }
+  }
+  ctx.restore();
+}
 
 function renderDifficult(layer, ctx) {
   const grid = gridLayer(view.doc);
@@ -4165,7 +4280,7 @@ export function invalidate(layer, box) {
   if (layer && layer.kind === 'grid' && view.doc) {
     for (const l of view.doc.layers) if (frameFollowsGrid(l)) { rebuildLayer(l); box = undefined; }
     // Marked squares are kept as squares of the grid, so they go where it goes.
-    for (const l of view.doc.layers) if (l.kind === 'difficult') { rebuildLayer(l); box = undefined; }
+    for (const l of view.doc.layers) if (l.kind === 'difficult' || l.kind === 'elevation') { rebuildLayer(l); box = undefined; }
   }
   if (layer && layer.kind === 'land' && followLand()) box = undefined;
   // A shadow reaches as far as the light that casts it, which is nothing like
