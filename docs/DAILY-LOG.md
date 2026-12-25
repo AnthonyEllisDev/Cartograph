@@ -5,6 +5,141 @@ starts, so it knows what has already been done and does not do it twice.
 
 ---
 
+## 2026-12-25 -- heights that stop the light, and the ship's-cabin art
+
+Anthony's working copy matched `origin/main` across all 125 tracked source
+files (every one staged and compared byte for byte; the committed
+`__pycache__` files left out, as `.gitignore` covers them). The 2026-12-24
+run had skipped because the 12/23 work was still uncommitted; it has been
+committed since, so this was a feature day. The 12/24 run wrote no log
+entry, which is why there is none above this one.
+
+**Baseline: green.** 1,982 of 1,982 across the forty-nine suites, plus
+`battle` and `demo` with no errors, run from a pristine clone on 7871 with
+the day's work in a separate copy on 7872, as the last two entries say to.
+One harness note for the next run: the suites import Playwright as an ES
+module, and ESM does not find a globally installed package, so in a
+container where Playwright is global every suite dies at the import.
+`node_modules/playwright` (and `playwright-core`) symlinked to the global
+ones fixes it; `node_modules/` is ignored, so nothing is committed.
+
+**Review.** `node --check` on every module, extension and test,
+`py_compile` on the server and generators, the non-ASCII scan (comments and
+strings only, no change against `origin/main`), and an AST check that no
+module-level name is defined twice in either generator. The reading went
+to the lighting: `wallSegments`, `renderLights`, `playersLights`, `relight`,
+`relightAll`, `castsShadow` and every caller of it, and `invalidate`'s grid
+hook, since today's feature is built into them. No pre-existing defect
+found. The new code was then given to a separate reviewer that had not seen
+it written, which found four things, all fixed before the final run:
+
+- *A GM-only heights layer leaked into the players' copy.* The first draft
+  only gave the players' copy its own lighting when a GM-only layer itself
+  stopped the light, but any heights layer sets the height of a lamp
+  standing on it: a lamp down a secret pit was walled in on screen, and the
+  players' copy reused that picture, outlining the pit. Now any visible
+  GM-only heights layer with squares sends the players' copy down its own
+  path once some layer stops the light.
+- *One layer's setting shut in lights standing in another's pits.* The
+  open ground took its height from the uppermost stopping layer, so turning
+  the setting on for a dais layer walled in every lamp down a pit on an
+  unrelated layer that had it off. A pit is now walled in by the ground only
+  when the pit's own layer stops the light, at that layer's height. This
+  also took away a value the players' cache key had been missing.
+- *The grid as a shadow input.* Heights are squares of the grid, so with no
+  grid there are no height shadows; `castsShadow` now answers yes for the
+  grid while some heights layer stops the light, so a layer delete relights,
+  and `insertLayer` invalidates a grid it adds rather than only rebuilding
+  it. The editor has no Delete button for the grid, so only an extension can
+  reach this today.
+- *The height box was whole numbers from 1.* A metric map could not ask for
+  a metre and a half; it now takes hundredths, as the heights do.
+
+**The feature: heights that stop the light.** Research: Foundry's
+*Elevated Vision* ("lights can create shadows based on wall height and
+terrain elevation") and *Terrain Height Tools* (line of sight "with respect
+to these heights") both let raised ground hide what is behind it; Cartograph
+had heights since 12/23 and lights since September, and the two knew
+nothing of each other -- a torch at the foot of a 10 ft dais lit its top and
+the floor behind it, which tells a table something false. It was the first
+item in 12/23's "limits, left honestly". Passed over: a line-of-sight ruler
+(Terrain Height Tools' other half -- the Measure tool would need a second
+mode, a separate day); heights in the Universal VTT export (the format has
+walls but nothing whose blocking depends on where the light stands); heights
+and difficult terrain in the frame legend (small, and still a natural
+slice); keeping a measured route as a path.
+
+- Layer fields `blocks` (off unless set, so every existing map lights as it
+  did) and `blockAt` (map units, default `HEIGHT_SHADOW_DEFAULT`, 10). A
+  square stops a light when it stands at least `blockAt` above the square
+  the light is in; a light down a pit on such a layer is walled in by the
+  open ground round it. A light on a ledge shines down off it.
+- `heightField(doc, { players })` reads the squares once a render, the way
+  `elevationSquares` does (upper layer wins, hidden layers count for
+  nothing) and without GM-only layers in the players' copy;
+  `heightSegments(field, light)` gives the edges that stop one light,
+  joined along each grid line. When the ground stops the light the set of
+  stopping squares is endless, so the outline is drawn round the finite set
+  that does not; checked by the reviewer against a brute-force unit-edge
+  outline over 3,000 random fields.
+- `renderLights` adds them per light (the walls stop every light alike, the
+  heights do not) and caches them across its two passes. `castsShadow` is
+  true for every heights layer, so the Height tool and its undo, the eye,
+  a deleted group, restacking (`restacked` now relights for heights too) and
+  paste all relight; `invalidate` on the grid relights when heights stop the
+  light. `playersLights` keys its cache on the squares the players see.
+- Layers panel: *Raised squares stop the light*, and while it is on, *Stops
+  a light from this high above it (ft)*. Not undo steps, like the rest of
+  that panel.
+- Extension API (additive; `API_VERSION` stays 1): `api.render.heightField`,
+  `api.render.heightSegments`, `api.render.HEIGHT_SHADOW_DEFAULT`.
+
+**Art version 27 (below decks).** Textures: **bilge water** (water,
+`_bilge`: dark still water, an oil skin banding the light from the levels of
+one wrapped field, drifts of scum, chips of wood), **copper roof** (roof,
+`_copperroof`: sheets between standing seams half a bay in from the edge,
+staggered cross-joints, verdigris in streaks of a whole-period sine and
+along the seams), **painted floorcloth** (floor, `_floorcloth`: a lattice of
+dark and light lozenges along the diagonals, a whole number to the tile,
+lined out in red with a dot in each light one, crazed and worn to the
+canvas). The first draft of the bilge read as camouflage and the floorcloth's
+crazing as cracks; both were toned down after looking at a contact sheet.
+Stamps, a new `cabin` group (added to `VARIED`), top-down, three variants
+each: hammock, chart table (its rhumb lines clipped to the chart after the
+contact sheet showed them running over the wood), sea chest, box bunk, stern
+windows and locker, binnacle, mess table, chain pump. New constants
+`CANVAS_SLUNG`, `SEA_PAINT`, `CHART`, `CHART_SEA`; helper `_becket`. All
+753 assets of version 26 bake byte-identical at seed `v1`; 780 at version
+27. ASSETS.md: 95 textures, 237 symbols.
+
+**Verification.** New suite `heightlight` (45): `node test/heightlight.mjs
+http://127.0.0.1:7871` (`npm run heightlight`). It makes "Height Light
+Check" (battle, 30x20, saved and reloaded). Its first run failed two checks:
+one was the pit fault, a real defect (ground has no op, so it was never in
+the set of squares that could stop a light, and a lamp down a pit lit the
+room), the other the suite reading a sunken square's own darker wash as
+lack of light. Then every suite twice, back to back, on a freshly started
+server: 2,027 of 2,027 across fifty suites both times, results identical
+suite by suite, plus `battle` and `demo` with no errors. No perf flake. Screenshots looked at: a battle map with a 10 ft dais and a
+lamp on it, a -10 pit with a lamp in it, a 15 ft pillar and two torches on
+the floor -- the pillar throwing a hard wedge, the dais lamp lighting the
+floor below its edge, the pit lamp's glow staying inside the rim; and
+contact sheets of the three textures tiled two by two and the twenty-four
+new symbols.
+
+**Limits, left honestly.** Squares only, like the heights themselves.
+Light only: a token's sight is not modelled anywhere in Cartograph, and
+there is no line-of-sight ruler. A light is taken to stand on its square,
+with no height of its own above it -- a lantern hung high does not see over
+a low wall. A square that stops a light has its top in shadow too, which is
+right for a light below it and is the whole effect. Not in the Universal
+VTT export. Not in the frame legend. Art ideas left: shop signs; a plunge
+pool; a field kitchen; curved mine rails, points and a turntable; a
+wizard's bedchamber or library; a ship's galley and hold to go with today's
+cabin.
+
+---
+
 ## 2026-12-23 -- heights on a square grid, and the wizard's-study art
 
 Anthony's working copy matched `origin/main` across all 123 tracked source

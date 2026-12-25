@@ -123,6 +123,7 @@ test/roads.mjs        44 more, for roads that speed the going and the market-day
 test/diagonals.mjs    42 more, for diagonals on a square grid and the fair-day art
 test/difficult.mjs    45 more, for difficult terrain on a square grid and the menagerie art
 test/heights.mjs      51 more, for heights on a square grid and the wizard's-study art
+test/heightlight.mjs  45 more, for heights that stop the light and the ship's-cabin art
 docs/DAILY-LOG.md     what changed, day by day
 EXTENSIONS.md         how to write your own extension
 ASSETS.md             how to add your own art
@@ -532,6 +533,19 @@ in the squares either side of it, and a ledge is not; the distances are the
 same. Where two visible layers set one square the upper one counts. Heights
 belong to the grid and move with it, and a hex map has none.
 
+**Heights that stop the light.** Tick *Raised squares stop the light* in a
+Heights layer's panel and its ground casts shadows on the Lighting layer, as
+a wall does. Whether a square is in the way depends on where the light
+stands: a square stops a light when it stands at least the layer's height
+(*Stops a light from this high above it*, 10 ft to start) above the square
+the light is in. So a torch at the foot of a 10 ft dais lights up to its face
+and leaves the dais top and the floor behind it dark; a lantern on the dais
+shines down off its edge onto the floor below; a lamp down a 10 ft pit
+lights the pit and nothing outside it; and a 5 ft step stops nothing unless
+you lower the height. The setting is per layer and off until you turn it on,
+so a map made before it lights exactly as it did. A heights layer marked GM
+only casts no shadows in the players' copy, which would give it away.
+
 **Wall** draws walls, doors, secret doors and windows along the grid. They are
 drawn on the map *and* written into the export as data: tick *Also write a
 Universal VTT file* and you get a `.dd2vtt` next to the PNG, which Foundry,
@@ -625,7 +639,8 @@ the night on, and undo turns it back off.
 - **Walls cast the shadows.** A window is a wall you can see through, so it
   lights the room behind it; a closed door does not. Moving a wall moves its
   shadow with it. Hedges, stone walls and palisades drawn with the Path tool
-  cast them too (see *Path*, above).
+  cast them too (see *Path*, above), and so can raised ground on a Heights
+  layer (see *Heights that stop the light*, above).
 - **The Lighting layer's panel** sets how dark the unlit map goes, the colour
   of the night, how much colour the lights wash over what they light, and
   whether walls cast shadows at all.
@@ -1163,6 +1178,22 @@ water with the wrong stars in it; a brass telescope on its tripod with the
 astronomer's stool and chart; and a crowd of specimen jars, three variants
 of each.
 
+Art version 27 is below decks. **Bilge water**, dark and still with a skin of
+oil banding the light and drifts of scum and wood chips on it, is water; a
+**copper roof**, long sheets between standing seams gone green in streaks
+where the rain runs, is a roof; a **painted floorcloth**, canvas painted in a
+lattice of dark and light lozenges lined out in red, crazed and worn back to
+the canvas where feet go most, is a floor. Under *cabin*, seen from above at
+battle scale: a hammock slung between its rings; the master's chart table,
+fiddled round the edge, with the chart weighted at its corners, the track
+pricked off, a parallel rule, dividers and a gimballed lamp; a sea chest with
+rope beckets and a painted lid; a box bunk with its lee-board and curtain; the
+stern windows with the cushioned locker under them; the binnacle, its compass
+card under a brass hood between the two corrector spheres; a mess table with
+its fiddles up and the men's plates and mugs in them, a bench either side; and
+the chain pump that keeps the bilge down, its crank handles out either side
+and the dale carrying the water away. Three variants of each.
+
 ## Adding your own art
 
 See [ASSETS.md](ASSETS.md). Short version: drop a folder of PNGs into
@@ -1242,7 +1273,18 @@ settings surviving a restart, presets round-tripping, the history panel winding
 a map back and replaying it to exactly the same pixels, the scale bar, and the
 extension host loading all three examples and rendering a custom layer kind.
 
-There are narrower scripts beside it, 1,982 assertions in all: `heights.mjs`
+There are narrower scripts beside it, 2,027 assertions in all: `heightlight.mjs`
+(raised ground on a battle map stopping the light: off until asked, the
+Layers panel's setting and its height in the map's units, a pillar
+shadowing what is behind it and its own top but not the ground beside it, a
+five-foot step let through at the ten-foot default and stopped at five, a
+light on a ledge shining down off it and one at its foot kept off it, a lamp
+down a pit walled in and lighting its own floor, one beside the pit shining
+across it, one layer's setting leaving another layer's pit alone, the edges
+joined along the grid, the Height tool's stroke and its undo and redo
+relighting, hiding the layer, moving the grid, a GM-only layer left out of
+the players' copy, a reopened map lit the same; and the three textures and
+eight symbols for a ship's cabin), `heights.mjs`
 (the Height tool on a battle map: the layer offered, added under the stamps
 as one undo step, the height in the map's units, a drag raising the squares
 it crosses one op a square, the wash, the ledge and which side its hachures

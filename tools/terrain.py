@@ -609,6 +609,23 @@ TERRAINS = {
         group="land", label="Blighted Ground", pattern="blight",
         stops=[(70, 62, 70), (96, 88, 92), (124, 116, 112)],
         ooze=(150, 176, 66), ooze_dark=(84, 104, 42), stalk=(150, 140, 120)),
+    # Three for below decks and the roofs above the quay (art version 27):
+    # the foul water that collects in a ship's bilge, a copper roof gone
+    # green with weather, and the painted canvas floorcloth laid in a
+    # captain's cabin or a merchant's parlour.
+    "bilge-water": dict(
+        group="water", label="Bilge Water", pattern="bilge",
+        stops=[(28, 30, 20), (46, 48, 30), (68, 66, 42)],
+        oil=[(120, 84, 150), (70, 140, 150), (170, 150, 70)], scum=(104, 98, 64),
+        chip=(118, 86, 52)),
+    "copper-roof": dict(
+        group="roof", label="Copper Roof", pattern="copperroof",
+        stops=[(150, 84, 52), (186, 112, 70), (214, 146, 96)],
+        verdigris=(92, 170, 146), verdigris_dark=(62, 128, 110), seams=6, rows=3),
+    "floorcloth": dict(
+        group="floor", label="Painted Floorcloth", pattern="floorcloth",
+        stops=[(34, 46, 58), (52, 66, 80), (70, 84, 98)],
+        light=(206, 192, 158), line=(150, 58, 44), canvas=(188, 172, 136), lozenges=4),
 }
 
 
@@ -3844,6 +3861,136 @@ def _blight(spec, size, rng):
             _line(px, size, x, y, x + math.cos(a) * ln, y + math.sin(a) * ln, spec["stalk"], 0.7)
     return px
 
+def _bilge(spec, size, rng):
+    """The water in a ship's bilge: dark, still and brown-green, with a skin
+    of oil on it that breaks the light into dull bands of colour, a scum
+    gathered into drifts, and chips of wood and oakum floating in it. The
+    bands are the levels of one wrapped noise field, so they run on across
+    the seam, and everything laid over them is a blob or a line that wraps."""
+    lo, mid, hi = spec["stops"]
+    depth = fbm(size, 4, 4, rng)
+    film = warp(fbm(size, 3, 3, rng), size, fbm(size, 5, 3, rng), fbm(size, 5, 3, rng), size * 0.12)
+    drift = fbm(size, 5, 3, rng)
+    oils = spec["oil"]
+    px = bytearray(size * size * 4)
+    for i in range(size * size):
+        v = clamp(0.5 + (depth[i] - 0.5) * 1.3)
+        rgb = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+        # The oil: where the film field is high it shows, banded by its own
+        # level into the three colours an oil skin throws back.
+        f = film[i]
+        if f > 0.58:
+            r = (f - 0.58) * 26.0
+            k = int(r) % len(oils)
+            band = 1.0 - abs(2.0 * (r - math.floor(r)) - 1.0)
+            rgb = mix_rgb(rgb, oils[k], min(0.24, (f - 0.58) * 1.6) * band ** 3)
+        if drift[i] > 0.66:
+            rgb = mix_rgb(rgb, spec["scum"], min(0.6, (drift[i] - 0.66) * 3.2))
+        _put(px, i, rgb)
+    scale = size / 256.0
+    for _ in range(int(40 * scale * scale) + 4):
+        x, y = rng.random() * size, rng.random() * size
+        if drift[(int(y) % size) * size + int(x) % size] < 0.5:
+            continue
+        _blob(px, size, x, y, rng.uniform(1.2, 2.6) * max(0.6, scale), spec["scum"], 0.7, 0.6)
+    for _ in range(int(24 * scale * scale) + 3):
+        x, y = rng.random() * size, rng.random() * size
+        a = rng.uniform(0, math.pi)
+        ln = rng.uniform(3, 8) * max(0.6, scale)
+        dx, dy = math.cos(a) * ln, math.sin(a) * ln
+        _line(px, size, x, y, x + dx, y + dy, spec["chip"], 0.85)
+        _line(px, size, x + 0.8, y + 0.8, x + dx + 0.8, y + dy + 0.8, _shade(spec["chip"], -0.4), 0.5)
+    return px
+
+
+def _copperroof(spec, size, rng):
+    """A copper roof seen from above: long sheets between standing seams, the
+    seams lit on one side and shadowed on the other, cross-joints staggered
+    from bay to bay, and the green of the weathering running down each sheet
+    in streaks from the seams and joints where the rain goes. The seams sit
+    half a bay in from the edge, and the streaks are whole periods of a sine
+    bent by a wrapped field, so the roof carries on over the seam."""
+    lo, mid, hi = spec["stops"]
+    cols, rows = spec["seams"], spec["rows"]
+    bw, rh = size / cols, size / rows
+    stagger = [rng.uniform(0, rh) for _ in range(cols)]
+    tones = [rng.random() for _ in range(cols)]
+    cloud = fbm(size, 6, 4, rng)
+    bend = fbm(size, 4, 3, rng)
+    weather = fbm(size, 3, 3, rng)
+    px = bytearray(size * size * 4)
+    seam = max(2.0, size / 96.0)
+    for y in range(size):
+        for x in range(size):
+            i = y * size + x
+            u = (x + bw / 2) % size
+            k = int(u / bw) % cols
+            left = u - k * bw
+            v = clamp(0.5 + (cloud[i] - 0.5) * 0.9 + (tones[k] - 0.5) * 0.3)
+            rgb = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+            # Streaks: three whole periods across a bay, so they repeat with it.
+            st = 0.5 + 0.5 * math.sin(2 * math.pi * (x * cols * 3 / size + (bend[i] - 0.5) * 1.6))
+            near = 1.0 - min(left, bw - left) / (bw / 2)
+            g = clamp((weather[i] - 0.32) * 2.2) * (0.35 + 0.65 * max(st ** 3, near ** 2))
+            rgb = mix_rgb(rgb, mix_rgb(spec["verdigris_dark"], spec["verdigris"], cloud[i]), min(0.85, g))
+            # The cross-joint: a lap where one sheet ends and the next begins.
+            r = (y + stagger[k]) % rh
+            if r < 1.4:
+                rgb = _shade(rgb, -0.3)
+            elif r < 3.0:
+                rgb = _shade(rgb, 0.12)
+            if left < seam:
+                rgb = _shade(mix_rgb(rgb, spec["verdigris"], 0.25), 0.22)
+            elif bw - left < seam * 1.4:
+                rgb = _shade(rgb, -0.32)
+            _put(px, i, rgb)
+    return px
+
+
+def _floorcloth(spec, size, rng):
+    """A painted floorcloth: canvas laid on the boards and painted in a
+    lattice of lozenges, dark and light by turns, each light one with a
+    dot at its heart, the lattice lined out in red; the paint fine-crazed
+    with age and worn back to the canvas where feet have gone most. The
+    lattice is laid along the diagonals in a whole number of lozenges, so it
+    meets itself at every edge; the crazing and the wear are wrapped fields."""
+    lo, mid, hi = spec["stops"]
+    n = spec["lozenges"]
+    craze = ridged(size, 9, 3, rng)
+    cloud = fbm(size, 6, 4, rng)
+    wear = fbm(size, 3, 4, rng)
+    px = bytearray(size * size * 4)
+    half = size / n / 2.0
+    for y in range(size):
+        for x in range(size):
+            i = y * size + x
+            a = (x + y) * n / size
+            b = (x - y) * n / size
+            fa, fb = a - math.floor(a), b - math.floor(b)
+            dark = (int(math.floor(a)) + int(math.floor(b))) % 2 == 0
+            v = clamp(0.5 + (cloud[i] - 0.5) * 0.8)
+            if dark:
+                rgb = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+            else:
+                rgb = _shade(spec["light"], (v - 0.5) * 0.2)
+                # The dot at the heart of each light lozenge.
+                if abs(fa - 0.5) + abs(fb - 0.5) < 0.12:
+                    rgb = spec["line"]
+            # Distance to the nearest lattice line, in pixels.
+            d = min(fa, 1.0 - fa, fb, 1.0 - fb) * half * 1.414
+            if d < 1.1:
+                rgb = spec["line"]
+            elif d < 1.9:
+                rgb = mix_rgb(rgb, spec["line"], 0.4)
+            if craze[i] > 0.965:
+                rgb = _shade(rgb, -0.14)
+            w = clamp((wear[i] - 0.64) * 3.0)
+            if w > 0:
+                rgb = mix_rgb(rgb, spec["canvas"], w * 0.5)
+            _put(px, i, rgb)
+    return px
+
+
 PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava": _lava,
             "brick": _brick, "carpet": _carpet, "marble": _marble,
             "ashlar": _ashlar, "straw": _straw, "ice": _ice,
@@ -3867,7 +4014,8 @@ PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava
             "orchard": _orchard, "ruts": _ruts, "duckweed": _duckweed,
             "trodden": _trodden, "sawdust": _sawdust, "lavender": _lavender,
             "shakes": _shakes, "glasshouse": _glasshouse, "tanbark": _tanbark,
-            "lapis": _lapis, "runeflags": _runeflags, "blight": _blight}
+            "lapis": _lapis, "runeflags": _runeflags, "blight": _blight,
+            "bilge": _bilge, "copperroof": _copperroof, "floorcloth": _floorcloth}
 
 
 def render(name, size, seed):

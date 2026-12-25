@@ -5,7 +5,7 @@
 import { assetsOfKind, groupNames, library, warm } from './assets.js';
 import { app, activeLayer, emit, markDirty, on, saveSettings, scheduleAutosave,
          setActiveLayer, setToolSetting } from './app.js';
-import { DIAGONAL_RULES, DIFFICULT_MARKS, LAYER_KINDS, NOTE_DEFAULTS, OBJECT_NOUNS, ROAD_COST_MIN, ROAD_KINDS, TERRAIN_COST_MAX, TERRAIN_COST_MIN, daysText, gridLayer, gridStepPx, groupOf, kindOf, layerGM, layerVisible, makeLayer, membersOf, roadHexes, travelPerDay } from './doc.js';
+import { DIAGONAL_RULES, DIFFICULT_MARKS, HEIGHT_LIMIT, LAYER_KINDS, NOTE_DEFAULTS, OBJECT_NOUNS, ROAD_COST_MIN, ROAD_KINDS, TERRAIN_COST_MAX, TERRAIN_COST_MIN, daysText, gridLayer, gridStepPx, groupOf, kindOf, layerGM, layerVisible, makeLayer, membersOf, roadHexes, travelPerDay } from './doc.js';
 import * as hex from './hex.js';
 import { hexGrid, isHexFill } from './hexpaint.js';
 import { clearHistory, history, jumpTo, pushEntry, timeline } from './history.js';
@@ -575,7 +575,8 @@ function moveLayer(fromId, toId) {
  *  them: composited alone, the screen kept the old shadows and a reload drew
  *  the new ones. Only a moved walls layer can change which is first. */
 function restacked(moved) {
-  if (moved.some((l) => l.kind === 'walls')) R.relightAll();
+  // So can moving a heights layer past another: the upper one's heights win.
+  if (moved.some((l) => l.kind === 'walls' || l.kind === 'elevation')) R.relightAll();
   R.compositeAll(); R.requestDraw(); markDirty(); scheduleAutosave(); renderLayers();
 }
 
@@ -728,11 +729,27 @@ function renderLayerProps() {
       (v) => { layer.numbers = v; redraw(); }));
     root.appendChild(field({ type: 'color', label: 'Ledges', value: layer.color || R.ELEVATION_DEFAULTS.color, commit: true },
       (v) => { layer.color = v; redraw(); }));
+    // Not an undo step, like every other setting in this panel; the toggle
+    // rebuilds the panel so the height box appears and goes with it.
+    root.appendChild(field({ type: 'toggle', label: 'Raised squares stop the light', value: layer.blocks === true },
+      (v) => { layer.blocks = v; redraw(); renderLayerProps(); }));
+    if (layer.blocks === true) {
+      const unit = (app.doc.scale && app.doc.scale.unit) || 'ft';
+      root.appendChild(field({ type: 'number', label: `Stops a light from this high above it (${unit})`, min: 0.5, max: HEIGHT_LIMIT, step: 0.5,
+        value: Number(layer.blockAt) || R.HEIGHT_SHADOW_DEFAULT }, (v) => {
+        // A number box passes on whatever was typed. Kept to a hundredth, as
+        // the heights are, so a metric map can ask for a metre and a half.
+        const n = Math.round(Number(v) * 100) / 100;
+        if (!Number.isFinite(n) || n <= 0) return;
+        layer.blockAt = Math.min(HEIGHT_LIMIT, n); redraw();
+      }));
+    }
     const n = layer.ops.length;
     const g = gridLayer(app.doc);
     root.appendChild(el('p', { class: 'empty', text: !g || g.type !== 'square'
       ? 'Heights follow a square grid; this map has none, so they are not drawn or measured.'
       : n ? `${n} square${n === 1 ? '' : 's'} above or below the ground. The Height tool sets and clears them; the Measure tool says how far a route climbs and drops.`
+        + (layer.blocks === true ? ' A light is shut out of any square standing that high above its own, and from behind it; a light on a ledge shines down off it.' : '')
         : 'All at ground level so far. The Height tool raises and sinks squares.' }));
   }
   if (layer.kind === 'notes') {
@@ -950,7 +967,8 @@ export function insertLayer(layer) {
   // vignette or the grid is a pin you have to squint at.
   const at = layer.kind === 'notes' || above < 0 ? app.doc.layers.length : above;
   app.doc.layers.splice(at, 0, layer);
-  R.rebuildLayer(layer);
+  // A grid brings the heights back with it, and their shadows: invalidate.
+  if (layer.kind === 'grid') R.invalidate(layer); else R.rebuildLayer(layer);
   R.compositeAll(); R.requestDraw();
   setActiveLayer(layer.id);
   markDirty(); scheduleAutosave();

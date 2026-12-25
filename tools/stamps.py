@@ -7407,6 +7407,299 @@ def specimen_jars(rng):
     return _svg(w, h, "".join(parts))
 
 
+# ---------------------------------------------------------------------- cabin
+#
+# Below decks from above at battle scale: a hammock slung between beams, the
+# master's chart table, a sea chest, a box bunk, the locker under the stern
+# windows, the binnacle, a mess table with its fiddles up, and the chain pump
+# that keeps the bilge down. Added 2026-12-25 (art version 27).
+
+CANVAS_SLUNG = "#d8ccae"
+SEA_PAINT = ["#2f4e6a", "#6a2f2a", "#3f5a3a", "#5a4a6a", "#2a2a2a"]
+CHART = "#e8dcb8"
+CHART_SEA = "#c6d6cc"
+
+
+def _becket(cx, cy, rx, ry, rotate=0.0):
+    """A rope handle: a loop of hemp seen from above, lit on one shoulder."""
+    t = ' transform="rotate(%.1f %.1f %.1f)"' % (rotate, cx, cy) if rotate else ""
+    return ('<ellipse cx="%.1f" cy="%.1f" rx="%.1f" ry="%.1f" stroke="%s" stroke-width="3.4"%s/>'
+            '<ellipse cx="%.1f" cy="%.1f" rx="%.1f" ry="%.1f" stroke="%s" stroke-width="2.2"%s/>'
+            % (cx, cy, rx, ry, HEMP_DARK, t, cx, cy, rx, ry, HEMP, t))
+
+
+def hammock(rng):
+    w, h = 56, 156
+    cloth = rng.choice((CANVAS_SLUNG, "#cbbf9c", "#ddd3ba"))
+    parts = ['<path d="M28,24 Q52,78 30,134 Q6,78 28,24 Z" fill="%s" opacity="0.22" transform="translate(4 5)"/>' % SHADOW]
+    # The clews: a fan of lines from each end of the canvas to its ring.
+    for y0, y1, ring in ((22, 8, 5), (134, 148, 151)):
+        for k in range(7):
+            x = 14 + k * 28 / 6
+            parts.append('<line x1="%.1f" y1="%d" x2="28" y2="%d" stroke="%s" stroke-width="0.8"/>' % (x, y0, y1, HEMP_DARK))
+        parts.append('<circle cx="28" cy="%d" r="3.6" stroke="%s" stroke-width="1.8"/>' % (ring, IRON))
+    # The canvas, slung: narrow at the ends, belly in the middle, the side
+    # nearer the light paler, and the seam of the bolt down its length.
+    parts.append('<path d="M14,22 Q4,78 14,134 L42,134 Q52,78 42,22 Z" fill="%s" stroke="%s" stroke-width="1.3"/>' % (cloth, INK))
+    parts.append('<path d="M18,26 Q12,78 18,130" stroke="%s" stroke-width="2.4" opacity="0.6"/>' % _shade_hex(cloth, 0.12))
+    parts.append('<path d="M38,26 Q46,78 38,130" stroke="%s" stroke-width="3" opacity="0.5"/>' % _shade_hex(cloth, -0.25))
+    parts.append('<line x1="28" y1="24" x2="28" y2="132" stroke="%s" stroke-width="0.6" opacity="0.5" stroke-dasharray="2 2"/>' % INK_SOFT)
+    # A blanket, and sometimes the sailor's ditty bag left in it.
+    if rng.random() < 0.7:
+        by = rng.uniform(70, 92)
+        parts.append('<path d="M11,%.1f Q28,%.1f 45,%.1f L44,%.1f Q28,%.1f 12,%.1f Z" fill="%s" stroke="%s" stroke-width="1"/>'
+                     % (by, by - 4, by, by + 34, by + 38, by + 34, rng.choice(CLOTHS), INK))
+    if rng.random() < 0.5:
+        parts.append('<ellipse cx="%.1f" cy="%.1f" rx="6" ry="8" fill="%s" stroke="%s" stroke-width="0.9"/>' % (rng.uniform(22, 34), rng.uniform(36, 52), CANVAS, INK))
+        parts.append('<path d="M%s" stroke="%s" stroke-width="0.8"/>' % ("26,40 q2,-3 4,0", HEMP_DARK))
+    return _svg(w, h, "".join(parts))
+
+
+def chart_table(rng):
+    w, h = 132, 88
+    body, light, dark = _wood(rng)
+    parts = ['<rect x="6" y="7" width="128" height="83" fill="%s" opacity="0.24"/>' % SHADOW,
+             '<rect x="2" y="2" width="126" height="82" rx="2" fill="%s" stroke="%s" stroke-width="1.4"/>' % (body, INK),
+             _boards(2, 2, 126, 82, 5, True, dark, 0.4),
+             # The fiddle round the edge, so nothing slides off in a sea.
+             '<rect x="4.5" y="4.5" width="121" height="77" rx="1.5" stroke="%s" stroke-width="2.2"/>' % dark]
+    # The chart: a sea, a coast, soundings and the rhumb lines from a rose.
+    cx, cy = rng.uniform(14, 20), rng.uniform(12, 16)
+    cw, ch = 92, 58
+    parts.append('<rect x="%.1f" y="%.1f" width="%d" height="%d" fill="%s" stroke="%s" stroke-width="0.9"/>' % (cx, cy, cw, ch, CHART_SEA, INK))
+    coast = [(cx, cy + rng.uniform(8, 20))]
+    x = cx
+    while x < cx + cw - 8:
+        x += rng.uniform(6, 12)
+        coast.append((min(x, cx + cw), cy + rng.uniform(6, 26)))
+    coast.append((cx + cw, cy))
+    coast.append((cx, cy))
+    parts.append('<polygon points="%s" fill="%s" stroke="%s" stroke-width="0.9"/>' % (_pts(coast), CHART, INK))
+    rx, ry = cx + rng.uniform(40, 60), cy + rng.uniform(36, 46)
+    # Clipped to the chart: a rhumb line is ink on the paper, not the table.
+    cid = "c%d" % rng.randrange(100000)
+    rays = []
+    for k in range(8):
+        a = k * math.pi / 8
+        rays.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f"/>'
+                    % (rx - math.cos(a) * 60, ry - math.sin(a) * 60, rx + math.cos(a) * 60, ry + math.sin(a) * 60))
+    parts.append('<clipPath id="%s"><rect x="%.1f" y="%.1f" width="%d" height="%d"/></clipPath>' % (cid, cx, cy, cw, ch))
+    parts.append('<g clip-path="url(#%s)" stroke="%s" stroke-width="0.4" opacity="0.6">%s</g>' % (cid, INK_SOFT, "".join(rays)))
+    parts.append('<circle cx="%.1f" cy="%.1f" r="6" fill="%s" stroke="%s" stroke-width="0.7"/>' % (rx, ry, CHART, INK))
+    parts.append('<path d="M%.1f,%.1f l2,6 l-2,-1.5 l-2,1.5 Z" fill="%s"/>' % (rx, ry - 6, "#9c2a24"))
+    for _ in range(rng.randint(6, 10)):
+        parts.append('<circle cx="%.1f" cy="%.1f" r="0.6" fill="%s"/>' % (rng.uniform(cx + 4, cx + cw - 4), rng.uniform(cy + 30, cy + ch - 4), INK))
+    # The track pricked off so far, a pencil line and a cross at the noon fix.
+    tx, ty = cx + 8, cy + ch - 8
+    for _ in range(3):
+        nx, ny = tx + rng.uniform(14, 22), ty - rng.uniform(4, 10)
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.6"/>' % (tx, ty, nx, ny, INK))
+        tx, ty = nx, ny
+    parts.append('<path d="M%.1f,%.1f l3,3 M%.1f,%.1f l-3,3" stroke="%s" stroke-width="0.7"/>' % (tx - 1.5, ty - 1.5, tx + 1.5, ty - 1.5, INK))
+    # Lead weights on the corners, the parallel rule and the dividers.
+    for wx, wy in ((cx, cy), (cx + cw, cy), (cx, cy + ch), (cx + cw, cy + ch)):
+        parts.append('<circle cx="%.1f" cy="%.1f" r="3.2" fill="%s" stroke="%s" stroke-width="0.8"/>' % (wx, wy, STONE_DARK, INK))
+    ra = rng.uniform(-0.5, 0.5)
+    parts.append('<g transform="rotate(%.1f %.1f %.1f)">' % (math.degrees(ra), cx + 50, cy + 30)
+                 + '<rect x="%.1f" y="%.1f" width="46" height="5" fill="%s" stroke="%s" stroke-width="0.7"/>' % (cx + 27, cy + 26, light, INK)
+                 + '<rect x="%.1f" y="%.1f" width="46" height="5" fill="%s" stroke="%s" stroke-width="0.7"/>' % (cx + 27, cy + 33, light, INK)
+                 + '<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1"/>' % (cx + 37, cy + 30, cx + 39, cy + 34, BRASS)
+                 + '<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1"/>' % (cx + 63, cy + 30, cx + 61, cy + 34, BRASS)
+                 + '</g>')
+    px, py = cx + rng.uniform(66, 80), cy + rng.uniform(8, 18)
+    da = rng.uniform(0.3, 1.2)
+    for s in (-1, 1):
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.3"/>'
+                     % (px, py, px + math.cos(da + s * 0.22) * 18, py + math.sin(da + s * 0.22) * 18, BRASS))
+    parts.append('<circle cx="%.1f" cy="%.1f" r="1.8" fill="%s" stroke="%s" stroke-width="0.6"/>' % (px, py, BRASS_LIGHT, INK))
+    # The lamp in its gimbal on the far side.
+    lx, ly = 118, rng.uniform(18, 70)
+    parts.append('<circle cx="%.1f" cy="%.1f" r="12" fill="%s" opacity="0.3"/>' % (lx, ly, LAMPLIGHT))
+    parts.append('<circle cx="%.1f" cy="%.1f" r="5.5" stroke="%s" stroke-width="1.2"/>' % (lx, ly, BRASS))
+    parts.append('<circle cx="%.1f" cy="%.1f" r="3.4" fill="%s" stroke="%s" stroke-width="0.7"/>' % (lx, ly, GLASS_LIGHT, INK))
+    parts.append('<circle cx="%.1f" cy="%.1f" r="1.4" fill="%s"/>' % (lx, ly, FLAME))
+    return _svg(w, h, "".join(parts))
+
+
+def sea_chest(rng):
+    w, h = 76, 46
+    paint = rng.choice(SEA_PAINT)
+    parts = ['<rect x="8" y="5" width="66" height="42" fill="%s" opacity="0.24"/>' % SHADOW]
+    # The beckets first, so the chest sits over where they are seized on.
+    parts.append(_becket(7, 22, 6, 8))
+    parts.append(_becket(w - 7, 22, 6, 8))
+    # Narrower at the lid than at the foot, as a sea chest is built, so it
+    # will not tip in a seaway: from above the sides show as a sliver.
+    parts.append('<rect x="8" y="2" width="60" height="40" rx="1.5" fill="%s" stroke="%s" stroke-width="1.4"/>' % (_shade_hex(paint, -0.25), INK))
+    parts.append('<rect x="11" y="4" width="54" height="35" rx="1.5" fill="%s" stroke="%s" stroke-width="1.1"/>' % (paint, INK))
+    parts.append('<rect x="14" y="7" width="48" height="29" stroke="%s" stroke-width="0.9" opacity="0.55"/>' % _shade_hex(paint, 0.25))
+    # A painted device on the lid: a star, an anchor or a ship's name.
+    kind = rng.randrange(3)
+    mx, my = 38, 21.5
+    if kind == 0:
+        pts = []
+        for k in range(10):
+            a = -math.pi / 2 + k * math.pi / 5
+            r = 7 if k % 2 == 0 else 3
+            pts.append((mx + math.cos(a) * r, my + math.sin(a) * r))
+        parts.append('<polygon points="%s" fill="%s" stroke="%s" stroke-width="0.6"/>' % (_pts(pts), GILT, INK))
+    elif kind == 1:
+        parts.append('<path d="M%.1f,%.1f v12 M%.1f,%.1f h8 M%.1f,%.1f q6,4 12,0" stroke="%s" stroke-width="1.6"/>'
+                     % (mx, my - 7, mx - 4, my - 4, mx - 6, my + 3, GILT))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="1.8" stroke="%s" stroke-width="1"/>' % (mx, my - 8.6, GILT))
+    else:
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2" stroke-dasharray="3 1.4"/>' % (mx - 14, my, mx + 14, my, GILT))
+    for bx in (11, w - 14):
+        parts.append('<rect x="%d" y="4" width="3" height="35" fill="%s" opacity="0.8"/>' % (bx, IRON))
+    parts.append('<rect x="%.1f" y="35" width="8" height="6" rx="1" fill="%s" stroke="%s" stroke-width="0.8"/>' % (mx - 4, BRASS, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def box_bunk(rng):
+    w, h = 80, 146
+    body, light, dark = _wood(rng)
+    cloth = rng.choice(CLOTHS)
+    parts = ['<rect x="6" y="6" width="76" height="142" fill="%s" opacity="0.24"/>' % SHADOW,
+             # The box built against the ship's side, thick-framed.
+             '<rect x="2" y="2" width="74" height="140" rx="2" fill="%s" stroke="%s" stroke-width="1.4"/>' % (body, INK),
+             '<rect x="8" y="8" width="62" height="128" fill="%s" stroke="%s" stroke-width="1"/>' % (FILL_LIGHT, INK),
+             '<rect x="14" y="12" width="50" height="18" rx="7" fill="#f6efe0" stroke="%s" stroke-width="1"/>' % INK]
+    fold = rng.uniform(48, 62)
+    parts.append('<rect x="9" y="%.1f" width="60" height="%.1f" fill="%s" stroke="%s" stroke-width="1"/>' % (fold, 135 - fold, cloth, INK))
+    parts.append('<rect x="9" y="%.1f" width="60" height="5" fill="%s" stroke="%s" stroke-width="0.8"/>' % (fold - 5, FILL_LIGHT, INK))
+    # The lee-board along the open side, to keep the sleeper in when she rolls.
+    parts.append('<rect x="66" y="14" width="10" height="116" rx="1.5" fill="%s" stroke="%s" stroke-width="1.2"/>' % (light, INK))
+    parts.append('<line x1="68" y1="18" x2="68" y2="126" stroke="%s" stroke-width="0.8" opacity="0.6"/>' % dark)
+    # A curtain drawn back to the foot, in folds.
+    if rng.random() < 0.65:
+        cc = rng.choice(CLOTHS)
+        for k in range(4):
+            parts.append('<rect x="%d" y="%d" width="6" height="9" rx="2" fill="%s" stroke="%s" stroke-width="0.7"/>' % (8 + k * 15, 132, _shade_hex(cc, -0.1 * (k % 2)), INK))
+    return _svg(w, h, "".join(parts))
+
+
+def stern_locker(rng):
+    w, h = 210, 62
+    body, light, dark = _wood(rng)
+    cushion = rng.choice(CLOTHS)
+    panes = rng.choice((5, 6, 7))
+    parts = ['<rect x="6" y="6" width="206" height="58" fill="%s" opacity="0.22"/>' % SHADOW]
+    # The stern windows along the top: the transom curves, so the sill does.
+    parts.append('<path d="M2,2 Q105,-4 208,2 L208,20 Q105,14 2,20 Z" fill="%s" stroke="%s" stroke-width="1.4"/>' % (dark, INK))
+    for k in range(panes):
+        x0 = 8 + k * (194 / panes)
+        pw = 194 / panes - 5
+        sag = 3 * (1 - ((x0 + pw / 2 - 105) / 105) ** 2)
+        parts.append('<rect x="%.1f" y="%.1f" width="%.1f" height="9" fill="%s" stroke="%s" stroke-width="0.8"/>' % (x0, 6 - sag, pw, GLASS, INK))
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.7"/>' % (x0 + pw / 2, 6 - sag, x0 + pw / 2, 15 - sag, INK))
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.4" opacity="0.8"/>' % (x0 + 2, 8 - sag, x0 + pw / 2 - 2, 8 - sag, GLASS_LIGHT))
+    # The locker beneath: a long seat with hinged lids, cushions along it.
+    parts.append('<path d="M2,18 Q105,12 208,18 L206,58 L4,58 Z" fill="%s" stroke="%s" stroke-width="1.4"/>' % (body, INK))
+    lids = rng.choice((3, 4))
+    for k in range(1, lids):
+        x = 4 + k * 202 / lids
+        parts.append('<line x1="%.1f" y1="17" x2="%.1f" y2="58" stroke="%s" stroke-width="1"/>' % (x, x, dark))
+    for k in range(lids):
+        x = 4 + (k + 0.5) * 202 / lids
+        parts.append('<rect x="%.1f" y="22" width="%.1f" height="28" rx="6" fill="%s" stroke="%s" stroke-width="1"/>' % (x - 202 / lids / 2 + 4, 202 / lids - 8, cushion, INK))
+        parts.append('<circle cx="%.1f" cy="36" r="1.2" fill="%s"/>' % (x, _shade_hex(cushion, -0.4)))
+        parts.append('<rect x="%.1f" y="53" width="8" height="3" fill="%s"/>' % (x - 4, BRASS))
+    if rng.random() < 0.5:
+        parts.append(_book(rng.uniform(30, 150), 26, 22, 14, rng.choice(VELVET)))
+    return _svg(w, h, "".join(parts))
+
+
+def binnacle(rng):
+    w = h = 58
+    c = 29
+    body, light, dark = _wood(rng)
+    parts = ['<circle cx="%d" cy="%d" r="22" fill="%s" opacity="0.25"/>' % (c + 3, c + 4, SHADOW)]
+    # The post: an eight-sided pillar of wood, then the brass hood over the
+    # bowl with a window cut in it, and the compass card showing through.
+    octo = [(c + math.cos(k * math.pi / 4 + math.pi / 8) * 21, c + math.sin(k * math.pi / 4 + math.pi / 8) * 21) for k in range(8)]
+    parts.append('<polygon points="%s" fill="%s" stroke="%s" stroke-width="1.4"/>' % (_pts(octo), body, INK))
+    # The quadrantal spheres either side, iron or painted red and green.
+    paint = rng.random() < 0.35
+    for s in (-1, 1):
+        col = (("#9c2a24" if s < 0 else "#2f6a3a") if paint else IRON)
+        parts.append('<line x1="%d" y1="%d" x2="%d" y2="%d" stroke="%s" stroke-width="2"/>' % (c + s * 14, c, c + s * 22, c, dark))
+        parts.append('<circle cx="%d" cy="%d" r="5.5" fill="%s" stroke="%s" stroke-width="1"/>' % (c + s * 23, c, col, INK))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="1.6" fill="%s" opacity="0.7"/>' % (c + s * 23 - 1.8, c - 1.8, STEEL_LIGHT))
+    parts.append('<circle cx="%d" cy="%d" r="15" fill="%s" stroke="%s" stroke-width="1.3"/>' % (c, c, BRASS, INK))
+    parts.append('<path d="M%d,%d A15,15 0 0 1 %d,%d" stroke="%s" stroke-width="2" opacity="0.8"/>' % (c - 13, c - 7, c - 3, c - 14.5, BRASS_LIGHT))
+    parts.append('<circle cx="%d" cy="%d" r="10" fill="%s" stroke="%s" stroke-width="1"/>' % (c, c, PAPER, INK))
+    turn = rng.uniform(0, 2 * math.pi)
+    for k in range(8):
+        a = turn + k * math.pi / 4
+        r = 9 if k % 2 == 0 else 6
+        parts.append('<line x1="%d" y1="%d" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="%.1f"/>' % (c, c, c + math.cos(a) * r, c + math.sin(a) * r, INK, 0.9 if k % 2 == 0 else 0.5))
+    parts.append('<path d="M%.1f,%.1f l-2,3 l4,0 Z" fill="%s"/>' % (c + math.cos(turn) * 9, c + math.sin(turn) * 9 - 1.5, "#9c2a24"))
+    parts.append('<circle cx="%d" cy="%d" r="1.6" fill="%s"/>' % (c, c, BRASS))
+    parts.append('<circle cx="%d" cy="%d" r="10" fill="%s" opacity="0.25"/>' % (c, c, GLASS_LIGHT))
+    return _svg(w, h, "".join(parts))
+
+
+def mess_table(rng):
+    w, h = 160, 112
+    body, light, dark = _wood(rng)
+    parts = ['<rect x="6" y="8" width="156" height="106" fill="%s" opacity="0.2"/>' % SHADOW]
+    # The benches either side, then the table hung between them.
+    for by in (2, 92):
+        parts.append('<rect x="6" y="%d" width="148" height="16" rx="2" fill="%s" stroke="%s" stroke-width="1.2"/>' % (by, dark, INK))
+        parts.append('<line x1="8" y1="%d" x2="152" y2="%d" stroke="%s" stroke-width="1" opacity="0.6"/>' % (by + 3, by + 3, light))
+    parts.append('<rect x="2" y="22" width="156" height="66" rx="2" fill="%s" stroke="%s" stroke-width="1.4"/>' % (body, INK))
+    parts.append(_boards(2, 22, 156, 66, 4, True, dark, 0.4))
+    # The fiddles: battens across the top making a berth for every man's
+    # kid and mug, so they stay put when she heels.
+    places = rng.choice((4, 5))
+    step = 152 / places
+    parts.append('<line x1="4" y1="55" x2="156" y2="55" stroke="%s" stroke-width="2.4"/>' % light)
+    for k in range(1, places):
+        x = 4 + k * step
+        parts.append('<line x1="%.1f" y1="24" x2="%.1f" y2="86" stroke="%s" stroke-width="2.4"/>' % (x, x, light))
+    for row, y in ((0, 38), (1, 71)):
+        for k in range(places):
+            if rng.random() < 0.18:
+                continue
+            x = 4 + (k + 0.5) * step
+            parts.append('<circle cx="%.1f" cy="%.1f" r="9" fill="%s" stroke="%s" stroke-width="0.9"/>' % (x - 4, y, rng.choice((STEEL, PAPER, CLAY_LIGHT)), INK))
+            if rng.random() < 0.7:
+                parts.append('<circle cx="%.1f" cy="%.1f" r="5" fill="%s" opacity="0.8"/>' % (x - 4, y, rng.choice((CRUST, MEAT, SOIL))))
+            parts.append('<circle cx="%.1f" cy="%.1f" r="4.2" fill="%s" stroke="%s" stroke-width="0.8"/>' % (x + 10, y + (6 if row == 0 else -6), rng.choice((STEEL_LIGHT, CLAY, WOOD_LIGHT)), INK))
+            parts.append('<circle cx="%.1f" cy="%.1f" r="2.6" fill="%s"/>' % (x + 10, y + (6 if row == 0 else -6), rng.choice(("#6a4a2a", "#c9a24a", "#3a2a1a"))))
+    return _svg(w, h, "".join(parts))
+
+
+def chain_pump(rng):
+    w, h = 96, 78
+    body, light, dark = _wood(rng)
+    parts = ['<rect x="12" y="14" width="80" height="60" fill="%s" opacity="0.22"/>' % SHADOW]
+    # The dale: the trough that carries what is pumped up across the deck to
+    # the scupper, with the dark of bilge water in it.
+    parts.append('<rect x="2" y="50" width="92" height="12" rx="1.5" fill="%s" stroke="%s" stroke-width="1.2"/>' % (dark, INK))
+    parts.append('<rect x="5" y="53" width="86" height="6" fill="%s"/>' % ("#3b3c26"))
+    parts.append('<line x1="8" y1="55" x2="%d" y2="55" stroke="%s" stroke-width="0.8" opacity="0.6"/>' % (rng.randint(40, 80), "#7a7a54"))
+    # The case: two square trunks with the chain running up one and down the
+    # other over the sprocket wheel between them.
+    for x in (22, 56):
+        parts.append('<rect x="%d" y="18" width="18" height="34" rx="1.5" fill="%s" stroke="%s" stroke-width="1.3"/>' % (x, body, INK))
+        parts.append('<rect x="%d" y="22" width="10" height="10" fill="%s" stroke="%s" stroke-width="0.8"/>' % (x + 4, "#2a2a1e", INK))
+    parts.append('<rect x="40" y="16" width="16" height="30" fill="%s" stroke="%s" stroke-width="1.1"/>' % (light, INK))
+    teeth = 10
+    for k in range(teeth):
+        a = k * 2 * math.pi / teeth
+        parts.append('<line x1="48" y1="31" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.6"/>' % (48 + math.cos(a) * 7, 31 + math.sin(a) * 7, IRON))
+    parts.append('<circle cx="48" cy="31" r="5" fill="%s" stroke="%s" stroke-width="0.9"/>' % (IRON, INK))
+    # The axle across, and a crank at each end for the hands at the pump.
+    parts.append('<line x1="8" y1="31" x2="88" y2="31" stroke="%s" stroke-width="3.2"/>' % IRON)
+    for x, s in ((8, -1), (88, 1)):
+        a = rng.uniform(-1.2, 1.2)
+        ex, ey = x + s * 2, 31 + math.sin(a) * 14
+        parts.append('<line x1="%d" y1="31" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2.6"/>' % (x, ex, ey, IRON))
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="4.4"/>' % (ex, ey, ex + s * 8, ey, WOOD_LIGHT))
+    return _svg(w, h, "".join(parts))
+
+
 CATALOGUE = [
     ("mountain-peak", "Mountain", "terrain", lambda r: mountain(r, False, 1)),
     ("mountain-range", "Mountain Range", "terrain", lambda r: mountain(r, False, 3)),
@@ -7637,13 +7930,22 @@ CATALOGUE = [
     ("scrying-pool", "Scrying Pool", "arcane", scrying_pool),
     ("telescope", "Telescope", "arcane", telescope),
     ("specimen-jars", "Specimen Jars", "arcane", specimen_jars),
+    ("hammock", "Hammock", "cabin", hammock),
+    ("chart-table", "Chart Table", "cabin", chart_table),
+    ("sea-chest", "Sea Chest", "cabin", sea_chest),
+    ("box-bunk", "Box Bunk", "cabin", box_bunk),
+    ("stern-locker", "Stern Windows and Locker", "cabin", stern_locker),
+    ("binnacle", "Binnacle", "cabin", binnacle),
+    ("mess-table", "Mess Table", "cabin", mess_table),
+    ("chain-pump", "Chain Pump", "cabin", chain_pump),
 ]
 
 # Symbols drawn in three random variants, which the Stamp tool mixes so a
 # scatter of them does not look stencilled.
 VARIED = ("terrain", "flora", "furnishing", "underground", "fittings", "camp", "coast", "farm", "river",
           "town", "workshop", "wilds", "keep", "garden", "harbour", "siege",
-          "road", "graveyard", "mine", "shipyard", "kitchen", "market", "fair", "menagerie", "arcane")
+          "road", "graveyard", "mine", "shipyard", "kitchen", "market", "fair", "menagerie", "arcane",
+          "cabin")
 
 
 def build(seed):

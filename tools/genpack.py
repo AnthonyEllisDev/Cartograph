@@ -70,7 +70,9 @@ PACK_ID = "starter"
 #      for a menagerie
 #  26  2026-12-23: lapis tiles, rune-cut flagstones, blighted ground; eight
 #      symbols for the wizard's study
-ART_VERSION = 26
+#  27  2026-12-25: bilge water, copper roof, painted floorcloth; eight
+#      symbols for a ship's cabin
+ART_VERSION = 27
 
 
 def build(out_dir, seed="v1", size=256, log=print):

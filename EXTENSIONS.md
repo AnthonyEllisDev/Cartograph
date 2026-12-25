@@ -209,7 +209,7 @@ api.registerExporter({
 | `api.layers()` | every layer in the open document |
 | `api.settings()` | the settings bag — put your own keys under your id |
 | `api.events` | `{ on, emit }` — `'document'`, `'layers'`, `'tool'`, `'selection'`, `'library'`, `'dirty'`, `'saved'` |
-| `api.render` | the whole render module: `invalidate`, `relight`, `relightAll`, `forgetLayer`, `compositeAll`, `requestDraw`, `flatten` (which takes `rect: { x, y, w, h }` in map pixels for one piece of the map, and `players: true` for the players' copy), `forPlayers(layer)`, `wallSegments(doc, { players })` (the segments that cast shadows; with `players: true`, none from a walls layer marked GM only), `mapToScreen`, `screenToMap`, `view` |
+| `api.render` | the whole render module: `invalidate`, `relight`, `relightAll`, `forgetLayer`, `compositeAll`, `requestDraw`, `flatten` (which takes `rect: { x, y, w, h }` in map pixels for one piece of the map, and `players: true` for the players' copy), `forPlayers(layer)`, `wallSegments(doc, { players })` (the segments that cast shadows; with `players: true`, none from a walls layer marked GM only), `heightField(doc, { players })` and `heightSegments(field, light)` (the raised ground that stops one light; see *Heights that stop the light*), `mapToScreen`, `screenToMap`, `view` |
 | `api.tools` | `{ TOOLS, clearSelection, currentTool, mirrorSelection, selectObject, selectObjects, selectedObject, selectedObjects, setTool, turnSelection }` |
 | `api.assets` | `{ library, image, imageNow, pattern, warm }` — the texture and stamp library |
 | `api.history` | `{ push, snapshot, restore }` — see below |
@@ -350,6 +350,20 @@ route square by square over them -- the square path when the map counts
 squares, the squares under each leg's line when it measures the straight line
 -- and returns `climb` and `drop`, the total up and down in map units, and
 `climbText`, *climbs 10 ft, drops 5 ft*, or `''` on the level.
+
+**Heights that stop the light.** An `elevation` layer with `blocks: true`
+casts shadows on the lighting: a square stops a light when it stands at least
+the layer's `blockAt` (map units; `api.render.HEIGHT_SHADOW_DEFAULT`, 10, when
+unset) above the square the light is in, and a light down a pit on such a
+layer is walled in by the open ground round it. A layer without `blocks`
+casts nothing, so older maps light as they did. The edges are worked out per
+light: `api.render.heightField(doc, { players })` reads the squares once
+(with `players: true`, none from a GM-only layer) and
+`api.render.heightSegments(field, light)` gives the segments that stop one
+light, `{ a, b }` as `wallSegments` gives them. An extension that changes a
+heights layer calls `api.render.invalidate(layer)`, which relights, as it
+does for walls; `castsShadow(layer)` is true for every heights layer, and for
+the grid while some heights layer stops the light.
 
 `api.map.measureRoute(doc, points)` measures a route through any number of
 points, leg by leg, as the Measure tool does: `{ text, cells, pixels, distance,

@@ -2315,7 +2315,13 @@ function shadowPathLayers(doc, players) {
 /** Whether changing this layer can change a shadow. Every route that edits a
  *  layer and asks "was that the walls?" should be asking this instead. */
 export function castsShadow(layer) {
-  return !!layer && (layer.kind === 'walls' || layer.kind === 'paths');
+  // A heights layer counts whether or not it stops the light just now: turning
+  // that off has to relight as surely as turning it on, and the panel toggle
+  // is not the only route -- a hidden layer, a deleted group, an undo. The
+  // grid counts while heights stop the light, since the squares are the
+  // grid's: deleting it takes every height shadow with it.
+  return !!layer && (layer.kind === 'walls' || layer.kind === 'paths' || layer.kind === 'elevation'
+    || (layer.kind === 'grid' && heightsStopLight(view.doc)));
 }
 
 /* Walls, doors and windows.
@@ -2673,6 +2679,109 @@ export function wallSegments(doc, { players = false } = {}) {
   return out;
 }
 
+/* Heights that stop the light.
+ *
+ * Foundry's Elevated Vision and Terrain Height Tools both let raised ground
+ * hide what is behind it, and a map with a dais and a pit but light that
+ * ignores them tells the table something false. Which squares are in the way
+ * depends on where the light stands -- a lamp on a ledge shines down off it, a
+ * lamp at its foot is shut out by it -- so these segments are worked out per
+ * light, unlike the walls, which stop every light alike. A square stops a
+ * light when it stands at least the layer's `blockAt` above the square the
+ * light is in; the light then reaches its edge and no further, top included,
+ * since a light below a ledge cannot see onto it. */
+
+export const HEIGHT_SHADOW_DEFAULT = 10;
+
+/** Every square on a heights layer that may stop the light, with the height
+ *  each stands at. The same reading as elevationSquares -- upper layer wins,
+ *  hidden layers count for nothing -- plus, in the players' copy, nothing
+ *  from a layer the GM keeps to themselves, or its shadow would draw it. A
+ *  square set by a layer that does not stop the light, over one that does,
+ *  does not stop it: the upper layer is the one the map shows. */
+export function heightField(doc, { players = false } = {}) {
+  const target = doc || view.doc;
+  const grid = gridLayer(target);
+  const squares = new Map();
+  if (!grid || grid.type !== 'square') return { grid, squares, any: false };
+  for (const layer of target.layers) {
+    if (layer.kind !== 'elevation' || !layerVisible(target, layer)) continue;
+    if (players && layerGM(target, layer)) continue;
+    const stops = layer.blocks === true;
+    const at = Math.max(0.01, Number(layer.blockAt) || HEIGHT_SHADOW_DEFAULT);
+    for (const op of layer.ops || []) {
+      if (!op || !Number.isInteger(op.col) || !Number.isInteger(op.row)) continue;
+      const h = Number(op.height);
+      if (!Number.isFinite(h) || h === 0) continue;
+      squares.set(op.col + ',' + op.row,
+        { h: Math.max(-HEIGHT_LIMIT, Math.min(HEIGHT_LIMIT, h)), stops, at });
+    }
+  }
+  let any = false;
+  for (const s of squares.values()) if (s.stops) { any = true; break; }
+  return { grid, squares, any };
+}
+
+/** The edges that stop one light: the outline of every square standing high
+ *  enough above the light's own, with runs along one grid line joined so a
+ *  long ledge costs the shadow caster two corners, not one per square. When
+ *  the open ground itself is high enough -- the light is down a pit -- the
+ *  squares that stop it are endless, so the outline is drawn round the few
+ *  that do not instead; it is the same set of edges either way. Only a pit
+ *  on a layer that stops the light is walled in by the ground round it, and
+ *  by that layer's own height: one layer's setting must not shut in the
+ *  lights standing in another's pits. */
+export function heightSegments(field, op) {
+  if (!field || !field.any) return [];
+  const g = field.grid, size = g.size || 64, ox = g.offsetX || 0, oy = g.offsetY || 0;
+  const here = Math.floor((op.x - ox) / size + 1e-6) + ',' + Math.floor((op.y - oy) / size + 1e-6);
+  const own = field.squares.get(here);
+  const base = own ? own.h : 0;
+  const groundStops = !!own && own.stops && 0 - base >= own.at;
+  const stops = (key) => {
+    const s = field.squares.get(key);
+    return s ? s.stops && s.h - base >= s.at : groundStops;
+  };
+  // The finite side of the outline: the squares that stop the light, or,
+  // when the ground does, the squares that do not.
+  const side = [];
+  for (const key of field.squares.keys()) if (stops(key) !== groundStops) side.push(key);
+  if (!side.length) return [];
+  // Unit edges keyed by the grid line they lie on, then joined along it.
+  const rows = new Map(), cols = new Map();
+  const add = (m, line, at) => { if (!m.has(line)) m.set(line, []); m.get(line).push(at); };
+  for (const key of side) {
+    const [c, r] = key.split(',').map(Number);
+    const mine = stops(key);
+    if (stops(c + ',' + (r - 1)) !== mine) add(rows, r, c);
+    if (stops(c + ',' + (r + 1)) !== mine) add(rows, r + 1, c);
+    if (stops((c - 1) + ',' + r) !== mine) add(cols, c, r);
+    if (stops((c + 1) + ',' + r) !== mine) add(cols, c + 1, r);
+  }
+  const out = [];
+  const join = (m, make) => {
+    for (const [line, list] of m) {
+      list.sort((a, b) => a - b);
+      let start = list[0], end = list[0];
+      for (let i = 1; i <= list.length; i++) {
+        if (i < list.length && list[i] === end + 1) { end = list[i]; continue; }
+        out.push(make(line, start, end + 1));
+        if (i < list.length) start = end = list[i];
+      }
+    }
+  };
+  join(rows, (r, c0, c1) => ({ a: { x: ox + c0 * size, y: oy + r * size }, b: { x: ox + c1 * size, y: oy + r * size } }));
+  join(cols, (c, r0, r1) => ({ a: { x: ox + c * size, y: oy + r0 * size }, b: { x: ox + c * size, y: oy + r1 * size } }));
+  return out;
+}
+
+/** Does any visible heights layer stop the light? Asked before relighting on
+ *  a grid change, which moves every square and so every edge. */
+function heightsStopLight(doc) {
+  return !!doc && doc.layers.some((l) => l.kind === 'elevation' && l.blocks === true
+    && (l.ops || []).length && layerVisible(doc, l));
+}
+
 export function lightRadii(op) {
   const bright = Math.max(1, op.bright || 120);
   return { bright, dim: Math.max(bright, op.dim || bright * 2) };
@@ -2687,7 +2796,15 @@ function renderLights(layer, ctx, { players = false } = {}) {
   const doc = view.doc;
   const ambient = layer.ambient != null ? layer.ambient : 0;
   const glow = layer.glow != null ? layer.glow : 0.15;
-  const segs = layer.shadows === false ? [] : wallSegments(doc, { players });
+  const walls = layer.shadows === false ? [] : wallSegments(doc, { players });
+  const field = layer.shadows === false ? null : heightField(doc, { players });
+  // Worked out once a light, since both passes clip to the same shape.
+  const cast = new Map();
+  const segsFor = (op) => {
+    if (!field || !field.any) return walls;
+    if (!cast.has(op)) cast.set(op, walls.concat(heightSegments(field, op)));
+    return cast.get(op);
+  };
 
   if (ambient > 0) {
     ctx.save();
@@ -2704,7 +2821,7 @@ function renderLights(layer, ctx, { players = false } = {}) {
     const k = op.intensity != null ? op.intensity : 1;
     if (k <= 0) continue;
     ctx.save();
-    clipLight(ctx, op, dim, segs);
+    clipLight(ctx, op, dim, segsFor(op));
     ctx.globalCompositeOperation = 'destination-out';
     ctx.fillStyle = falloff(ctx, op, bright, dim, '0,0,0', k);
     ctx.fillRect(op.x - dim, op.y - dim, dim * 2, dim * 2);
@@ -2720,7 +2837,7 @@ function renderLights(layer, ctx, { players = false } = {}) {
       const k = (op.intensity != null ? op.intensity : 1) * glow;
       if (k <= 0) continue;
       ctx.save();
-      clipLight(ctx, op, dim, segs);
+      clipLight(ctx, op, dim, segsFor(op));
       ctx.fillStyle = falloff(ctx, op, bright, dim, rgbTriplet(op.color || '#ffd9a0'), k);
       ctx.fillRect(op.x - dim, op.y - dim, dim * 2, dim * 2);
       ctx.restore();
@@ -4281,6 +4398,8 @@ export function invalidate(layer, box) {
     for (const l of view.doc.layers) if (frameFollowsGrid(l)) { rebuildLayer(l); box = undefined; }
     // Marked squares are kept as squares of the grid, so they go where it goes.
     for (const l of view.doc.layers) if (l.kind === 'difficult' || l.kind === 'elevation') { rebuildLayer(l); box = undefined; }
+    // And so do the shadows the heights cast.
+    if (heightsStopLight(view.doc) && relightAll()) box = undefined;
   }
   if (layer && layer.kind === 'land' && followLand()) box = undefined;
   // A shadow reaches as far as the light that casts it, which is nothing like
@@ -4576,12 +4695,18 @@ function playersLights(layer) {
   const hiddenWalls = walls && layerVisible(view.doc, walls) && layerGM(view.doc, walls);
   const hiddenPaths = view.doc.layers.some((l) => l.kind === 'paths' && layerVisible(view.doc, l)
     && layerGM(view.doc, l) && l.ops.some(pathBlocks));
-  if (layer.shadows === false || !(hiddenWalls || hiddenPaths)) return canvasFor(layer);
+  // Any GM-only heights at all, once some layer stops the light: a pit the
+  // players are not shown still sets the height of a lamp standing in it.
+  const hiddenHeights = heightsStopLight(view.doc) && view.doc.layers.some((l) => l.kind === 'elevation'
+    && (l.ops || []).length && layerVisible(view.doc, l) && layerGM(view.doc, l));
+  if (layer.shadows === false || !(hiddenWalls || hiddenPaths || hiddenHeights)) return canvasFor(layer);
   // The key holds the segments the players' copy is lit against: with the
   // walls left out, the hedges they can see still cast, and moving one has to
-  // miss the cache.
+  // miss the cache. The heights the players see go in whole, since their
+  // edges differ light by light.
+  const field = heightField(view.doc, { players: true });
   const key = JSON.stringify([view.doc.width, view.doc.height, layer,
-    wallSegments(view.doc, { players: true })]);
+    wallSegments(view.doc, { players: true }), field.grid, [...field.squares]]);
   const hit = playersCache.get(layer.id);
   if (hit && hit.key === key) return hit.canvas;
   const c = makeCanvas(view.doc.width, view.doc.height);
