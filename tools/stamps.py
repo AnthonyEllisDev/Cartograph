@@ -7700,6 +7700,364 @@ def chain_pump(rng):
     return _svg(w, h, "".join(parts))
 
 
+# ----------------------------------------------------------------------- hold
+#
+# The galley and the hold beneath it, from above at battle scale: the iron
+# firehearth on its brick bed, the ship's coppers, a tier of casks in their
+# chocks, the water butts lashed against a stanchion, the bins of the bread
+# room, the hen coops kept for the officers' table, a hold stanchion standing
+# on the keelson with its knees, and pigs of iron ballast. Added 2026-12-26
+# (art version 28).
+
+BISCUIT = "#d6b67e"
+BISCUIT_DARK = "#a8844e"
+PIG_IRON = "#57504a"
+RUST = "#8a4e2e"
+
+
+def _cask_lying(cx, cy, wd, ln, body, light, dark):
+    """A cask on its side seen from above: the bilge swelling out between
+    the chimes, and the hoops across it. Returns a list of parts; the bung
+    is left to the caller, so this draws nothing from the random stream."""
+    x0, x1 = cx - wd / 2, cx + wd / 2
+    y0, y1 = cy - ln / 2, cy + ln / 2
+    swell = wd * 0.12
+    out = ['<path d="M%.1f,%.1f Q%.1f,%.1f %.1f,%.1f L%.1f,%.1f Q%.1f,%.1f %.1f,%.1f Z" fill="%s" opacity="0.26" transform="translate(3 4)"/>'
+           % (x0 + swell, y0, x0 - swell, cy, x0 + swell, y1, x1 - swell, y1, x1 + swell, cy, x1 - swell, y0, SHADOW),
+           '<path d="M%.1f,%.1f Q%.1f,%.1f %.1f,%.1f L%.1f,%.1f Q%.1f,%.1f %.1f,%.1f Z" fill="%s" stroke="%s" stroke-width="1.3"/>'
+           % (x0 + swell, y0, x0 - swell, cy, x0 + swell, y1, x1 - swell, y1, x1 + swell, cy, x1 - swell, y0, body, INK)]
+    # The staves run the length of it, and the light catches the one on top.
+    for k in (-0.3, 0.3):
+        out.append('<path d="M%.1f,%.1f Q%.1f,%.1f %.1f,%.1f" stroke="%s" stroke-width="0.8" opacity="0.6"/>'
+                   % (cx + k * wd, y0 + 1, cx + k * wd * 1.25, cy, cx + k * wd, y1 - 1, dark))
+    out.append('<path d="M%.1f,%.1f Q%.1f,%.1f %.1f,%.1f" stroke="%s" stroke-width="%.1f" opacity="0.55"/>'
+               % (cx - wd * 0.12, y0 + 2, cx - wd * 0.14, cy, cx - wd * 0.12, y1 - 2, light, wd * 0.16))
+    for t in (0.07, 0.25, 0.75, 0.93):
+        y = y0 + ln * t
+        bulge = swell * math.sin(math.pi * t) * 2
+        out.append('<path d="M%.1f,%.1f Q%.1f,%.1f %.1f,%.1f" stroke="%s" stroke-width="2.2"/>'
+                   % (x0 + swell - bulge + 0.5, y, cx, y + 2.5, x1 - swell + bulge - 0.5, y, IRON))
+    return out
+
+
+def galley_stove(rng):
+    w, h = 112, 100
+    parts = ['<rect x="7" y="7" width="106" height="94" fill="%s" opacity="0.24"/>' % SHADOW]
+    # The brick bed the hearth stands on, so a fire can be lit in a wooden
+    # ship at all: laid in courses and edged with an iron curb.
+    parts.append('<rect x="2" y="2" width="104" height="92" rx="1.5" fill="%s" stroke="%s" stroke-width="1.4"/>' % (BRICK_OVEN, INK))
+    for k, y in enumerate(range(9, 92, 7)):
+        parts.append('<line x1="3" y1="%d" x2="105" y2="%d" stroke="%s" stroke-width="0.7" opacity="0.6"/>' % (y, y, BRICK_OVEN_DARK))
+        off = 7 if k % 2 else 0
+        for x in range(4 + off, 104, 14):
+            parts.append('<line x1="%d" y1="%d" x2="%d" y2="%d" stroke="%s" stroke-width="0.7" opacity="0.6"/>' % (x, y - 7, x, y, BRICK_OVEN_DARK))
+    parts.append('<rect x="4" y="4" width="100" height="88" stroke="%s" stroke-width="2.2" opacity="0.9"/>' % IRON)
+    # The firehearth itself: an iron box with the coppers let into its top
+    # at the back and the fire at the front, under a hood to the flue.
+    parts.append('<rect x="16" y="10" width="76" height="62" rx="2" fill="%s" stroke="%s" stroke-width="1.4"/>' % (SOOT, INK))
+    parts.append('<rect x="20" y="14" width="68" height="54" rx="1" fill="%s" stroke="%s" stroke-width="0.8"/>' % (IRON, INK))
+    # A hearth's coppers are one oblong boiler under a pair of iron lids,
+    # not the round pans of the coppers that stand on their own.
+    parts.append('<rect x="24" y="22" width="60" height="24" rx="3" fill="%s" stroke="%s" stroke-width="1.1"/>' % (COPPER, INK))
+    parts.append('<line x1="26" y1="24.5" x2="82" y2="24.5" stroke="%s" stroke-width="1.4" opacity="0.8"/>' % COPPER_LIGHT)
+    for x in (27, 55):
+        parts.append('<rect x="%d" y="26" width="26" height="17" rx="1" fill="%s" stroke="%s" stroke-width="0.9"/>' % (x, STEEL, INK))
+        parts.append('<line x1="%d" y1="34.5" x2="%d" y2="34.5" stroke="%s" stroke-width="2.2"/>' % (x + 7, x + 19, IRON))
+    # The flue: a round funnel going up through the deck above.
+    parts.append('<circle cx="54" cy="13" r="7" fill="%s" stroke="%s" stroke-width="1.2"/>' % (SOOT, INK))
+    parts.append('<circle cx="54" cy="13" r="3.8" fill="%s"/>' % COAL)
+    # The fire, glowing through the bars of the grate.
+    parts.append('<rect x="30" y="50" width="48" height="16" fill="%s" stroke="%s" stroke-width="0.9"/>' % (COAL, INK))
+    heat = rng.uniform(0.45, 1.0)
+    for x in range(33, 77, 4):
+        parts.append('<line x1="%d" y1="51" x2="%d" y2="65" stroke="%s" stroke-width="1.6" opacity="%.2f"/>'
+                     % (x, x, rng.choice((COAL_GLOW, EMBER, FLAME)), heat * rng.uniform(0.6, 1.0)))
+    parts.append('<rect x="30" y="50" width="48" height="16" fill="%s" opacity="%.2f"/>' % (FLAME, 0.12 * heat))
+    # The fender rail along the front, and the spit-racks either side.
+    parts.append('<line x1="18" y1="78" x2="90" y2="78" stroke="%s" stroke-width="2.6"/>' % IRON)
+    for x in (18, 90):
+        parts.append('<line x1="%d" y1="68" x2="%d" y2="80" stroke="%s" stroke-width="2.2"/>' % (x, x, IRON))
+    # What is on the go: a kettle on the hob, or a pan, or nothing.
+    kind = rng.randrange(3)
+    if kind == 0:
+        parts.append('<circle cx="86" cy="58" r="7" fill="%s" stroke="%s" stroke-width="1"/>' % (STEEL, INK))
+        parts.append('<line x1="80" y1="58" x2="92" y2="58" stroke="%s" stroke-width="1.6"/>' % IRON)
+        parts.append('<line x1="86" y1="51" x2="94" y2="46" stroke="%s" stroke-width="2"/>' % STEEL)
+    elif kind == 1:
+        parts.append('<circle cx="24" cy="58" r="7.5" fill="%s" stroke="%s" stroke-width="1"/>' % (IRON, INK))
+        parts.append('<circle cx="24" cy="58" r="5" fill="%s"/>' % rng.choice((MEAT, CRUST, "#c9a25a")))
+        parts.append('<line x1="17" y1="58" x2="6" y2="%.1f" stroke="%s" stroke-width="2.4"/>' % (rng.uniform(52, 64), IRON))
+    # A bucket of sand by the fire, the galley's only fire engine.
+    if rng.random() < 0.6:
+        bx = rng.choice((12, 96))
+        parts.append('<circle cx="%d" cy="86" r="6.5" fill="%s" stroke="%s" stroke-width="1"/>' % (bx, LEATHER, INK))
+        parts.append('<circle cx="%d" cy="86" r="4.6" fill="%s"/>' % (bx, SAND))
+    return _svg(w, h, "".join(parts))
+
+
+def ships_coppers(rng):
+    w, h = 120, 76
+    parts = ['<rect x="6" y="7" width="116" height="71" rx="3" fill="%s" opacity="0.24"/>' % SHADOW,
+             # The iron frame the coppers hang in, over the fire below.
+             '<rect x="2" y="2" width="114" height="70" rx="3" fill="%s" stroke="%s" stroke-width="1.4"/>' % (SOOT, INK),
+             '<rect x="5" y="5" width="108" height="64" rx="2" stroke="%s" stroke-width="1.4"/>' % IRON]
+    fills = ("#b8a25a", "#8a7a52", "#c9b48a", MEAT)
+    for k, cx in enumerate((32, 86)):
+        r = 25 if k == 0 else 22
+        parts.append('<circle cx="%d" cy="37" r="%d" fill="%s" stroke="%s" stroke-width="1.4"/>' % (cx, r, COPPER, INK))
+        parts.append('<circle cx="%d" cy="37" r="%d" stroke="%s" stroke-width="1.2" opacity="0.7"/>' % (cx, r - 3, CLAY_DARK))
+        parts.append('<path d="M%.1f,%.1f A%d,%d 0 0 1 %.1f,%.1f" stroke="%s" stroke-width="2" opacity="0.8"/>'
+                     % (cx - r + 1.5, 33, r - 1, r - 1, cx - 4, 37 - r + 1.5, COPPER_LIGHT))
+        # Each one shut under its lid, or open with the burgoo or the pease
+        # or the salt beef in it and the steam coming off.
+        if rng.random() < 0.45:
+            parts.append('<circle cx="%d" cy="37" r="%d" fill="%s" stroke="%s" stroke-width="1"/>' % (cx, r - 4, COPPER_LIGHT, INK))
+            parts.append('<circle cx="%d" cy="37" r="%d" stroke="%s" stroke-width="0.8" opacity="0.6"/>' % (cx, r - 9, CLAY_DARK))
+            parts.append('<rect x="%d" y="35" width="14" height="4" rx="1.5" fill="%s" stroke="%s" stroke-width="0.8"/>' % (cx - 7, IRON, INK))
+        else:
+            parts.append('<circle cx="%d" cy="37" r="%d" fill="%s" stroke="%s" stroke-width="0.8"/>' % (cx, r - 4, rng.choice(fills), INK_SOFT))
+            for _ in range(rng.randint(3, 6)):
+                a, d = rng.uniform(0, 2 * math.pi), rng.uniform(0, r - 9)
+                parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.7"/>'
+                             % (cx + math.cos(a) * d, 37 + math.sin(a) * d, rng.uniform(1.5, 3.2), rng.choice((FAT, MEAT_LIGHT, "#e8d8a0"))))
+            for _ in range(2):
+                sx = cx + rng.uniform(-8, 8)
+                parts.append('<path d="M%.1f,%.1f q4,-5 0,-10 q-4,-5 0,-10" stroke="%s" stroke-width="2.4" opacity="0.45"/>' % (sx, 42, STEAM))
+    # The cocks at the front to draw off, and a ladle left across the frame.
+    for cx in (32, 86):
+        parts.append('<rect x="%d" y="64" width="6" height="8" rx="1" fill="%s" stroke="%s" stroke-width="0.8"/>' % (cx - 3, BRASS, INK))
+    if rng.random() < 0.7:
+        a = rng.uniform(-0.4, 0.4)
+        x0, y0 = 59, 8
+        x1, y1 = x0 + math.sin(a) * 50, y0 + math.cos(a) * 50
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2.4"/>' % (x0, y0, x1, y1, STEEL_LIGHT))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="5" fill="%s" stroke="%s" stroke-width="0.9"/>' % (x1, y1, STEEL, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def cask_tier(rng):
+    w, h = 150, 104
+    parts = []
+    # The chocks: two timbers across the floor with a hollow cut for each
+    # cask, so the tier cannot roll when she does.
+    body, light, dark = _wood(rng)
+    for y in (22, 78):
+        parts.append(_beam(2, y, 146, y, 9, dark))
+        parts.append('<line x1="3" y1="%d" x2="145" y2="%d" stroke="%s" stroke-width="1.2" opacity="0.6"/>' % (y - 3, y - 3, light))
+    n = rng.choice((3, 4, 4))
+    step = 144 / n
+    for k in range(n):
+        cx = 4 + step * (k + 0.5)
+        b, l, d = _wood(rng)
+        parts.extend(_cask_lying(cx, 50, step - 6, 92, b, l, d))
+        # The bung, uppermost; sometimes drawn, with the spile beside it.
+        if rng.random() < 0.25:
+            parts.append('<circle cx="%.1f" cy="50" r="3" fill="%s" stroke="%s" stroke-width="0.8"/>' % (cx, COAL, INK))
+            parts.append('<rect x="%.1f" y="56" width="3" height="5" fill="%s"/>' % (cx + 3, CORK))
+        else:
+            parts.append('<circle cx="%.1f" cy="50" r="3" fill="%s" stroke="%s" stroke-width="0.8"/>' % (cx, CORK, INK))
+        # The cooper's mark, or the King's broad arrow, chalked on the head.
+        if rng.random() < 0.4:
+            parts.append('<path d="M%.1f,%.1f l-3,4 M%.1f,%.1f l3,4 M%.1f,%.1f v7" stroke="%s" stroke-width="1.2" opacity="0.8"/>'
+                         % (cx, 66, cx, 66, cx, 66, CHALK))
+    return _svg(w, h, "".join(parts))
+
+
+def water_butts(rng):
+    w, h = 132, 74
+    parts = []
+    body, light, dark = _wood(rng)
+    # The rail along the ship's side that the butts are lashed to.
+    parts.append(_beam(2, 8, 130, 8, 8, dark))
+    n = rng.choice((2, 3, 3))
+    xs = [24, 66, 108][:n] if n == 3 else [40, 92]
+    for x in xs:
+        parts.append('<circle cx="%d" cy="%d" r="20" fill="%s" opacity="0.28"/>' % (x + 4, 44, SHADOW))
+    for x in xs:
+        b, l, d = _wood(rng)
+        parts.append('<circle cx="%d" cy="40" r="20" fill="%s" stroke="%s" stroke-width="1.4"/>' % (x, b, INK))
+        parts.append('<circle cx="%d" cy="40" r="18" stroke="%s" stroke-width="2.6"/>' % (x, IRON))
+        for dd in (-9, -3, 3, 9):
+            e = math.sqrt(max(0, 15 ** 2 - dd * dd))
+            parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.8" opacity="0.6"/>' % (x + dd, 40 - e, x + dd, 40 + e, d))
+        parts.append('<path d="M%.1f,%.1f A16,16 0 0 1 %.1f,%.1f" stroke="%s" stroke-width="2" opacity="0.5"/>' % (x - 15, 35, x - 3, 24.5, l))
+    # The scuttlebutt: one with its head stove in and a square hole cut, so
+    # the hands can dip a drink, and the dipper hung on it.
+    open_one = xs[rng.randrange(len(xs))]
+    parts.append('<rect x="%d" y="32" width="14" height="14" fill="%s" stroke="%s" stroke-width="0.9"/>' % (open_one - 7, WATER, INK))
+    parts.append('<line x1="%d" y1="35" x2="%d" y2="35" stroke="%s" stroke-width="1" opacity="0.6"/>' % (open_one - 5, open_one + 2, SEA_FOAM))
+    if rng.random() < 0.7:
+        parts.append('<circle cx="%d" cy="54" r="4" fill="%s" stroke="%s" stroke-width="0.8"/>' % (open_one + 10, STEEL, INK))
+        parts.append('<line x1="%d" y1="51" x2="%d" y2="44" stroke="%s" stroke-width="1.8"/>' % (open_one + 9, open_one + 4, STEEL_LIGHT))
+    # The lashing: a turn of rope round the front of each butt, its two
+    # ends taken straight back to the rail and made fast there.
+    for x in xs:
+        d = 'M%d,12 L%d,40 A21,21 0 0 0 %d,40 L%d,12' % (x - 21, x - 21, x + 21, x + 21)
+        parts.append('<path d="%s" stroke="%s" stroke-width="3.4"/>' % (d, HEMP_DARK))
+        parts.append('<path d="%s" stroke="%s" stroke-width="2.2"/>' % (d, HEMP))
+        for ex in (x - 21, x + 21):
+            parts.append('<rect x="%d" y="8" width="6" height="6" rx="1" fill="%s" stroke="%s" stroke-width="0.8"/>' % (ex - 3, HEMP_DARK, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def bread_bins(rng):
+    w, h = 136, 76
+    body, light, dark = _wood(rng)
+    parts = ['<rect x="6" y="7" width="132" height="71" fill="%s" opacity="0.22"/>' % SHADOW]
+    # The bread room: a row of bins along the bulkhead, lined with tin to
+    # keep the rats and the damp out of the biscuit, under hinged lids.
+    n = rng.choice((3, 3, 4))
+    bw = 132 / n
+    for k in range(n):
+        x = 2 + k * bw
+        parts.append('<rect x="%.1f" y="2" width="%.1f" height="72" rx="1.5" fill="%s" stroke="%s" stroke-width="1.4"/>' % (x, bw, body, INK))
+        state = rng.random()
+        if state < 0.3:
+            # Shut: the lid, its battens and a hasp.
+            parts.append('<rect x="%.1f" y="5" width="%.1f" height="66" fill="%s" stroke="%s" stroke-width="0.9"/>' % (x + 3, bw - 6, light, INK))
+            parts.append(_boards(x + 3, 5, bw - 6, 66, 3, False, dark, 0.5))
+            parts.append('<rect x="%.1f" y="64" width="8" height="5" fill="%s" stroke="%s" stroke-width="0.6"/>' % (x + bw / 2 - 4, IRON, INK))
+            continue
+        parts.append('<rect x="%.1f" y="5" width="%.1f" height="66" fill="%s" stroke="%s" stroke-width="0.9"/>' % (x + 3, bw - 6, STEEL_LIGHT, INK))
+        parts.append('<rect x="%.1f" y="8" width="%.1f" height="60" fill="%s" opacity="0.35"/>' % (x + 6, bw - 12, STEEL))
+        # The biscuit, heaped and jumbled, each with its docking holes; the
+        # emptier the bin, the more of the tin shows.
+        fill = rng.uniform(0.55, 1.0)
+        top = 8 + 58 * (1 - fill)
+        for _ in range(int(16 * fill) + 4):
+            bx, by = rng.uniform(x + 9, x + bw - 9), rng.uniform(top + 4, 66)
+            a = rng.uniform(-30, 30)
+            parts.append('<g transform="rotate(%.0f %.1f %.1f)">' % (a, bx, by)
+                         + '<rect x="%.1f" y="%.1f" width="11" height="11" rx="2.5" fill="%s" stroke="%s" stroke-width="0.7"/>'
+                         % (bx - 5.5, by - 5.5, rng.choice((BISCUIT, BISCUIT, CRUST)), BISCUIT_DARK)
+                         + "".join('<circle cx="%.1f" cy="%.1f" r="0.6" fill="%s"/>' % (bx + i * 3, by + j * 3, BISCUIT_DARK)
+                                   for i in (-1, 0, 1) for j in (-1, 0, 1))
+                         + '</g>')
+    # A canvas bread bag half-full at the end of the row, sometimes.
+    if rng.random() < 0.4:
+        parts.append('<ellipse cx="%d" cy="%d" rx="12" ry="9" fill="%s" stroke="%s" stroke-width="1"/>' % (rng.choice((14, 122)), 66, rng.choice(CANVAS), INK))
+    return _svg(w, h, "".join(parts))
+
+
+def hen_coops(rng):
+    w, h = 150, 64
+    body, light, dark = _wood(rng)
+    n = rng.choice((3, 4))
+    cw = 146 / n
+    parts = ['<rect x="6" y="7" width="146" height="57" fill="%s" opacity="0.24"/>' % SHADOW,
+             '<rect x="2" y="2" width="146" height="56" rx="1.5" fill="%s" stroke="%s" stroke-width="1.4"/>' % (dark, INK),
+             '<rect x="5" y="5" width="140" height="50" fill="%s"/>' % SOIL_DARK]
+    # Straw on the floor of each coop, the hens in it, and then the slatted
+    # top over the lot: the slats are what say coop and not crate.
+    for _ in range(30):
+        x, y = rng.uniform(6, 144), rng.uniform(6, 54)
+        a = rng.uniform(0, math.pi)
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1" opacity="0.7"/>'
+                     % (x, y, x + math.cos(a) * 6, y + math.sin(a) * 6, HAY))
+    for k in range(n):
+        x0 = 2 + k * cw
+        for _ in range(rng.choice((0, 1, 2, 2))):
+            hx, hy = rng.uniform(x0 + 12, x0 + cw - 12), rng.uniform(18, 42)
+            a = rng.uniform(0, 2 * math.pi)
+            col = rng.choice(FEATHER)
+            parts.append('<ellipse cx="%.1f" cy="%.1f" rx="9" ry="6.5" fill="%s" stroke="%s" stroke-width="0.9" transform="rotate(%.0f %.1f %.1f)"/>'
+                         % (hx, hy, col, INK, math.degrees(a), hx, hy))
+            parts.append('<circle cx="%.1f" cy="%.1f" r="3.4" fill="%s" stroke="%s" stroke-width="0.7"/>'
+                         % (hx + math.cos(a) * 9, hy + math.sin(a) * 9, col, INK))
+            parts.append('<circle cx="%.1f" cy="%.1f" r="1.4" fill="%s"/>' % (hx + math.cos(a) * 10.5, hy + math.sin(a) * 10.5, COMB))
+    for x in range(9, 146, 9):
+        parts.append('<line x1="%d" y1="5" x2="%d" y2="55" stroke="%s" stroke-width="2.2"/>' % (x, x, light))
+    for k in range(1, n):
+        x = 2 + k * cw
+        parts.append('<line x1="%.1f" y1="3" x2="%.1f" y2="57" stroke="%s" stroke-width="3.6"/>' % (x, x, body))
+        parts.append('<line x1="%.1f" y1="3" x2="%.1f" y2="57" stroke="%s" stroke-width="0.8" opacity="0.7"/>' % (x - 1.8, x - 1.8, INK))
+    parts.append('<rect x="5" y="5" width="140" height="50" stroke="%s" stroke-width="3"/>' % body)
+    # The feed trough along the front.
+    parts.append('<rect x="8" y="57" width="134" height="6" rx="1.5" fill="%s" stroke="%s" stroke-width="1"/>' % (light, INK))
+    parts.append('<line x1="11" y1="60" x2="%d" y2="60" stroke="%s" stroke-width="2.4" opacity="0.9"/>' % (rng.randint(50, 139), HAY_DARK))
+    return _svg(w, h, "".join(parts))
+
+
+def hold_stanchion(rng):
+    w, h = 104, 112
+    body, light, dark = _wood(rng)
+    c = 52
+    parts = ['<rect x="38" y="6" width="38" height="108" fill="%s" opacity="0.22"/>' % SHADOW]
+    # The keelson the post is stepped on, running fore and aft the length
+    # of the stamp, with the floors crossing under it.
+    for y in (14, 98):
+        parts.append(_beam(2, y, 102, y, 10, dark))
+    parts.append('<rect x="36" y="0" width="32" height="112" fill="%s" stroke="%s" stroke-width="1.4"/>' % (body, INK))
+    parts.append('<line x1="39" y1="0" x2="39" y2="112" stroke="%s" stroke-width="1.6" opacity="0.6"/>' % light)
+    parts.append('<line x1="52" y1="0" x2="52" y2="112" stroke="%s" stroke-width="0.7" opacity="0.4"/>' % dark)
+    # The knees: grown crooks of oak bolted to the post and spread out along
+    # the keelson and athwart it, so a blow on the post goes into the ship.
+    arms = [(0, -1, 26), (0, 1, 26), (-1, 0, rng.uniform(24, 34)), (1, 0, rng.uniform(24, 34))]
+    for dx, dy, ln in arms:
+        wd = 10
+        if dx == 0:
+            pts = [(c - wd / 2, c + dy * 12), (c + wd / 2, c + dy * 12), (c + 2, c + dy * (12 + ln)), (c - 2, c + dy * (12 + ln))]
+        else:
+            pts = [(c + dx * 12, c - wd / 2), (c + dx * 12, c + wd / 2), (c + dx * (12 + ln), c + 2), (c + dx * (12 + ln), c - 2)]
+        parts.append('<polygon points="%s" fill="%s" stroke="%s" stroke-width="1.2"/>' % (_pts(pts), light, INK))
+        bx, by = c + dx * (12 + ln * 0.55), c + dy * (12 + ln * 0.55)
+        parts.append('<circle cx="%.1f" cy="%.1f" r="1.6" fill="%s"/>' % (bx, by, IRON))
+    # The post: square, its corners taken off, an iron band at the head.
+    parts.append('<rect x="%d" y="%d" width="24" height="24" rx="3" fill="%s" stroke="%s" stroke-width="1.5"/>' % (c - 12, c - 12, body, INK))
+    parts.append('<rect x="%d" y="%d" width="18" height="18" rx="2" stroke="%s" stroke-width="2.2"/>' % (c - 9, c - 9, IRON))
+    parts.append('<path d="M%d,%d L%d,%d L%d,%d" stroke="%s" stroke-width="1.6" opacity="0.7"/>' % (c - 10, c + 8, c - 10, c - 10, c + 8, c - 10, light))
+    parts.append('<circle cx="%d" cy="%d" r="3.5" fill="%s" opacity="0.5"/>' % (c, c, dark))
+    # Hung from the post: a lantern, or a coil of spare line, or both.
+    if rng.random() < 0.5:
+        lx = c + rng.choice((-1, 1)) * 18
+        parts.append('<circle cx="%d" cy="%d" r="14" fill="%s" opacity="0.3"/>' % (lx, c - 20, LAMPLIGHT))
+        parts.append('<rect x="%d" y="%d" width="10" height="10" rx="2" fill="%s" stroke="%s" stroke-width="1"/>' % (lx - 5, c - 25, BRASS, INK))
+        parts.append('<circle cx="%d" cy="%d" r="2.6" fill="%s"/>' % (lx, c - 20, FLAME))
+    if rng.random() < 0.5:
+        parts.append(_rope_ring(c + rng.choice((-1, 1)) * 22, c + 26, 10, rng, 3, 2.4))
+    return _svg(w, h, "".join(parts))
+
+
+def ballast_pigs(rng):
+    w, h = 124, 92
+    parts = ['<rect x="6" y="7" width="120" height="87" rx="4" fill="%s" opacity="0.2"/>' % SHADOW,
+             # Stowed on shingle over the limber boards, close against the
+             # keelson, which is where the weight does most good.
+             '<rect x="2" y="2" width="118" height="86" rx="5" fill="%s" stroke="%s" stroke-width="1.2"/>' % (STONE_DARK, INK)]
+    for _ in range(40):
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.8"/>'
+                     % (rng.uniform(5, 117), rng.uniform(5, 85), rng.uniform(1, 2.4), rng.choice((STONE, STONE_LIGHT, CAVE_DARK))))
+    # The pigs in tiers: a course laid one way, the next across it, as they
+    # are stacked so that none can shift; the top course is what shows.
+    rows = rng.choice((4, 5))
+    rh = 80 / rows
+    for r in range(rows):
+        y = 6 + r * rh + rh / 2
+        x = 6 + rng.uniform(0, 4)
+        while x < 104:
+            ln = rng.uniform(26, 34)
+            if x + ln > 117:
+                break
+            col = _mix_hex(PIG_IRON, RUST, rng.uniform(0.0, 0.7))
+            a = rng.uniform(-3, 3)
+            parts.append('<g transform="rotate(%.1f %.1f %.1f)">' % (a, x + ln / 2, y))
+            # A pig: a long bar, flat on top, the ends sloped where it came
+            # out of the sand mould.
+            hw = rh * 0.38
+            pts = [(x, y + hw), (x + 3, y - hw), (x + ln - 3, y - hw), (x + ln, y + hw)]
+            parts.append('<polygon points="%s" fill="%s" stroke="%s" stroke-width="1.1"/>' % (_pts(pts), col, INK))
+            parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.4" opacity="0.6"/>'
+                         % (x + 4, y - hw + 1.6, x + ln - 4, y - hw + 1.6, GUN_LIGHT))
+            # The broad arrow cast into a King's pig, now and then.
+            if rng.random() < 0.25:
+                mx = x + ln / 2
+                parts.append('<path d="M%.1f,%.1f l-2.5,3 M%.1f,%.1f l2.5,3 M%.1f,%.1f v5" stroke="%s" stroke-width="0.8" opacity="0.8"/>'
+                             % (mx, y - 2.5, mx, y - 2.5, mx, y - 2.5, INK))
+            parts.append('</g>')
+            x += ln + rng.uniform(1.5, 4)
+    return _svg(w, h, "".join(parts))
+
+
 CATALOGUE = [
     ("mountain-peak", "Mountain", "terrain", lambda r: mountain(r, False, 1)),
     ("mountain-range", "Mountain Range", "terrain", lambda r: mountain(r, False, 3)),
@@ -7938,6 +8296,14 @@ CATALOGUE = [
     ("binnacle", "Binnacle", "cabin", binnacle),
     ("mess-table", "Mess Table", "cabin", mess_table),
     ("chain-pump", "Chain Pump", "cabin", chain_pump),
+    ("galley-stove", "Galley Stove", "hold", galley_stove),
+    ("ships-coppers", "Ship's Coppers", "hold", ships_coppers),
+    ("cask-tier", "Cask Tier", "hold", cask_tier),
+    ("water-butts", "Water Butts", "hold", water_butts),
+    ("bread-bins", "Bread Room Bins", "hold", bread_bins),
+    ("hen-coops", "Hen Coops", "hold", hen_coops),
+    ("hold-stanchion", "Hold Stanchion", "hold", hold_stanchion),
+    ("ballast-pigs", "Pig Iron Ballast", "hold", ballast_pigs),
 ]
 
 # Symbols drawn in three random variants, which the Stamp tool mixes so a
@@ -7945,7 +8311,7 @@ CATALOGUE = [
 VARIED = ("terrain", "flora", "furnishing", "underground", "fittings", "camp", "coast", "farm", "river",
           "town", "workshop", "wilds", "keep", "garden", "harbour", "siege",
           "road", "graveyard", "mine", "shipyard", "kitchen", "market", "fair", "menagerie", "arcane",
-          "cabin")
+          "cabin", "hold")
 
 
 def build(seed):

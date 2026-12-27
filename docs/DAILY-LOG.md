@@ -5,6 +5,122 @@ starts, so it knows what has already been done and does not do it twice.
 
 ---
 
+## 2026-12-26 -- line of sight over the heights, and the galley-and-hold art
+
+Anthony's working copy matched `origin/main` (`6cbf144`, "update 12/25"):
+every one of the 139 tracked files was the same size, the eleven files the
+12/25 run delivered plus `tools.js`, `server/http.py`, `server/safe.py` and
+`app.py` were staged and compared byte for byte, and nothing untracked lay
+outside what `.gitignore` covers. So this was a feature day.
+
+**Baseline: green.** 2,027 of 2,027 across the fifty suites, plus `battle`
+and `demo` with no errors, from a pristine clone on 7871 while the day's
+work ran in a separate copy on 7872. (`pro` now prints 25 and `ext` 17, not
+the 24 and 16 the run's instructions still give.) The Playwright symlink
+trap from 12/25 applied again.
+
+**Review.** `node --check` on every module, extension and test,
+`py_compile` on the server and generators, the non-ASCII scan of the diff
+(the only hit is the em dash already in the `api.map` row of EXTENSIONS.md).
+The new code was given to a separate reviewer that had not seen it written;
+it also re-checked that every client path in `server/` goes through
+`safe.py` (`under`, `slug`) and that the Origin check still refuses a
+cross-origin `GET /api/projects` (403 live). It fuzzed `sightBetween`
+against a brute-force 3D sampling over about 25,000 random fields and
+segments and found:
+
+- *A line lying exactly along a grid line was in the square on one side of
+  it.* `squareSpans` took the square under the span's midpoint, which on a
+  grid line is the one below or to the right, so a ledge on that side
+  stopped the line and the same ledge opposite did not. Such a line is now
+  in neither square. Only reachable with snapping off or through the API,
+  since the mode snaps to square middles. Fixed; checked in the suite.
+- *An end at infinity hung the tab* (the grid-line walk never ended), only
+  through the API. Now answered as clear.
+- *A cleared eye box was a height of 0 after a reload* (NaN saves as null,
+  and `Number(null)` is 0). Null, NaN and '' now mean the default; Infinity
+  clamps to `HEIGHT_LIMIT` rather than falling back.
+- *Backspace in sight mode took one end off* and the line jumped to an
+  earlier, hidden stop carried over from route mode. It now clears the line.
+- *Pre-existing:* the 'document' listener cleared `points` but not the
+  Measure tool's `down`, so a map opened mid-press started its next
+  measurement from the old map's point. It now clears `down` too.
+
+Left as they are, and said here: a wall exactly collinear with the sight
+line does not stop it, and one passing through an end point stops it at
+once (neither reachable from middle-snapped ends unless a wall runs through
+a square's middle); the default eye height is written into the tool
+settings from the first map's cell size, so a later map with a different
+cell keeps the first one's value until changed.
+
+**The feature: line of sight over the heights.** Research: Foundry's
+*Terrain Height Tools* has a "Line of Sight Ruler" that is white where clear
+and coloured and dashed where it meets raised ground, and *Elevated Vision*
+shadows token sight by terrain height; Cartograph has had heights since
+12/23 and heights that stop the light since 12/25, and 12/25's limits said
+plainly there was no line-of-sight ruler. It is the question a GM asks every
+round on a map with a dais or a pit. Passed over: lights with a height of
+their own (useful, but a change to the lighting's invariants for a smaller
+gain); heights and difficult terrain in the frame legend (small, still a
+natural slice); a measured route kept as a path; heights in the Universal
+VTT export (the format has nothing whose blocking depends on the viewer's
+height).
+
+- `sightBetween(doc, from, to, { eye, walls })` in doc.js: an eye `eye` map
+  units (default one cell's worth) above each end's own square, a straight
+  line between, stopped by any square between whose ground stands above the
+  line anywhere in it -- open ground included, so a deep pit is hidden from
+  far off -- and by `walls` at any height. Ground level with the line grazes
+  it; a line through a corner passes between the squares that meet there
+  (exact intervals, `squareSpans`, not the eighth-of-a-square sampling of
+  `squaresAlong`, which would clip the corner). Returns `clear`, `t`, `at`,
+  `by`, `square`, `height`, `squares`, the eye heights and `text`.
+- The Measure tool: *Measure* -- *Distance along a route* (as before) or
+  *Line of sight* -- and, for the second, *Eyes this high above the ground
+  (unit)*. A drag or two clicks; a third starts again; Backspace and Esc
+  clear. Snaps to square middles in this mode. Drawn green to where it is
+  stopped, an X there, red and dashed beyond, the squares in the way shaded
+  red, the answer and the distance above it. Uses `R.wallSegments`, so doors,
+  secret doors and blocking paths stop it and windows do not. Not in the map,
+  not an undo step.
+- Extension API (additive; `API_VERSION` stays 1): `api.map.sightBetween`.
+
+**Art version 28 (the galley and the hold).** Textures, all floors:
+**stone ballast** (`_ballast`), **dunnage boards** (`_dunnage`, label "Dunnage
+Boards"), **cable tier** (`_cabletier`). Stamps, a new `hold` group (in
+`VARIED`), three variants each: galley stove, ship's coppers, cask tier,
+water butts, bread room bins, hen coops, hold stanchion, pig iron ballast
+(`ballast-pigs`). New constants `BISCUIT`, `BISCUIT_DARK`, `PIG_IRON`,
+`RUST`; helper `_cask_lying`, which draws nothing from the random stream.
+All 780 assets of version 27 bake byte-identical at seed `v1`; 807 at
+version 28. ASSETS.md: 98 textures, 245 symbols. After the first contact
+sheet the ballast had a seam (`int()` folding two columns into one at
+negative coordinates; now `math.floor`), the dunnage frames did not show
+between the boards, the cable coils were too small, and the stove's top
+looked like the coppers; all redrawn before the final bake.
+
+**Verification.** New suite `sight` (55): `node test/sight.mjs
+http://127.0.0.1:7871` (`npm run sight`). It makes "Sight Check" (battle).
+Its first run failed three of its own expectations, not the feature (a
+scene where the floor really did block, a pixel probe under the reading's
+tag, and a map measuring the straight line rather than squares). Then every
+suite twice, back to back, on the work server: 2,082 of 2,082 across
+fifty-one suites both times, plus `battle` and `demo` with no errors. No
+perf flake. Screenshot looked at: a 10 ft pillar between two squares on the
+floor, the line green to its face, red beyond, the square shaded, *Out of
+sight: ground at 10 ft in the way - 50 ft*; contact sheets of the three
+textures tiled two by two and the twenty-four new symbols.
+
+**Limits, left honestly.** Squares only, like the heights. One eye height
+for both ends -- a rider and a halfling are the same height to it. Walls stop
+it at every height, as they stop the light, so a low stone wall drawn as a
+path hides a giant. Not a token's vision and no fog; it answers a question,
+it does not hide anything from the players. Art ideas left: shop signs; a
+plunge pool; a field kitchen; curved mine rails, points and a turntable; a
+wizard's bedchamber or library.
+
+---
+
 ## 2026-12-25 -- heights that stop the light, and the ship's-cabin art
 
 Anthony's working copy matched `origin/main` across all 125 tracked source

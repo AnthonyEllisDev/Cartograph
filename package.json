@@ -49,6 +49,7 @@
     "difficult": "node test/difficult.mjs",
     "heights": "node test/heights.mjs",
     "heightlight": "node test/heightlight.mjs",
+    "sight": "node test/sight.mjs",
     "demo": "node test/demo.mjs"
   },
   "devDependencies": {

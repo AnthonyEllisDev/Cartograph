@@ -124,6 +124,7 @@ test/diagonals.mjs    42 more, for diagonals on a square grid and the fair-day a
 test/difficult.mjs    45 more, for difficult terrain on a square grid and the menagerie art
 test/heights.mjs      51 more, for heights on a square grid and the wizard's-study art
 test/heightlight.mjs  45 more, for heights that stop the light and the ship's-cabin art
+test/sight.mjs        55 more, for line of sight over the heights and the galley-and-hold art
 docs/DAILY-LOG.md     what changed, day by day
 EXTENSIONS.md         how to write your own extension
 ASSETS.md             how to add your own art
@@ -545,6 +546,23 @@ lights the pit and nothing outside it; and a 5 ft step stops nothing unless
 you lower the height. The setting is per layer and off until you turn it on,
 so a map made before it lights exactly as it did. A heights layer marked GM
 only casts no shadows in the players' copy, which would give it away.
+
+**Line of sight.** Set the Measure tool's *Measure* to **Line of sight** and
+drag, or click twice, from one creature to another: the line is green as far
+as an eye at the near end can see along it, and red and dashed beyond the
+point where something stops it, with the squares in the way shaded red and
+the answer above it -- *In sight · 50 ft*, or *Out of sight: ground at 10 ft
+in the way*. The eyes stand *Eyes this high above the ground* (one cell's
+worth to start, 5 ft on a five-foot grid) above each end's own square, and
+the sight line runs straight between them, so an archer on a 15 ft ledge sees
+over a 10 ft pillar to a goblin on the floor, two goblins either side of it do
+not see each other, and one at the bottom of a 30 ft pit is hidden from
+across the room but seen from the rim. Ground exactly level with the line
+only grazes it, and a line through the corner where two ledges meet passes
+between them. Walls, doors and the hedges and walls drawn as paths that stop
+the light stop the eye too, at any height; a window does not. A third click
+starts a new line; Backspace or Esc clears it. Like a route, it is not saved
+in the map and is not an undo step.
 
 **Wall** draws walls, doors, secret doors and windows along the grid. They are
 drawn on the map *and* written into the export as data: tick *Also write a
@@ -1194,6 +1212,18 @@ its fiddles up and the men's plates and mugs in them, a bench either side; and
 the chain pump that keeps the bilge down, its crank handles out either side
 and the dale carrying the water away. Three variants of each.
 
+Art version 28 goes down into the hold and the galley. **Stone ballast**, a
+bed of rounded grey stones shaded one by one; **dunnage boards**, loose
+planks laid across the frames with the dark of the bilge between them; and a
+**cable tier**, the great anchor cables coiled flat in rows, the twist of the
+rope showing on every turn -- all three floors. Under *hold*: the galley stove,
+an iron firehearth on its brick bed with the boiler under two lids and the
+grate glowing; the ship's coppers, two great pots let into the hearth; a cask
+tier, casks lying side by side in their chocks; water butts lashed to the
+rail; the bread room's bins of biscuit; hen coops with the birds between the
+slats; a hold stanchion with its iron knees; and pig iron ballast stacked on
+the shingle. Three variants of each.
+
 ## Adding your own art
 
 See [ASSETS.md](ASSETS.md). Short version: drop a folder of PNGs into
@@ -1273,7 +1303,17 @@ settings surviving a restart, presets round-tripping, the history panel winding
 a map back and replaying it to exactly the same pixels, the scale bar, and the
 extension host loading all three examples and rendering a custom layer kind.
 
-There are narrower scripts beside it, 2,027 assertions in all: `heightlight.mjs`
+There are narrower scripts beside it, 2,082 assertions in all: `sight.mjs`
+(the Measure tool's line of sight on a battle map: the mode and the eye
+height in the map's units, open ground, a wall stopping it where it crosses
+and a window not, a hidden walls layer, a pillar hiding one creature from
+another and the square and height named, two ledges seeing over it, a ledge
+seeing down past it, ground level with the eyes only grazing, a taller eye
+height, a creature's own square, pits seen from near and far, a diagonal
+through the corner between two ledges, a line along a grid line, two clicks
+and a third, Backspace, the picture's colours, nothing in the map or its
+history, the route mode untouched, the extension API; and the three textures
+and eight symbols for a ship's galley and hold), `heightlight.mjs`
 (raised ground on a battle map stopping the light: off until asked, the
 Layers panel's setting and its height in the map's units, a pillar
 shadowing what is behind it and its own top but not the ground beside it, a

@@ -19,7 +19,7 @@ pack's `pack.json`, so a pack you liked can always be rebuilt.
 The generated pack is **CC0 1.0** — public domain. Maps you make with it are
 yours, commercially or otherwise.
 
-Ninety-five terrain tiles: parchment, ocean, shallows, a coral reef, a stony
+Ninety-eight terrain tiles: parchment, ocean, shallows, a coral reef, a stony
 riverbed, grass,
 meadow, broadleaf and pine forest, sand, dunes, rock, highland, snow, tundra,
 marsh, a reed bed, a mudflat, farmland, a vineyard, a wheat field, ashland, a
@@ -46,9 +46,11 @@ glasshouse roof and tanbark for a menagerie and the buildings round it;
 and lapis tiles, rune-cut flagstones and blighted ground for a wizard's
 tower and the country round one that has gone wrong; and bilge water, a
 copper roof gone green and a painted floorcloth for below decks and the
-roofs above the quay.
+roofs above the quay; and stone ballast, dunnage boards laid over the
+frames and a cable tier with the anchor cable flaked down in coils for the
+bottom of a ship's hold.
 
-Two hundred and thirty-seven symbols. Drawn side-on, the way an atlas draws them: mountains,
+Two hundred and forty-five symbols. Drawn side-on, the way an atlas draws them: mountains,
 hills, volcanoes, caves, standing stones, five kinds of tree, villages, towns,
 cities, castles, towers, ruins, windmills, lighthouses, mines, bridges, ships,
 a sea serpent and a compass rose. Drawn from above, at five feet to seventy
@@ -93,7 +95,11 @@ falconer's bow perch and a beast crate; and, in the wizard's study, an
 alchemist's bench, an athanor, a summoning circle, an orrery, a scroll
 rack, a scrying pool, a telescope and a shelf's worth of specimen jars;
 and, below decks, a hammock, a chart table, a sea chest, a box bunk, the
-stern windows and their locker, a binnacle, a mess table and a chain pump.
+stern windows and their locker, a binnacle, a mess table and a chain pump;
+and, in the galley and the hold, a galley stove, the ship's coppers, a
+tier of casks in their chocks, water butts lashed to the rail, the bins of
+the bread room, hen coops, a hold stanchion with its knees and pigs of
+iron ballast.
 Side-on again, for a hex crawl: a barrow, a
 temple, an obelisk, a monster's lair, a mesa, an oasis, a crater, a wayside
 inn, a ziggurat, a great tree, a sinkhole, an old battlefield, a hamlet, a

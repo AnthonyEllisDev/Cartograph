@@ -72,7 +72,9 @@ PACK_ID = "starter"
 #      symbols for the wizard's study
 #  27  2026-12-25: bilge water, copper roof, painted floorcloth; eight
 #      symbols for a ship's cabin
-ART_VERSION = 27
+#  28  2026-12-26: stone ballast, dunnage boards, a cable tier; eight
+#      symbols for a ship's galley and hold
+ART_VERSION = 28
 
 
 def build(out_dir, seed="v1", size=256, log=print):

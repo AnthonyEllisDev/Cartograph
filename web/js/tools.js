@@ -8,7 +8,7 @@
 
 import { imageNow, library, warm } from './assets.js';
 import { app, activeLayer, emit, markDirty, on, scheduleAutosave, setToolSetting, toolSetting } from './app.js';
-import { DIFFICULT_COSTS, HEIGHT_LIMIT, LAYER_KINDS, NOTE_DEFAULTS, diagonalRule, elevationSquares, gridLayer, gridStepPx, layerVisible, measureRoute, squareAt } from './doc.js';
+import { DIFFICULT_COSTS, HEIGHT_LIMIT, LAYER_KINDS, NOTE_DEFAULTS, diagonalRule, elevationSquares, gridLayer, gridStepPx, layerVisible, measureRoute, sightBetween, squareAt } from './doc.js';
 import { brushSquares, planSquares, squareGrid, squareLine, squaresOnMap } from './difficult.js';
 import { cleanHeight, planHeights } from './elevation.js';
 import * as hex from './hex.js';
@@ -1808,17 +1808,37 @@ define({
   // line could be in the squares either side of it, and a ledge is not.
   // Corner to corner and middle to middle are the same distance.
   get snapTo() {
-    return app.doc && (diagonalRule(app.doc) !== 'exact' || elevationSquares(app.doc).size) ? 'centre' : 'corner';
+    // A sight line runs between two creatures, which stand mid-square too.
+    return app.doc && (diagonalRule(app.doc) !== 'exact' || elevationSquares(app.doc).size || this.sight()) ? 'centre' : 'corner';
   },
   label: 'Measure',
   icon: 'measure',
   assetKind: null,
-  hint: 'Drag to measure. Click to add stops along a route; Backspace takes the last off, Esc clears.',
-  options: () => ([]),
+  hint: 'Drag to measure. Click to add stops along a route; Backspace takes the last off, Esc clears. Line of sight: drag or click from one creature to another.',
+  options: () => {
+    const scale = (app.doc && app.doc.scale) || {};
+    const step = Number(scale.perCell) > 0 ? Number(scale.perCell) : 5;
+    const out = [
+      { key: 'mode', type: 'select', label: 'Measure', value: S('measure', 'mode', 'route'), rerender: true,
+        options: [['route', 'Distance along a route'], ['sight', 'Line of sight']] },
+    ];
+    // One cell's worth is a person on a five-foot square, and in step with
+    // the Height tool, whose heights this is read against.
+    if (S('measure', 'mode', 'route') === 'sight') {
+      out.push({ key: 'eye', type: 'number', label: 'Eyes this high above the ground (' + (scale.unit || 'units') + ')',
+        min: 0, max: HEIGHT_LIMIT, step: step / 2, value: S('measure', 'eye', step) });
+    }
+    return out;
+  },
+  /** Line of sight rather than a route: two ends and no stops between. */
+  sight() { return S('measure', 'mode', 'route') === 'sight'; },
   state: { points: [], down: null, dragged: false },
   down(pt) {
     const st = this.state;
     st.down = pt; st.dragged = false;
+    // A sight line has two ends, so a click once both are down starts a new
+    // one rather than adding a stop nobody can see along.
+    if (this.sight() && st.points.length >= 2) st.points = [];
     // A click carries on from where the route ends; a drag (decided in move)
     // starts a new one from here.
     if (!st.points.length) st.points = [pt];
@@ -1851,12 +1871,28 @@ define({
     const st = this.state;
     if (ev.key === 'Escape' && st.points.length) { st.points = []; st.down = null; R.requestDraw(); return true; }
     if (ev.key === 'Backspace' && st.points.length && !st.down) {
+      // A sight line has no stops to take off one at a time; one end gone is
+      // no line at all.
+      if (this.sight()) { st.points = []; R.requestDraw(); return true; }
       st.points.pop();
       if (st.points.length < 2) st.points = [];
       R.requestDraw();
       return true;
     }
     return false;
+  },
+  /** The line of sight as it stands now, for the overlay and for tests. */
+  sightReading() {
+    const pts = this.state.points;
+    if (!this.sight() || pts.length < 2) return null;
+    const a = pts[0], b = pts[pts.length - 1];
+    if (Math.hypot(b.x - a.x, b.y - a.y) < 0.01) return null;
+    // A cleared box is NaN in this session and null once saved; both mean
+    // the default, never a height of 0.
+    const raw = S('measure', 'eye', null);
+    const eye = raw === null || raw === '' || !Number.isFinite(Number(raw)) ? undefined : Number(raw);
+    // The walls the light is stopped by stop the eye, as the GM sees them.
+    return sightBetween(app.doc, a, b, { eye, walls: R.wallSegments(app.doc) });
   },
   /** The route as measured now, for the overlay and for tests. */
   reading() {
@@ -1868,6 +1904,7 @@ define({
   overlay(ctx) {
     const pts = this.state.points;
     if (!pts.length) return;
+    if (this.sight()) { this.sightOverlay(ctx); return; }
     const reading = this.reading();
     const scr = pts.map((q) => R.mapToScreen(q.x, q.y));
     ctx.save();
@@ -1968,6 +2005,72 @@ define({
         + (reading.daysText ? '  \u00b7  ' + reading.daysText : '');
       tag(text, end.x, end.y - 18, true);
     }
+    ctx.restore();
+  },
+  sightOverlay(ctx) {
+    const pts = this.state.points;
+    const a = pts[0], b = pts[pts.length - 1];
+    const sa = R.mapToScreen(a.x, a.y), sb = R.mapToScreen(b.x, b.y);
+    const sight = this.sightReading();
+    ctx.save();
+    // The squares that stand above the line, so which ledge is in the way is
+    // on the map and not only in the words.
+    if (sight && sight.squares.length) {
+      const grid = gridLayer(app.doc);
+      const size = grid.size || 64, ox = grid.offsetX || 0, oy = grid.offsetY || 0;
+      ctx.fillStyle = 'rgba(200,72,60,.22)';
+      ctx.strokeStyle = 'rgba(200,72,60,.7)';
+      ctx.lineWidth = 1;
+      for (const cell of sight.squares) {
+        const p = R.mapToScreen(ox + cell.col * size, oy + cell.row * size);
+        const q = R.mapToScreen(ox + (cell.col + 1) * size, oy + (cell.row + 1) * size);
+        ctx.fillRect(p.x, p.y, q.x - p.x, q.y - p.y);
+        ctx.strokeRect(p.x + 0.5, p.y + 0.5, q.x - p.x - 1, q.y - p.y - 1);
+      }
+    }
+    // Seen as far as it is stopped, and dashed red beyond: Terrain Height
+    // Tools' ruler reads the same way, so a table that knows one knows this.
+    const t = sight ? sight.t : 1;
+    const sm = { x: sa.x + (sb.x - sa.x) * t, y: sa.y + (sb.y - sa.y) * t };
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#9fd48f';
+    ctx.beginPath(); ctx.moveTo(sa.x, sa.y); ctx.lineTo(sm.x, sm.y); ctx.stroke();
+    if (t < 1) {
+      ctx.strokeStyle = '#d0503f';
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath(); ctx.moveTo(sm.x, sm.y); ctx.lineTo(sb.x, sb.y); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(sm.x - 5, sm.y - 5); ctx.lineTo(sm.x + 5, sm.y + 5);
+      ctx.moveTo(sm.x + 5, sm.y - 5); ctx.lineTo(sm.x - 5, sm.y + 5);
+      ctx.stroke();
+    }
+    for (const [q, colour] of [[sa, '#9fd48f'], [sb, t < 1 ? '#d0503f' : '#9fd48f']]) {
+      ctx.beginPath();
+      ctx.arc(q.x, q.y, 4, 0, Math.PI * 2);
+      ctx.fillStyle = colour;
+      ctx.fill();
+    }
+    if (!sight) { ctx.restore(); return; }
+    const route = measureRoute(app.doc, [a, b]);
+    const text = sight.text + (route && route.legs.length ? '  \u00b7  ' + route.text : '');
+    ctx.font = '600 12px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const w = ctx.measureText(text).width + 14;
+    const room = ctx.canvas.clientWidth || ctx.canvas.width;
+    let x = (sa.x + sb.x) / 2;
+    if (room > w + 8) x = Math.min(Math.max(x, w / 2 + 4), room - w / 2 - 4);
+    const y = (sa.y + sb.y) / 2 - 12;
+    ctx.fillStyle = 'rgba(16,18,22,.9)';
+    ctx.strokeStyle = sight.clear ? '#4f6b48' : '#7a3a32';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y - 10, w, 20, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#e7eaf0';
+    ctx.fillText(text, x, y);
     ctx.restore();
   },
 });
@@ -2680,6 +2783,9 @@ on('document', () => {
   for (const tool of Object.values(TOOLS)) {
     if (!tool.state) continue;
     if (Array.isArray(tool.state.points)) tool.state.points = [];
+    // A press carried over would start the next map's measurement from the
+    // old map's point.
+    if ('down' in tool.state) tool.state.down = null;
     if ('placing' in tool.state) tool.state.placing = null;
     if ('from' in tool.state) tool.state.from = null;
     if ('grabbed' in tool.state) { tool.state.grabbed = null; tool.state.layer = null; }

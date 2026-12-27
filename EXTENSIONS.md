@@ -216,7 +216,7 @@ api.registerExporter({
 | `api.server` | the local HTTP API: `state`, `packs`, `importAsset`, `projects`, `createProject`, `readProject`, `writeProject`, `deleteProject`, `writeLayer`, `writeThumb`, `exportImage`, `openFolder` |
 | `api.ui` | `{ el, modal, toast, icon }` |
 | `api.util` | `{ clamp, rng, uid, hashString }` — `rng` is seeded, for repeatable noise |
-| `api.map` | `{ makeLayer, snapPoint, distanceLabel, measureBetween, measureRoute, travelPerDay, terrainCosts, roadCosts, roadHexes, gridStepPx, diagonalRule, squareSteps, DIAGONAL_RULES, difficultSquares, DIFFICULT_COSTS, elevationSquares, HEIGHT_LIMIT, hex, LAYER_KINDS }` — see *Grids* below |
+| `api.map` | `{ makeLayer, snapPoint, distanceLabel, measureBetween, measureRoute, sightBetween, travelPerDay, terrainCosts, roadCosts, roadHexes, gridStepPx, diagonalRule, squareSteps, DIAGONAL_RULES, difficultSquares, DIFFICULT_COSTS, elevationSquares, HEIGHT_LIMIT, hex, LAYER_KINDS }` — see *Grids* below |
 | `api.onUnload(fn)` | run `fn` when the extension is turned off — see *Unloading* |
 | `api.markDirty()` | mark the document changed |
 | `api.scheduleAutosave()` | poke the autosave timer |
@@ -364,6 +364,21 @@ light, `{ a, b }` as `wallSegments` gives them. An extension that changes a
 heights layer calls `api.render.invalidate(layer)`, which relights, as it
 does for walls; `castsShadow(layer)` is true for every heights layer, and for
 the grid while some heights layer stops the light.
+
+**Line of sight over the heights.** `api.map.sightBetween(doc, from, to,
+{ eye, walls })` is what the Measure tool's *Line of sight* mode reads: a
+straight line from an eye `eye` map units above the ground at `from` to one
+as high above the ground at `to` (default one cell's worth), stopped by any
+square between whose height stands above the line -- the open ground too, so
+a deep pit is hidden from far off -- and by any of `walls`, `{ a, b }`
+segments that stop it at every height (pass
+`api.render.wallSegments(doc)`; none when left out). The squares the two
+ends stand in never stop it. Returns `{ clear, t, at, by, square, height,
+squares, eye, fromEye, toEye, text }`: `t` (0 to 1) and `at` are where the
+line is first stopped, `by` is `'height'` or `'wall'`, `square` and `height`
+the first square in the way, `squares` every square above the line as
+`{ col, row, height }`, and `text` *In sight* or *Out of sight: ground at
+10 ft in the way*. Heights count only on a square grid, as everywhere else.
 
 `api.map.measureRoute(doc, points)` measures a route through any number of
 points, leg by leg, as the Measure tool does: `{ text, cells, pixels, distance,

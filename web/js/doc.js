@@ -772,6 +772,122 @@ function squaresAlong(grid, a, b) {
   return out;
 }
 
+/* Line of sight over the heights.
+ *
+ * Terrain Height Tools gives Foundry a line-of-sight ruler that turns red
+ * where raised ground cuts it, and a GM with a dais and a pit on the table
+ * asks the same thing every round: can the archer on the ledge see the
+ * goblin in the pit? The sight line runs from an eye standing `eye` above
+ * one square to an eye `eye` above the other, straight in three dimensions,
+ * and any square between whose ground stands above that line stops it.
+ * The walls stop it too, at any height, as they stop the light. Neither
+ * end's own square can stop the line: a creature stands on its own ground. */
+
+/** Every interval of a straight line, as [t0, t1] along it, that lies in a
+ *  single square, with that square. Exact, unlike `squaresAlong`: a sight
+ *  line that only grazes a corner of a ledge is not stopped by it, and a
+ *  sampled walk would say it was. */
+function squareSpans(grid, a, b) {
+  const size = (grid && grid.size) || 64;
+  const ox = (grid && grid.offsetX) || 0, oy = (grid && grid.offsetY) || 0;
+  // A line lying along a grid line is between two squares, in neither: it
+  // could be said to be in the squares either side, and taking one side only
+  // would let the ledge on that side stop it and the one opposite not.
+  const on = (p, q, o) => Math.abs(p - q) < 1e-9 && Math.abs((p - o) / size - Math.round((p - o) / size)) < 1e-9;
+  if (on(a.x, b.x, ox) || on(a.y, b.y, oy)) return [];
+  const ts = [0, 1];
+  const cuts = (p, q, o) => {
+    if (Math.abs(q - p) < 1e-9) return;
+    const lo = Math.min(p, q), hi = Math.max(p, q);
+    for (let k = Math.ceil((lo - o) / size); o + k * size <= hi; k++) {
+      const t = (o + k * size - p) / (q - p);
+      if (t > 0 && t < 1) ts.push(t);
+    }
+  };
+  cuts(a.x, b.x, ox);
+  cuts(a.y, b.y, oy);
+  ts.sort((m, n) => m - n);
+  const out = [];
+  for (let i = 1; i < ts.length; i++) {
+    const t0 = ts[i - 1], t1 = ts[i];
+    // A span of no length is the line passing exactly through a corner.
+    if (t1 - t0 < 1e-9) continue;
+    const tm = (t0 + t1) / 2;
+    const sq = { col: Math.floor((a.x + (b.x - a.x) * tm - ox) / size), row: Math.floor((a.y + (b.y - a.y) * tm - oy) / size) };
+    out.push({ t0, t1, col: sq.col, row: sq.row });
+  }
+  return out;
+}
+
+/** Where along a->b (0..1) the segment crosses c->d, or -1. */
+function crossAt(a, b, c, d) {
+  const rx = b.x - a.x, ry = b.y - a.y, sx = d.x - c.x, sy = d.y - c.y;
+  const den = rx * sy - ry * sx;
+  if (Math.abs(den) < 1e-12) return -1;
+  const t = ((c.x - a.x) * sy - (c.y - a.y) * sx) / den;
+  const u = ((c.x - a.x) * ry - (c.y - a.y) * rx) / den;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? t : -1;
+}
+
+/** Whether an eye above `from` sees an eye above `to`.
+ *
+ * `eye` is in map units (default one cell's worth, which is a person on a
+ * five-foot square); `walls` is a list of { a, b } segments, as
+ * render.js's `wallSegments` gives them, which stop the line at any height.
+ * Returns `clear`; where it is first stopped (`at`, a point, and `t`); what
+ * stopped it (`by`: 'height' or 'wall', with `square` and its `height` for
+ * the first); every square whose ground stands above the line (`squares`,
+ * for drawing); the eye heights at both ends; and `text`. */
+export function sightBetween(doc, from, to, { eye, walls = [] } = {}) {
+  const scale = (doc && doc.scale) || {};
+  const unit = scale.unit || 'units';
+  const perCell = Number(scale.perCell) > 0 ? Number(scale.perCell) : 1;
+  const tall = eye === null || eye === undefined || eye === '' || Number.isNaN(Number(eye))
+    ? perCell : Math.max(0, Math.min(HEIGHT_LIMIT, Number(eye)));
+  // An end at infinity would walk grid lines for ever.
+  if (![from.x, from.y, to.x, to.y].every(Number.isFinite)) {
+    return { clear: true, t: 1, at: null, by: null, square: null, height: null, squares: [], eye: tall, fromEye: tall, toEye: tall, text: 'In sight' };
+  }
+  const grid = gridLayer(doc);
+  const heights = elevationSquares(doc);
+  const ground = (sq) => heights.get(sq.col + ',' + sq.row) || 0;
+  const startSq = heights.size ? squareAt(grid, from) : null, endSq = heights.size ? squareAt(grid, to) : null;
+  const za = (startSq ? ground(startSq) : 0) + tall, zb = (endSq ? ground(endSq) : 0) + tall;
+  let first = null;
+  const squares = [];
+  if (heights.size && Math.hypot(to.x - from.x, to.y - from.y) > 0.01) {
+    for (const span of squareSpans(grid, from, to)) {
+      if ((span.col === startSq.col && span.row === startSq.row) || (span.col === endSq.col && span.row === endSq.row)) continue;
+      const h = heights.get(span.col + ',' + span.row) || 0;
+      const z0 = za + (zb - za) * span.t0, z1 = za + (zb - za) * span.t1;
+      // The line is straight across a square, so its lowest point there is at
+      // one edge. Ground level with the line only grazes it.
+      if (h <= Math.min(z0, z1) + 1e-9) continue;
+      squares.push({ col: span.col, row: span.row, height: h });
+      const t = z0 < h ? span.t0 : span.t0 + (span.t1 - span.t0) * (z0 - h) / (z0 - z1);
+      if (!first || t < first.t) first = { t, by: 'height', square: { col: span.col, row: span.row }, height: h };
+    }
+  }
+  for (const w of walls || []) {
+    if (!w || !w.a || !w.b) continue;
+    const t = crossAt(from, to, w.a, w.b);
+    if (t >= 0 && (!first || t < first.t)) first = { t, by: 'wall' };
+  }
+  const u = ' ' + unit;
+  let text = 'In sight';
+  if (first && first.by === 'wall') text = 'Out of sight: a wall in the way';
+  else if (first) text = 'Out of sight: ground at ' + roundish(first.height) + u + ' in the way';
+  return {
+    clear: !first,
+    t: first ? first.t : 1,
+    at: first ? { x: from.x + (to.x - from.x) * first.t, y: from.y + (to.y - from.y) * first.t } : null,
+    by: first ? first.by : null,
+    square: first && first.square ? first.square : null,
+    height: first && first.by === 'height' ? first.height : null,
+    squares, eye: tall, fromEye: za, toEye: zb, text,
+  };
+}
+
 /** "climbs 10 ft, drops 5 ft", or nothing for a route on the level. */
 export function climbText(climb, drop, unit) {
   const u = ' ' + (unit || 'units');

@@ -626,6 +626,23 @@ TERRAINS = {
         group="floor", label="Painted Floorcloth", pattern="floorcloth",
         stops=[(34, 46, 58), (52, 66, 80), (70, 84, 98)],
         light=(206, 192, 158), line=(150, 58, 44), canvas=(188, 172, 136), lozenges=4),
+    # Three for the bottom of a ship's hold (art version 28): the shingle
+    # shovelled in as ballast, the loose dunnage boards laid over the frames
+    # to keep the stores out of the wet, and the cable tier where the anchor
+    # cable lies flaked down in coils.
+    "stone-ballast": dict(
+        group="floor", label="Stone Ballast", pattern="ballast",
+        stones=[(118, 112, 104), (140, 132, 120), (98, 92, 86), (150, 138, 116),
+                (112, 100, 86), (166, 160, 150), (84, 82, 80)],
+        gap=(30, 26, 22), wet=(52, 50, 40), cells=11),
+    "dunnage": dict(
+        group="floor", label="Dunnage Boards", pattern="dunnage",
+        stops=[(104, 80, 56), (128, 100, 70), (150, 122, 88)],
+        void=(22, 18, 14), frame=(112, 84, 56), tar=(52, 42, 32), frames=4),
+    "cable-tier": dict(
+        group="floor", label="Cable Tier", pattern="cabletier",
+        stops=[(74, 52, 30), (108, 80, 48), (146, 114, 72)],
+        floor=(52, 40, 30), seam=(30, 24, 18), coils=2),
 }
 
 
@@ -3991,6 +4008,214 @@ def _floorcloth(spec, size, rng):
     return px
 
 
+def _ballast(spec, size, rng):
+    """Shingle ballast in the bottom of a hold: rounded stones the size of a
+    fist or a loaf, shovelled in close so that little shows between them but
+    a black gap, lit from the hatch above and dulled by the damp that comes
+    up from the bilge. One stone to a cell of a wrapping grid, pushed about
+    inside it, packs them tighter than a scatter would, and every stone is
+    drawn modulo the tile so the bed runs on over the seam."""
+    n = spec["cells"]
+    cell = size / n
+    damp = fbm(size, 3, 4, rng)
+    px = bytearray(size * size * 4)
+    for i in range(size * size):
+        _put(px, i, mix_rgb(spec["gap"], spec["wet"], clamp(damp[i] * 0.8)))
+    stones = []
+    for gy in range(n):
+        for gx in range(n):
+            r = cell * rng.uniform(0.58, 0.78)
+            stones.append((r, (gx + rng.uniform(0.25, 0.75)) * cell, (gy + rng.uniform(0.25, 0.75)) * cell,
+                           rng.uniform(0.62, 1.0), rng.uniform(0, math.pi), rng.choice(spec["stones"]),
+                           rng.uniform(0, 2 * math.pi), rng.uniform(0, 2 * math.pi)))
+    # A second, smaller sort fills the holes the first leaves, as it does
+    # when the shingle is tipped in and settles.
+    for _ in range(n * n // 2):
+        r = cell * rng.uniform(0.28, 0.42)
+        stones.append((r, rng.random() * size, rng.random() * size,
+                       rng.uniform(0.6, 1.0), rng.uniform(0, math.pi), rng.choice(spec["stones"]),
+                       rng.uniform(0, 2 * math.pi), rng.uniform(0, 2 * math.pi)))
+    stones.sort(key=lambda s: -s[0])
+    for r, cx, cy, flat, ang, rgb, p3, p5 in stones:
+        ca, sa = math.cos(ang), math.sin(ang)
+        ext = int(r * 1.25) + 3
+        for shadow in (True, False):
+            ox = oy = r * 0.22 if shadow else 0.0
+            for dy in range(-ext, ext + 1):
+                for dx in range(-ext, ext + 1):
+                    sx, sy = dx - ox, dy - oy
+                    u = (sx * ca + sy * sa) / r
+                    v = (-sx * sa + sy * ca) / (r * flat)
+                    # A lump, not an egg: the outline wanders a little with
+                    # the angle round the stone.
+                    a = math.atan2(v, u)
+                    edge = 1.0 + 0.07 * math.sin(3 * a + p3) + 0.04 * math.sin(5 * a + p5)
+                    d = (u * u + v * v) / (edge * edge)
+                    if d > 1.0:
+                        continue
+                    # Floored, not truncated: int() would fold the pixel
+                    # either side of zero onto one and leave a seam.
+                    wx, wy = int(math.floor(cx + dx)) % size, int(math.floor(cy + dy)) % size
+                    j = (wy * size + wx) * 4
+                    if shadow:
+                        px[j] = int(px[j] * 0.62); px[j + 1] = int(px[j + 1] * 0.62); px[j + 2] = int(px[j + 2] * 0.62)
+                        continue
+                    # A dome lit from the north-west, falling away smoothly
+                    # to the rim rather than in a hard ring.
+                    light = clamp(0.55 - (sx + sy) / (r * 1.8) + math.sqrt(1.0 - d) * 0.25)
+                    c = _shade(rgb, (light - 0.6) * 0.8)
+                    w = damp[wy * size + wx]
+                    c = mix_rgb(c, spec["wet"], clamp((w - 0.5) * 1.2) * 0.5)
+                    c = _shade(c, -0.3 * clamp((d - 0.55) / 0.45))
+                    px[j], px[j + 1], px[j + 2] = c
+    return px
+
+
+def _dunnage(spec, size, rng):
+    """Dunnage in a hold: rough boards laid loose across the frames to keep
+    the casks and bales off the wet, each sawn to its own width, with the
+    gaps between them dark down to the bilge and the frames showing through
+    as lighter bars where they cross. The boards run across the tile in
+    courses that fill it exactly, the frames stand at a whole division of it,
+    and every butt and stain is placed on the wrap, so nothing meets a seam."""
+    lo, mid, hi = spec["stops"]
+    nf = spec["frames"]
+    fw = size / nf
+    scale = size / 256.0
+    # Courses: boards of a few widths with a gap after each, the widths then
+    # stretched so the last gap ends where the first board begins.
+    courses = []
+    total = 0.0
+    while total < size * 0.92:
+        bw, gap = rng.uniform(18, 32) * scale, rng.uniform(5, 12) * scale
+        courses.append([bw, gap, rng.random(), rng.uniform(0, 1), sorted(rng.uniform(0, size) for _ in range(rng.choice((0, 1, 1, 2))))])
+        total += bw + gap
+    k = size / total
+    rows = []
+    y = 0.0
+    for c in courses:
+        rows.append((y, y + c[0] * k, y + (c[0] + c[1]) * k, c[2], c[3], c[4]))
+        y += (c[0] + c[1]) * k
+    tone = fbm(size, 4, 3, rng)
+    wave = fbm(size, 8, 3, rng)
+    stain = fbm(size, 3, 4, rng)
+    frame_at = [(f + 0.5) * fw + rng.uniform(-3, 3) * scale for f in range(nf)]
+    frame_w = 16 * scale
+    px = bytearray(size * size * 4)
+    for yy in range(size):
+        row = None
+        for r in rows:
+            if r[0] <= yy < r[2]:
+                row = r
+                break
+        if row is None:
+            row = rows[-1]
+        top, bot, nxt, t, phase, butts = row
+        for x in range(size):
+            i = yy * size + x
+            near_frame = min(_wrap_gap(x, f, size) for f in frame_at)
+            if yy >= bot or min([_wrap_gap(x, b, size) for b in butts] + [9e9]) < 1.6 * scale:
+                # A gap: the frame if one runs under it, else the dark below,
+                # and the board edge to the north throwing its shadow down.
+                if near_frame < frame_w / 2:
+                    rgb = _shade(spec["frame"], 0.1 * (tone[i] - 0.5))
+                    if near_frame > frame_w / 2 - 1.2:
+                        rgb = _shade(rgb, -0.35)
+                    if yy >= bot and yy - bot < 2.5 * scale:
+                        rgb = _shade(rgb, -0.4)
+                else:
+                    rgb = spec["void"]
+                _put(px, i, rgb)
+                continue
+            depth = (yy - top) / max(1.0, bot - top)
+            g = 0.5 + 0.5 * math.sin(2 * math.pi * (depth * 2.4 + phase + (wave[i] - 0.5) * 2.0))
+            v = clamp(0.5 + (t - 0.5) * 0.7 + (tone[i] - 0.5) * 0.6 - (g ** 5) * 0.3)
+            rgb = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+            # Rough-sawn and never cleaned: tar and bilge muck in patches.
+            rgb = mix_rgb(rgb, spec["tar"], clamp((stain[i] - 0.66) * 2.4) * 0.4)
+            if yy - top < 1.5:
+                rgb = _shade(rgb, 0.12)
+            elif bot - yy < 1.5:
+                rgb = _shade(rgb, -0.25)
+            _put(px, i, rgb)
+    # A treenail or a spike where a board has been fixed down over a frame.
+    for top, bot, _n, _t, _p, _b in rows:
+        for f in frame_at:
+            if rng.random() < 0.6:
+                _blob(px, size, f + rng.uniform(-2, 2) * scale, (top + bot) / 2, 1.4 * max(0.6, scale), (36, 30, 26), 0.85, 0.3)
+    return px
+
+
+def _cabletier(spec, size, rng):
+    """The cable tier: the anchor cable flaked down in flat coils on a floor
+    of loose boards, each coil turn inside turn, the strands of the rope
+    laid round it in a twist and every turn lit on the shoulder toward the
+    hatch. The coils sit on a wrapping hexagonal lattice with an even number
+    of rows, and the lay is counted out in whole strands round each turn, so
+    neither the coils nor the twist break at the seam or round the coil."""
+    lo, mid, hi = spec["stops"]
+    n = spec["coils"]
+    cell = size / n
+    scale = size / 256.0
+    centres = []
+    for gy in range(n):
+        for gx in range(n):
+            centres.append(((gx + 0.5 * (gy % 2) + 0.5) * cell + rng.uniform(-2, 2) * scale,
+                            (gy + 0.5) * cell + rng.uniform(-2, 2) * scale,
+                            rng.uniform(0.88, 0.98) * cell * 0.5, rng.uniform(-0.12, 0.12),
+                            rng.choice((1, -1)), rng.uniform(0.12, 0.2)))
+    pitch = 9.0 * scale
+    tone = fbm(size, 6, 3, rng)
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        for x in range(size):
+            i = y * size + x
+            best, dsh = None, 9e9
+            for c in centres:
+                dx = (x - c[0] + size / 2) % size - size / 2
+                dy = (y - c[1] + size / 2) % size - size / 2
+                d = math.hypot(dx, dy)
+                if best is None or d < best[0]:
+                    best = (d, dx, dy, c)
+                # The shadow each coil throws to the south-east.
+                ds = math.hypot(dx - 3 * scale, dy - 4 * scale) - c[2]
+                if ds < dsh:
+                    dsh = ds
+            d, dx, dy, (cx, cy, rad, tint, turn, hole) = best
+            if d > rad or d < rad * hole:
+                # The boards of the tier, and the dark of the coil's eye.
+                b = (y / (cell / 2)) % 1.0
+                rgb = _shade(spec["floor"], (tone[i] - 0.5) * 0.4)
+                if b < 0.04:
+                    rgb = spec["seam"]
+                if d < rad * hole:
+                    rgb = _shade(rgb, -0.45)
+                elif dsh < 0:
+                    rgb = _shade(rgb, -0.4)
+                _put(px, i, rgb)
+                continue
+            ring = (rad - d) / pitch
+            k = int(ring)
+            t = ring - k
+            a = math.atan2(dy, dx)
+            # Round in section: bright along the middle of each turn, dark
+            # where it beds against the next, and brighter on the side of the
+            # coil that faces the north-west.
+            body = math.sin(math.pi * t) ** 0.6
+            lit = -(dx * 0.6 + dy * 0.8) / max(1.0, d)
+            v = 0.04 + 0.72 * body + 0.14 * lit * body + tint + (tone[i] - 0.5) * 0.15
+            # The lay: a whole number of strands round this turn, slanting
+            # across it.
+            m = max(6, int(round(2 * math.pi * (rad - (k + 0.5) * pitch) / (pitch * 0.9))))
+            s = (a / (2 * math.pi) * m * turn + t * 1.0) % 1.0
+            if s < 0.2:
+                v -= 0.36 * body * (1 - s / 0.2)
+            v = clamp(v)
+            rgb = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+            _put(px, i, rgb)
+    return px
+
+
 PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava": _lava,
             "brick": _brick, "carpet": _carpet, "marble": _marble,
             "ashlar": _ashlar, "straw": _straw, "ice": _ice,
@@ -4015,7 +4240,8 @@ PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava
             "trodden": _trodden, "sawdust": _sawdust, "lavender": _lavender,
             "shakes": _shakes, "glasshouse": _glasshouse, "tanbark": _tanbark,
             "lapis": _lapis, "runeflags": _runeflags, "blight": _blight,
-            "bilge": _bilge, "copperroof": _copperroof, "floorcloth": _floorcloth}
+            "bilge": _bilge, "copperroof": _copperroof, "floorcloth": _floorcloth,
+            "ballast": _ballast, "dunnage": _dunnage, "cabletier": _cabletier}
 
 
 def render(name, size, seed):
