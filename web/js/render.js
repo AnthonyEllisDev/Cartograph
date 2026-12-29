@@ -2723,11 +2723,12 @@ export function heightField(doc, { players = false } = {}) {
 }
 
 /** The edges that stop one light: the outline of every square standing high
- *  enough above the light's own, with runs along one grid line joined so a
- *  long ledge costs the shadow caster two corners, not one per square. When
- *  the open ground itself is high enough -- the light is down a pit -- the
- *  squares that stop it are endless, so the outline is drawn round the few
- *  that do not instead; it is the same set of edges either way. Only a pit
+ *  enough above the light -- its own square's ground plus the height it hangs
+ *  at -- with runs along one grid line joined so a long ledge costs the
+ *  shadow caster two corners, not one per square. When the open ground
+ *  itself is high enough -- the light is down a pit -- the squares that stop
+ *  it are endless, so the outline is drawn round the few that do not
+ *  instead; it is the same set of edges either way. Only a pit
  *  on a layer that stops the light is walled in by the ground round it, and
  *  by that layer's own height: one layer's setting must not shut in the
  *  lights standing in another's pits. */
@@ -2736,7 +2737,11 @@ export function heightSegments(field, op) {
   const g = field.grid, size = g.size || 64, ox = g.offsetX || 0, oy = g.offsetY || 0;
   const here = Math.floor((op.x - ox) / size + 1e-6) + ',' + Math.floor((op.y - oy) / size + 1e-6);
   const own = field.squares.get(here);
-  const base = own ? own.h : 0;
+  // A light hung up a wall stands that much higher than the floor under it,
+  // and every test below is against where the flame is, not where its
+  // square is. Adding it here rather than to the field keeps one light's
+  // height from moving the ground under every other light.
+  const base = (own ? own.h : 0) + lightHeight(op);
   const groundStops = !!own && own.stops && 0 - base >= own.at;
   const stops = (key) => {
     const s = field.squares.get(key);
@@ -2773,6 +2778,15 @@ export function heightSegments(field, op) {
   join(rows, (r, c0, c1) => ({ a: { x: ox + c0 * size, y: oy + r * size }, b: { x: ox + c1 * size, y: oy + r * size } }));
   join(cols, (c, r0, r1) => ({ a: { x: ox + c * size, y: oy + r0 * size }, b: { x: ox + c * size, y: oy + r1 * size } }));
   return out;
+}
+
+/** How far above the ground of its own square a light hangs, in the map's
+ *  units. Absent, blank or nonsense is the floor, so every light placed
+ *  before lights could hang casts exactly the shadows it always did; too
+ *  high is the heights' own limit, as an eye height is. */
+export function lightHeight(op) {
+  const h = Number(op && op.height);
+  return h > 0 ? Math.min(HEIGHT_LIMIT, h) : 0;
 }
 
 /** Does any visible heights layer stop the light? Asked before relighting on

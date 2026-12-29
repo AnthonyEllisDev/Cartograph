@@ -19,7 +19,7 @@ pack's `pack.json`, so a pack you liked can always be rebuilt.
 The generated pack is **CC0 1.0** — public domain. Maps you make with it are
 yours, commercially or otherwise.
 
-Ninety-eight terrain tiles: parchment, ocean, shallows, a coral reef, a stony
+A hundred and one terrain tiles: parchment, ocean, shallows, a coral reef, a stony
 riverbed, grass,
 meadow, broadleaf and pine forest, sand, dunes, rock, highland, snow, tundra,
 marsh, a reed bed, a mudflat, farmland, a vineyard, a wheat field, ashland, a
@@ -48,9 +48,11 @@ tower and the country round one that has gone wrong; and bilge water, a
 copper roof gone green and a painted floorcloth for below decks and the
 roofs above the quay; and stone ballast, dunnage boards laid over the
 frames and a cable tier with the anchor cable flaked down in coils for the
-bottom of a ship's hold.
+bottom of a ship's hold; and basketweave parquet, flagstones blackened by
+soot and wax, and dark stone inlaid with brass for the rooms the lamps
+light.
 
-Two hundred and forty-five symbols. Drawn side-on, the way an atlas draws them: mountains,
+Two hundred and fifty-three symbols. Drawn side-on, the way an atlas draws them: mountains,
 hills, volcanoes, caves, standing stones, five kinds of tree, villages, towns,
 cities, castles, towers, ruins, windmills, lighthouses, mines, bridges, ships,
 a sea serpent and a compass rose. Drawn from above, at five feet to seventy
@@ -99,7 +101,9 @@ stern windows and their locker, a binnacle, a mess table and a chain pump;
 and, in the galley and the hold, a galley stove, the ship's coppers, a
 tier of casks in their chocks, water butts lashed to the rail, the bins of
 the bread room, hen coops, a hold stanchion with its knees and pigs of
-iron ballast.
+iron ballast; and, among the lamps, a cartwheel chandelier, a hanging
+lantern, a candelabrum, a cresset, a votive candle stand, a light crystal
+on its plinth, a standing oil lamp and a rushlight in its clip.
 Side-on again, for a hex crawl: a barrow, a
 temple, an obelisk, a monster's lair, a mesa, an oasis, a crater, a wayside
 inn, a ziggurat, a great tree, a sinkhole, an old battlefield, a hamlet, a

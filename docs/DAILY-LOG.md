@@ -5,6 +5,115 @@ starts, so it knows what has already been done and does not do it twice.
 
 ---
 
+## 2026-12-28 -- lights hung high, and the lamp art
+
+Anthony's working copy matched `origin/main` (`6dbe39e`, "update 12/27"):
+all 140 tracked files the same size, nothing untracked outside what
+`.gitignore` covers. The 12/26 work was committed as part of that commit.
+The 12/27 run skipped (the 12/26 delivery was still uncommitted then) and,
+as skip days do, wrote no entry, which is why there is none above this one.
+So this was a feature day.
+
+**Baseline: green.** 2,082 of 2,082 across the fifty-one suites, plus
+`battle` and `demo` with no errors, from a pristine clone on 7871 while the
+day's work ran in a separate copy on 7872. No perf flake. Harness notes as
+before: the npm Playwright wants a headless shell the container does not
+have, so `CG_CHROME=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`;
+`pro` and `theme` print "N passed, 0 failed" rather than "N/M passed".
+
+**Review.** `node --check` on every module, extension and test,
+`py_compile` on the server and the generators, the non-ASCII scan of the
+diff (none added). `server/` unchanged since the last review: the Origin
+check and every client path through `safe.py` (`under`, `slug`) still in
+place. No direct `layer.visible` or `layer.opacity` in render.js. The
+lighting's relight routes were re-read for the new field: a light's height
+is a field of the light op, so every route that changes it (the Light tool's
+placement and its undo, `editObject` in the Selected panel and its undo, an
+extension calling `api.invalidate` on the lighting layer) already rebuilds
+the lighting, and nothing else can move it; the per-render `cast` cache in
+`renderLights` is keyed by op and thrown away each render. No defects found
+in the code read. One cosmetic nit from 12/26's review fixed: the Measure
+tool's line-of-sight reading box sat at the line's midpoint and covered the
+height label of the square in the way; it is now lifted clear of the
+squares in the way (`sightOverlay`, `above`). Looked at in a screenshot.
+
+**The feature: lights hung high.** 12/25's "limits, left honestly" said a
+light stands on its square with no height of its own, so a lantern hung high
+does not see over a low wall; 12/26 listed lights with their own height
+first among the candidates. Research: Foundry's *Elevated Vision* and *Wall
+Height* give lights a height that the terrain's shadows are measured from,
+and Dungeondraft and Owlbear Rodeo have nothing of the kind. It completes
+the heights-and-light work rather than starting something new. Passed over:
+per-end eye heights for line of sight (small, and a separate day's slice);
+heights and difficult terrain in the frame legend; keeping a measured route
+as a path (a path can already be drawn); and, again, heights in the
+Universal VTT export (no field for them).
+
+- `lightHeight(op)` in render.js (exported, so on `api.render`): a light's
+  `height` in map units, absent/blank/negative/nonsense = 0, clamped to
+  `HEIGHT_LIMIT`. `heightSegments` adds it to the light's base, so every
+  test -- a square stops it when it stands the layer's `blockAt` above it,
+  the pit's open ground walls it in -- is made from the flame. One line in
+  the renderer; the field is per light, so one light's height moves no
+  other light's ground.
+- *Hung this high* (0 to 60, the map's units) in the Light tool, not one of
+  the preset's fields, so it does not flip Source to Custom; written into
+  the op only when above 0, so a map that never hangs a light saves the same
+  JSON it always did. The same slider in the Selected panel for a held light
+  (an *Edit light* step; undo removes the field again). A hung light shows
+  a small "10 ft up" tag beside its marker while the Light tool is out.
+- Not in the Universal VTT export (no field). Players' copy lights from the
+  same height. Walls still stop it at any height. Square grids only, like
+  the heights. Extension API additive (`API_VERSION` stays 1):
+  `api.render.lightHeight`, and the `height` field documented in
+  EXTENSIONS.md.
+
+**Art version 29 (lamps and lights).** Textures, all floors: **basketweave
+parquet** (`_basketweave`; pixel-centre sampling so the two-pixel joints sit
+evenly either side of a block edge -- the first bake's one-sided joints made
+the wrap seam the worst line in the tile, which the seam check caught),
+**sooty flagstones** (`_sootflags`, built on `_flagstone`, soot laid over in
+drifts, scorch rings and wax), **brass-inlaid stone** (`_brassinlay`, dark
+veined stone with a brass grid, lozenges and rosettes, two pattern cells
+across the tile). Stamps, a new `lamps` group (in `VARIED`), three variants
+each, each on its own pool of light (`_pool`): cartwheel chandelier, hanging
+lantern, candelabrum, cresset, votive candle stand, light crystal, standing
+oil lamp, rushlight holder. New constants `CRYSTAL`, `CRYSTAL_DARK`. The
+candles reuse the wizard's-study `_candle`; a first draft defined a second
+`_candle` below the first, which shadowed it and broke the summoning circle
+-- caught by baking the whole pack, renamed away and then dropped for the
+original. All 807 assets of version 28 bake byte-identical at seed `v1`; 834
+at version 29 (plus `pack.json`). ASSETS.md: 101 textures, 253 symbols. The
+first contact sheet's soot was too faint and its scorches read as holes;
+redrawn before the final bake, and the hanging lantern drawn larger.
+
+**Verification.** New suite `hanglight` (45): `node test/hanglight.mjs
+http://127.0.0.1:7871` (`npm run hanglight`). It makes "Hung Light Check"
+(battle). Its first run failed three of its own expectations rather than the
+feature: `Infinity` read as the floor where the eye height clamps it to the
+limit (now the limit, for consistency), a check that expected a 10 ft
+pillar to stop a light hung 4 ft up when it stands only 6 ft above it,
+under the layer's 10 (the rule is the threshold, so the check was wrong),
+and a probe so far from the light that the falloff alone made it
+dark (now read behind the obstacle against the same place with nothing
+there). Then every suite twice, back to back, on the work server: 2,127
+of 2,127 across fifty-two suites both times, plus `battle` and `demo` with
+no errors. No perf flake. Screenshots looked at: a torch hung 10 ft up beside a 10 ft
+pillar, the floor behind and the pillar top lit and the tag reading *10 ft
+up*; the line-of-sight box lifted clear of the blocking square; contact
+sheets of the three textures tiled two by two and the twenty-four new
+symbols.
+
+**Limits, left honestly.** The rule is still the layer's threshold, not a
+real shadow length: a light 4 ft up beside a 10 ft pillar on a layer set to
+10 is not stopped at all (6 ft is under 10), where a real lamp would throw
+a short shadow. One height per light, not a cone tilted down. Not in the
+tabletop export. Art ideas left: shop signs; a plunge pool; a field
+kitchen; curved mine rails, points and a turntable; a wizard's bedchamber
+or library.
+
+---
+
 ## 2026-12-26 -- line of sight over the heights, and the galley-and-hold art
 
 Anthony's working copy matched `origin/main` (`6cbf144`, "update 12/25"):

@@ -643,6 +643,24 @@ TERRAINS = {
         group="floor", label="Cable Tier", pattern="cabletier",
         stops=[(74, 52, 30), (108, 80, 48), (146, 114, 72)],
         floor=(52, 40, 30), seam=(30, 24, 18), coils=2),
+    # Three for the rooms the lamps light (art version 29): a basketweave
+    # parquet for a library or a hall, flags blackened round a hearth or
+    # under a smoking cresset, and dark stone inlaid with brass.
+    "basketweave-parquet": dict(
+        group="floor", label="Basketweave Parquet", pattern="basketweave",
+        stops=[(112, 74, 42), (146, 102, 60), (182, 136, 84)],
+        joint=(54, 36, 22), blocks=4, strips=4, sheen=6),
+    "soot-flags": dict(
+        group="floor", label="Sooty Flagstones", pattern="sootflags",
+        stops=[(104, 100, 94), (132, 127, 118), (156, 150, 138)],
+        grout=(58, 54, 50), rows=4, slabs=(3, 4),
+        soot=(30, 27, 25), joint_below=70, scorches=2, drips=14, wax=(232, 222, 196),
+        grain=[(120, (88, 84, 78), 0.12, 0.4, 1.4)]),
+    "brass-inlay": dict(
+        group="floor", label="Brass-Inlaid Stone", pattern="brassinlay",
+        stops=[(26, 28, 32), (44, 46, 52), (92, 94, 100)],
+        brass=(184, 142, 62), shine=(246, 220, 150), brass_dark=(110, 80, 34),
+        cells=2, line=3.2),
 }
 
 
@@ -4216,6 +4234,129 @@ def _cabletier(spec, size, rng):
     return px
 
 
+def _basketweave(spec, size, rng):
+    """Basketweave parquet: square blocks of short oak strips, the strips of
+    each block running across those of its neighbours, so the floor reads as
+    a woven chequer. The blocks divide the tile exactly and the grain is read
+    from wrapping noise, so the weave runs on over the seam; every strip has
+    a tone of its own and a darker joint along each side."""
+    lo, mid, hi = spec["stops"]
+    n, k = spec["blocks"], spec["strips"]
+    bs = size / n
+    tone = fbm(size, 4, 3, rng)
+    wave = fbm(size, 16, 2, rng)
+    strip_t = [[[rng.random() for _ in range(k)] for _ in range(n)] for _ in range(n)]
+    phase = [[[rng.random() for _ in range(k)] for _ in range(n)] for _ in range(n)]
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        by = int(y / bs) % n
+        for x in range(size):
+            bx = int(x / bs) % n
+            i = y * size + x
+            # Pixel centres, so a block's first and last columns are the
+            # same distance from its edges and the joints come out even.
+            u, v = (x + 0.5 - bx * bs) / bs, (y + 0.5 - by * bs) / bs
+            # Odd blocks turned a quarter: across in one, down in the next.
+            across = (bx + by) % 2 == 0
+            along, over = (u, v) if across else (v, u)
+            s = min(k - 1, int(over * k))
+            f = over * k - s
+            t = strip_t[by][bx][s]
+            g = 0.5 + 0.5 * math.sin(2 * math.pi * (f * 1.7 + phase[by][bx][s] + (wave[i] - 0.5) * 1.4))
+            val = clamp(0.5 + (t - 0.5) * 0.6 + (tone[i] - 0.5) * 0.4 - (g ** 6) * 0.25 + along * 0.04)
+            rgb = mix_rgb(lo, mid, val * 2.0) if val < 0.5 else mix_rgb(mid, hi, (val - 0.5) * 2.0)
+            edge_px = min(f, 1 - f) * bs / k
+            block_px = min(u, 1 - u, v, 1 - v) * bs
+            if block_px < 1.0:
+                rgb = spec["joint"]
+            elif edge_px < 0.8:
+                rgb = _shade(rgb, -0.35)
+            elif f < 0.12 and across:
+                rgb = _shade(rgb, 0.05)
+            _put(px, i, rgb)
+    # Wax worn into the boards where the traffic goes, as a soft sheen.
+    for _ in range(spec.get("sheen", 6)):
+        _blob(px, size, rng.uniform(0, size), rng.uniform(0, size), rng.uniform(18, 40) * size / 256.0,
+              _shade(hi, 0.25), 0.12, 0.9)
+    return px
+
+
+def _sootflags(spec, size, rng):
+    """Flagstones round a hearth or under a smoking lamp: the ordinary paving
+    of the flagstone floor, with soot laid over it in drifts that collect in
+    the joints, a few scorch rings where a brazier or a fallen candle stood,
+    and spatters of wax. Built on _flagstone, so the slabs are cut the same
+    way as that floor's; the soot is wrapping noise and every mark is placed
+    on the wrap."""
+    px = _flagstone(spec, size, rng)
+    soot = fbm(size, 3, 4, rng)
+    fine = fbm(size, 12, 2, rng)
+    s_rgb = spec["soot"]
+    for i in range(size * size):
+        j = i * 4
+        c = (px[j], px[j + 1], px[j + 2])
+        dark = sum(c) / 3.0 < spec["joint_below"]
+        amt = clamp((soot[i] - 0.3) * 1.6) * 0.85 + (fine[i] - 0.5) * 0.18
+        if dark:
+            amt = amt * 1.3 + 0.1
+        c = mix_rgb(c, s_rgb, clamp(amt))
+        px[j], px[j + 1], px[j + 2] = c
+    scale = size / 256.0
+    for _ in range(spec["scorches"]):
+        # Darkest in a ring, as a brazier's foot leaves it, not in a spot.
+        cx, cy, r = rng.uniform(0, size), rng.uniform(0, size), rng.uniform(24, 38) * scale
+        _blob(px, size, cx, cy, r, s_rgb, 0.5, 0.85)
+        _blob(px, size, cx, cy, r * 0.55, _shade(s_rgb, 0.25), 0.3, 0.6)
+    for _ in range(spec["drips"]):
+        cx, cy = rng.uniform(0, size), rng.uniform(0, size)
+        _blob(px, size, cx, cy, rng.uniform(1.2, 2.6) * scale, spec["wax"], 0.9, 0.3)
+    return px
+
+
+def _brassinlay(spec, size, rng):
+    """Dark polished stone with brass let into it: a grid of lines dividing
+    the floor into squares, a lozenge in each and a rosette where the lines
+    cross, the kind of floor a hall of lamps is laid with so the light runs
+    along the metal. The stone is veined from wrapping noise, the pattern
+    repeats a whole number of times across the tile, and the brass is lit
+    on the side toward the north-west."""
+    lo, mid, hi = spec["stops"]
+    n = spec["cells"]
+    cs = size / n
+    vein = warp(fbm(size, 4, 5, rng), size, fbm(size, 6, 3, rng), fbm(size, 6, 3, rng), size * 0.06)
+    tone = fbm(size, 3, 3, rng)
+    brass, shine, dark = spec["brass"], spec["shine"], spec["brass_dark"]
+    lw = spec["line"] * size / 256.0
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        for x in range(size):
+            i = y * size + x
+            # The stone: dark, with pale veins where the noise crosses a band.
+            vv = abs(vein[i] - 0.5)
+            val = clamp(0.35 + (tone[i] - 0.5) * 0.5)
+            rgb = mix_rgb(lo, mid, val * 2.0) if val < 0.5 else mix_rgb(mid, hi, (val - 0.5) * 2.0)
+            if vv < 0.02:
+                rgb = mix_rgb(rgb, hi, 0.55 * (1 - vv / 0.02))
+            u, v = (x % cs) / cs, (y % cs) / cs
+            # Distances in pixels to the grid lines, the lozenge and the
+            # rosette at the crossing.
+            dg = min(u, 1 - u, v, 1 - v) * cs
+            dl = abs(abs(u - 0.5) + abs(v - 0.5) - 0.3) * cs * 0.7071
+            du, dv = min(u, 1 - u) * cs, min(v, 1 - v) * cs
+            dr = abs(math.hypot(du, dv) - cs * 0.12)
+            d = min(dg, dl, dr)
+            if d < lw:
+                # A flat strip of metal, brighter on the edge facing the light.
+                side = (u - 0.5) + (v - 0.5)
+                rgb = mix_rgb(dark, brass, clamp(1.0 - d / lw * 0.6))
+                if d < lw * 0.35:
+                    rgb = mix_rgb(rgb, shine, 0.5 + 0.3 * clamp(-side))
+            elif d < lw + 1.0:
+                rgb = _shade(rgb, -0.4)
+            _put(px, i, rgb)
+    return px
+
+
 PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava": _lava,
             "brick": _brick, "carpet": _carpet, "marble": _marble,
             "ashlar": _ashlar, "straw": _straw, "ice": _ice,
@@ -4241,7 +4382,8 @@ PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava
             "shakes": _shakes, "glasshouse": _glasshouse, "tanbark": _tanbark,
             "lapis": _lapis, "runeflags": _runeflags, "blight": _blight,
             "bilge": _bilge, "copperroof": _copperroof, "floorcloth": _floorcloth,
-            "ballast": _ballast, "dunnage": _dunnage, "cabletier": _cabletier}
+            "ballast": _ballast, "dunnage": _dunnage, "cabletier": _cabletier,
+            "basketweave": _basketweave, "sootflags": _sootflags, "brassinlay": _brassinlay}
 
 
 def render(name, size, seed):

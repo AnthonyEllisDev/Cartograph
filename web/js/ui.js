@@ -1788,6 +1788,10 @@ const OBJECT_FIELDS = {
         value: item.intensity != null ? item.intensity : 1, percent: true, commit: true },
       { key: 'cone', type: 'range', label: 'Spread', min: 15, max: 360, step: 5,
         value: item.cone != null ? item.cone : 360, suffix: '°', commit: true },
+      // Already in the map's units, like a Heights square, so no scale: it is
+      // compared with the ground's heights, never with a distance in pixels.
+      { key: 'height', type: 'range', label: 'Hung this high', min: 0, max: 60, step: 1,
+        value: R.lightHeight(item), suffix: unitLabel(), commit: true },
     ];
   },
 };

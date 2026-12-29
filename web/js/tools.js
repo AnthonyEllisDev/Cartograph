@@ -1081,6 +1081,10 @@ define({
         value: S('light', 'intensity', 1), percent: true },
       { key: 'cone', type: 'range', label: 'Spread', min: 15, max: 360, step: 5,
         value: S('light', 'cone', 360), suffix: '°' },
+      // Not one of the preset's fields, so it never flips Source to Custom: a
+      // torch in a high sconce is still a torch.
+      { key: 'height', type: 'range', label: 'Hung this high', min: 0, max: 60, step: 1,
+        value: S('light', 'height', 0), suffix: unitName() },
     ];
   },
   onOption(key, value) {
@@ -1112,6 +1116,10 @@ define({
         angle: 0,
       },
     };
+    // Only written when it is off the floor, so a map that never hangs a
+    // light saves the same JSON it always did.
+    const height = R.lightHeight({ height: S('light', 'height', 0) });
+    if (height > 0) this.state.placing.op.height = height;
     R.requestDraw();
   },
   move(pt) {
@@ -1182,12 +1190,31 @@ define({
       ctx.strokeStyle = 'rgba(10,12,16,.85)';
       ctx.lineWidth = 1.5;
       ctx.stroke();
+      // A hung light shadows differently from one on the floor and looks the
+      // same from above, so the height is written beside the ones that have it.
+      const up = R.lightHeight(op);
+      if (up > 0) heightTag(ctx, s, up);
     }
     const preview = placing ? placing.op : null;
     if (preview) drawLightPreview(ctx, preview);
     ctx.restore();
   },
 });
+
+/** "10 ft up" beside a light's marker, on a dark tab so it reads over any
+ *  floor and any darkness. */
+function heightTag(ctx, s, up) {
+  const text = (Math.round(up * 10) / 10) + ' ' + unitName() + ' up';
+  ctx.save();
+  ctx.font = '600 11px system-ui, sans-serif';
+  const w = ctx.measureText(text).width + 8;
+  ctx.fillStyle = 'rgba(10,12,16,.78)';
+  ctx.fillRect(s.x + 8, s.y - 8, w, 16);
+  ctx.fillStyle = '#f2e6c8';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, s.x + 12, s.y);
+  ctx.restore();
+}
 
 /** The reach of the light being placed, so its size is chosen against the map
  *  rather than against a number in a panel. */
@@ -2012,6 +2039,7 @@ define({
     const a = pts[0], b = pts[pts.length - 1];
     const sa = R.mapToScreen(a.x, a.y), sb = R.mapToScreen(b.x, b.y);
     const sight = this.sightReading();
+    let above = Infinity;
     ctx.save();
     // The squares that stand above the line, so which ledge is in the way is
     // on the map and not only in the words.
@@ -2026,6 +2054,7 @@ define({
         const q = R.mapToScreen(ox + (cell.col + 1) * size, oy + (cell.row + 1) * size);
         ctx.fillRect(p.x, p.y, q.x - p.x, q.y - p.y);
         ctx.strokeRect(p.x + 0.5, p.y + 0.5, q.x - p.x - 1, q.y - p.y - 1);
+        above = Math.min(above, p.y);
       }
     }
     // Seen as far as it is stopped, and dashed red beyond: Terrain Height
@@ -2061,7 +2090,9 @@ define({
     const room = ctx.canvas.clientWidth || ctx.canvas.width;
     let x = (sa.x + sb.x) / 2;
     if (room > w + 8) x = Math.min(Math.max(x, w / 2 + 4), room - w / 2 - 4);
-    const y = (sa.y + sb.y) / 2 - 12;
+    // Lifted clear of the squares in the way, whose height label is the
+    // other half of the answer and was hidden under the box.
+    const y = Math.min((sa.y + sb.y) / 2 - 12, above - 13);
     ctx.fillStyle = 'rgba(16,18,22,.9)';
     ctx.strokeStyle = sight.clear ? '#4f6b48' : '#7a3a32';
     ctx.lineWidth = 1;

@@ -125,6 +125,7 @@ test/difficult.mjs    45 more, for difficult terrain on a square grid and the me
 test/heights.mjs      51 more, for heights on a square grid and the wizard's-study art
 test/heightlight.mjs  45 more, for heights that stop the light and the ship's-cabin art
 test/sight.mjs        55 more, for line of sight over the heights and the galley-and-hold art
+test/hanglight.mjs    45 more, for lights hung high and the lamp art
 docs/DAILY-LOG.md     what changed, day by day
 EXTENSIONS.md         how to write your own extension
 ASSETS.md             how to add your own art
@@ -547,6 +548,22 @@ you lower the height. The setting is per layer and off until you turn it on,
 so a map made before it lights exactly as it did. A heights layer marked GM
 only casts no shadows in the players' copy, which would give it away.
 
+**Lights hung high.** A light can hang above its square: *Hung this high*, in
+the Light tool and in the Selected panel when a light is held, in the map's
+own units and nought (on the floor) to start. Every height that stops it is
+then measured from the flame rather than the floor, so a lantern hung 10 ft up
+beside a 10 ft pillar shines over it and lights its top, a chandelier over a
+hall lights the dais as well as the floor in front of it, and a lamp hung up
+the side of a 10 ft pit shines out over the rim -- while a 15 ft ledge still
+stops a lantern hung at 10 ft against a layer set to 5. A hung light carries
+its height in a small tag beside its marker while the Light tool is out.
+Changing it is one undo step, it is kept in the file, and the players' copy
+lights from the same height. Walls still stop a light at any height, as they
+stop the eye; a light placed before this sits on its floor and lights exactly
+as it did. Heights belong to square grids, so on a hex map the setting does
+nothing. The tabletop export has no field for a light's height and leaves it
+out.
+
 **Line of sight.** Set the Measure tool's *Measure* to **Line of sight** and
 drag, or click twice, from one creature to another: the line is green as far
 as an eye at the near end can see along it, and red and dashed beyond the
@@ -658,7 +675,8 @@ the night on, and undo turns it back off.
   lights the room behind it; a closed door does not. Moving a wall moves its
   shadow with it. Hedges, stone walls and palisades drawn with the Path tool
   cast them too (see *Path*, above), and so can raised ground on a Heights
-  layer (see *Heights that stop the light*, above).
+  layer (see *Heights that stop the light*, above), measured from the height
+  the light hangs at (see *Lights hung high*, above).
 - **The Lighting layer's panel** sets how dark the unlit map goes, the colour
   of the night, how much colour the lights wash over what they light, and
   whether walls cast shadows at all.
@@ -1223,6 +1241,20 @@ tier, casks lying side by side in their chocks; water butts lashed to the
 rail; the bread room's bins of biscuit; hen coops with the birds between the
 slats; a hold stanchion with its iron knees; and pig iron ballast stacked on
 the shingle. Three variants of each.
+
+Art version 29 is for the rooms the lamps light, made the day lights could be
+hung. **Basketweave parquet**, square blocks of oak strips woven at right
+angles; **sooty flagstones**, the flagstone floor blackened in drifts round a
+hearth, with scorch rings and spatters of wax; and **brass-inlaid stone**,
+dark polished stone with brass lines, lozenges and rosettes let into it -- all
+three floors. Under *lamps*, each standing in its own pool of light: a
+cartwheel chandelier on its chains, candles round the rim; a hanging lantern
+on its chain from the beam, four-sided or six; a candelabrum, branched in a
+row or round like a tree; a cresset, an iron basket of burning pitch throwing
+sparks; a votive candle stand, rows of candles in a tray of sand with the
+alms box; a light crystal on its plinth, faceted and glowing in one of four
+colours; a standing oil lamp with the flame at its spout; and a rushlight in
+its iron clip. Three variants of each, some unlit.
 
 ## Adding your own art
 

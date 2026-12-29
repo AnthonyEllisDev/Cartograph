@@ -74,7 +74,9 @@ PACK_ID = "starter"
 #      symbols for a ship's cabin
 #  28  2026-12-26: stone ballast, dunnage boards, a cable tier; eight
 #      symbols for a ship's galley and hold
-ART_VERSION = 28
+#  29  2026-12-28: basketweave parquet, sooty flagstones, brass-inlaid
+#      stone; eight symbols for lamps and lights
+ART_VERSION = 29
 
 
 def build(out_dir, seed="v1", size=256, log=print):

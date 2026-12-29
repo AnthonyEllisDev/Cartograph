@@ -8058,6 +8058,266 @@ def ballast_pigs(rng):
     return _svg(w, h, "".join(parts))
 
 
+# ---------------------------------------------------------------------- lamps
+#
+# Lights for the rooms the Light tool lights, from above at battle scale: a
+# cartwheel chandelier on its chains, a lantern hung from a hook, a branched
+# candelabrum, a cresset burning on its pole, a pricket stand of votive
+# candles, a light crystal on a plinth, a standing oil lamp and a rushlight
+# in its iron clip. Each sits on its own pool of light, so the art says where
+# the Light tool's lights belong. Added 2026-12-28 (art version 29), the day
+# lights could be hung high.
+
+CRYSTAL = "#a8e4f0"
+CRYSTAL_DARK = "#4f9fb4"
+
+
+def _pool(cx, cy, r, colour=LAMPLIGHT, rings=4, strength=1.0):
+    """The ground lit round a light: rings of glow fading outward, drawn
+    first so everything else stands in them."""
+    return "".join('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="%.2f"/>'
+                   % (cx, cy, r * (1 - k / (rings + 1.0)), colour, (0.06 + k * 0.035) * strength)
+                   for k in range(rings))
+
+
+def chandelier(rng):
+    w = h = 100
+    c = 50
+    n = rng.choice((6, 8, 8, 10))
+    lit = rng.random() < 0.85
+    parts = [_pool(c, c, 48)] if lit else []
+    # The wheel: an iron hoop with spokes to a hub, hung on three chains that
+    # run up from the rim to the hook above the middle.
+    parts.append('<circle cx="%d" cy="%d" r="34" fill="none" stroke="%s" stroke-width="5" opacity="0.25" transform="translate(4 5)"/>' % (c, c, SHADOW))
+    rim = rng.choice((IRON, IRON, BRASS))
+    turn = rng.uniform(0, 360)
+    for k in range(n):
+        a = math.radians(turn + k * 360.0 / n)
+        parts.append('<line x1="%d" y1="%d" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2"/>'
+                     % (c, c, c + math.cos(a) * 34, c + math.sin(a) * 34, rim))
+    parts.append('<circle cx="%d" cy="%d" r="34" stroke="%s" stroke-width="5.2"/>' % (c, c, INK))
+    parts.append('<circle cx="%d" cy="%d" r="34" stroke="%s" stroke-width="3.6"/>' % (c, c, rim))
+    for k in range(3):
+        a = math.radians(turn + 60 + k * 120)
+        x, y = c + math.cos(a) * 34, c + math.sin(a) * 34
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%d" y2="%d" stroke="%s" stroke-width="1.2" stroke-dasharray="2.4 1.6"/>' % (x, y, c, c, STEEL))
+    parts.append('<circle cx="%d" cy="%d" r="6" fill="%s" stroke="%s" stroke-width="1.1"/>' % (c, c, rim, INK))
+    parts.append('<circle cx="%d" cy="%d" r="2.2" fill="%s"/>' % (c, c, STEEL_LIGHT))
+    # A candle on a pricket over every spoke, some burned lower than others.
+    for k in range(n):
+        a = math.radians(turn + (k + 0.5) * 360.0 / n)
+        parts.append(_candle(c + math.cos(a) * 34, c + math.sin(a) * 34, rng.uniform(3.2, 4.4), lit and rng.random() < 0.9))
+    return _svg(w, h, "".join(parts))
+
+
+def hanging_lantern(rng):
+    w = h = 64
+    c = 32
+    lit = rng.random() < 0.85
+    parts = [_pool(c, c, 31)] if lit else []
+    # The chain runs off to the bracket in the beam above; from overhead it
+    # is a line of links out to one side.
+    a = rng.choice((0, 90, 180, 270)) + rng.uniform(-12, 12)
+    ex, ey = c + math.cos(math.radians(a)) * 28, c + math.sin(math.radians(a)) * 28
+    parts.append('<line x1="%d" y1="%d" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.6" stroke-dasharray="2.6 1.4"/>' % (c, c, ex, ey, IRON))
+    parts.append('<circle cx="%.1f" cy="%.1f" r="2.2" fill="%s" stroke="%s" stroke-width="0.7"/>' % (ex, ey, IRON, INK))
+    six = rng.random() < 0.5
+    sides = 6 if six else 4
+    r = 13
+    pts = [(c + math.cos(math.radians(45 + k * 360.0 / sides if not six else k * 60)) * r,
+            c + math.sin(math.radians(45 + k * 360.0 / sides if not six else k * 60)) * r) for k in range(sides)]
+    parts.append('<polygon points="%s" fill="%s" opacity="0.25" transform="translate(3 4)"/>' % (_pts(pts), SHADOW))
+    parts.append('<polygon points="%s" fill="%s" stroke="%s" stroke-width="1.2"/>' % (_pts(pts), LAMPLIGHT if lit else GLASS, INK))
+    # The panes between the frame's uprights, and the pierced cap on top.
+    for x, y in pts:
+        parts.append('<line x1="%d" y1="%d" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.4"/>' % (c, c, x, y, SOOT))
+    parts.append('<circle cx="%d" cy="%d" r="5.5" fill="%s" stroke="%s" stroke-width="1"/>' % (c, c, rng.choice((IRON, BRASS)), INK))
+    for k in range(6):
+        aa = math.radians(k * 60)
+        parts.append('<circle cx="%.1f" cy="%.1f" r="0.8" fill="%s"/>' % (c + math.cos(aa) * 3.4, c + math.sin(aa) * 3.4, FLAME_HOT if lit else SOOT))
+    parts.append('<circle cx="%d" cy="%d" r="1.8" fill="%s" stroke="%s" stroke-width="0.6"/>' % (c, c, STEEL, INK))
+    return _svg(w, h, "".join(parts))
+
+
+def candelabrum(rng):
+    w = h = 72
+    c = 36
+    arms = rng.choice((3, 5, 7))
+    lit = rng.random() < 0.8
+    parts = [_pool(c, c, 34, strength=0.9)] if lit else []
+    # A standing candelabrum: the foot spread on the floor, the branches
+    # along one line, as a seven-branched one is, or round if it is a tree.
+    parts.append('<circle cx="%d" cy="%d" r="13" fill="%s" opacity="0.25" transform="translate(3 4)"/>' % (c, c, SHADOW))
+    metal, light = rng.choice(((BRASS, BRASS_LIGHT), (GILT, GILT_LIGHT), (STEEL, STEEL_LIGHT)))
+    for k in range(3):
+        a = math.radians(30 + k * 120)
+        parts.append('<path d="M%d,%d L%.1f,%.1f" stroke="%s" stroke-width="3.4"/>' % (c, c, c + math.cos(a) * 14, c + math.sin(a) * 14, metal))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="2.4" fill="%s" stroke="%s" stroke-width="0.7"/>' % (c + math.cos(a) * 14, c + math.sin(a) * 14, metal, INK))
+    straight = rng.random() < 0.6
+    spots = []
+    if straight:
+        span = 26
+        ang = math.radians(rng.choice((0, 90)))
+        for k in range(arms):
+            t = (k / (arms - 1.0) - 0.5) * 2 * span
+            spots.append((c + math.cos(ang) * t, c + math.sin(ang) * t))
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="3.6"/>' % (spots[0] + spots[-1] + (INK,)))
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2.4"/>' % (spots[0] + spots[-1] + (metal,)))
+    else:
+        spots.append((c, c))
+        for k in range(arms - 1):
+            a = math.radians(k * 360.0 / (arms - 1))
+            spots.append((c + math.cos(a) * 20, c + math.sin(a) * 20))
+            parts.append('<path d="M%d,%d Q%.1f,%.1f %.1f,%.1f" stroke="%s" stroke-width="2.4"/>'
+                         % (c, c, c + math.cos(a + 0.5) * 14, c + math.sin(a + 0.5) * 14, spots[-1][0], spots[-1][1], metal))
+    parts.append('<circle cx="%d" cy="%d" r="5" fill="%s" stroke="%s" stroke-width="1"/>' % (c, c, metal, INK))
+    parts.append('<circle cx="%d" cy="%d" r="2" fill="%s"/>' % (c - 1, c - 1, light))
+    for x, y in spots:
+        parts.append('<circle cx="%.1f" cy="%.1f" r="4.8" fill="%s" stroke="%s" stroke-width="0.8"/>' % (x, y, metal, INK))
+        parts.append(_candle(x, y, 3.2, lit and rng.random() < 0.92))
+    return _svg(w, h, "".join(parts))
+
+
+def cresset(rng):
+    w = h = 64
+    c = 32
+    parts = [_pool(c, c, 31, colour=FLAME, strength=1.1)]
+    # An iron basket of pitch-soaked rope and pine knots on a pole: from
+    # above, the cage of straps round the fire, and the sparks thrown out.
+    parts.append('<circle cx="%d" cy="%d" r="15" fill="%s" opacity="0.25" transform="translate(3 4)"/>' % (c, c, SHADOW))
+    parts.append('<circle cx="%d" cy="%d" r="15" fill="#2a1d16" stroke="%s" stroke-width="1.3"/>' % (c, c, INK))
+    turn = rng.uniform(0, 45)
+    straps = rng.choice((6, 8))
+    for k in range(straps):
+        a = math.radians(turn + k * 360.0 / straps)
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2.4"/>'
+                     % (c + math.cos(a) * 9, c + math.sin(a) * 9, c + math.cos(a) * 19, c + math.sin(a) * 19, IRON))
+        parts.append('<path d="M%.1f,%.1f q%.1f,%.1f %.1f,%.1f" stroke="%s" stroke-width="1.8"/>'
+                     % (c + math.cos(a) * 19, c + math.sin(a) * 19, math.cos(a + 1.6) * 3, math.sin(a + 1.6) * 3,
+                        math.cos(a) * 3, math.sin(a) * 3, IRON))
+    parts.append('<circle cx="%d" cy="%d" r="15" stroke="%s" stroke-width="2.2"/>' % (c, c, IRON))
+    for _ in range(rng.randint(8, 13)):
+        x, y = c + rng.uniform(-9, 9), c + rng.uniform(-9, 9)
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" opacity="0.92"/>' % (x, y, rng.uniform(2, 4.2), rng.choice((EMBER, FLAME, FLAME, "#d0542a"))))
+    parts.append('<circle cx="%d" cy="%d" r="4.5" fill="%s"/>' % (c, c, FLAME_HOT))
+    for _ in range(rng.randint(4, 8)):
+        a, d = rng.uniform(0, 2 * math.pi), rng.uniform(20, 28)
+        parts.append('<circle cx="%.1f" cy="%.1f" r="0.9" fill="%s"/>' % (c + math.cos(a) * d, c + math.sin(a) * d, FLAME_HOT))
+    return _svg(w, h, "".join(parts))
+
+
+def votive_rack(rng):
+    w, h = 96, 56
+    parts = [_pool(48, 28, 46, strength=0.8)]
+    # A pricket stand: an iron tray of sand on legs, rows of spikes for the
+    # candles, and a box for the alms at one end.
+    parts.append('<rect x="7" y="13" width="86" height="40" rx="3" fill="%s" opacity="0.25"/>' % SHADOW)
+    parts.append('<rect x="4" y="9" width="84" height="38" rx="3" fill="%s" stroke="%s" stroke-width="1.4"/>' % (IRON, INK))
+    parts.append('<rect x="7" y="12" width="78" height="32" rx="2" fill="%s" stroke="%s" stroke-width="0.8"/>' % (SAND_DARK, INK_SOFT))
+    for x in range(10, 84, 3):
+        parts.append('<line x1="%d" y1="13" x2="%d" y2="43" stroke="%s" stroke-width="0.5" opacity="0.4"/>' % (x, x, SAND))
+    full = rng.uniform(0.45, 0.95)
+    for row, y in enumerate((19, 28, 37)):
+        for k in range(8):
+            x = 13 + k * 9.4 + (4.7 if row % 2 else 0)
+            if x > 82:
+                continue
+            if rng.random() < full:
+                parts.append(_candle(x, y, rng.uniform(1.7, 2.5), rng.random() < 0.8))
+            else:
+                parts.append('<circle cx="%.1f" cy="%d" r="0.9" fill="%s"/>' % (x, y, IRON))
+    if rng.random() < 0.7:
+        parts.append('<rect x="70" y="0" width="18" height="11" rx="1" fill="%s" stroke="%s" stroke-width="1"/>' % (WOOD_DARK, INK))
+        parts.append('<line x1="75" y1="5.5" x2="83" y2="5.5" stroke="%s" stroke-width="1.4"/>' % SOOT)
+    return _svg(w, h, "".join(parts))
+
+
+def light_crystal(rng):
+    w = h = 64
+    c = 32
+    glow, deep = rng.choice(((CRYSTAL, CRYSTAL_DARK), (WARD_GLOW, "#3f8a92"), ("#d8c0f4", "#7a58a8"), ("#fff0b0", "#b89a40")))
+    parts = [_pool(c, c, 31, colour=glow, strength=1.1)]
+    # A cut stone that shines of itself, set in a claw on a plinth: from
+    # above, the facets of its crown radiating from the table.
+    parts.append('<rect x="15" y="15" width="34" height="34" rx="3" fill="%s" opacity="0.25" transform="translate(3 4)"/>' % SHADOW)
+    plinth = rng.choice((STONE, STONE_DARK, "#7c7a86"))
+    parts.append('<rect x="14" y="14" width="36" height="36" rx="3" fill="%s" stroke="%s" stroke-width="1.3"/>' % (plinth, INK))
+    parts.append('<rect x="18" y="18" width="28" height="28" rx="2" stroke="%s" stroke-width="0.8" opacity="0.6"/>' % STONE_LIGHT)
+    sides = rng.choice((6, 8))
+    turn = rng.uniform(0, 30)
+    outer = [(c + math.cos(math.radians(turn + k * 360.0 / sides)) * 11, c + math.sin(math.radians(turn + k * 360.0 / sides)) * 11) for k in range(sides)]
+    inner = [(c + math.cos(math.radians(turn + k * 360.0 / sides)) * 5, c + math.sin(math.radians(turn + k * 360.0 / sides)) * 5) for k in range(sides)]
+    for k in range(sides):
+        a, b = outer[k], outer[(k + 1) % sides]
+        ia, ib = inner[k], inner[(k + 1) % sides]
+        # Facets toward the north-west catch the light; the rest are deeper.
+        mx, my = (a[0] + b[0]) / 2 - c, (a[1] + b[1]) / 2 - c
+        fill = glow if mx + my < 0 else deep
+        parts.append('<polygon points="%s" fill="%s" stroke="%s" stroke-width="0.6"/>' % (_pts([a, b, ib, ia]), fill, INK_SOFT))
+    parts.append('<polygon points="%s" fill="#ffffff" stroke="%s" stroke-width="0.6" opacity="0.9"/>' % (_pts(inner), INK_SOFT))
+    parts.append('<polygon points="%s" stroke="%s" stroke-width="1.2"/>' % (_pts(outer), INK))
+    for k in range(4):
+        a = math.radians(45 + k * 90)
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2"/>'
+                     % (c + math.cos(a) * 9, c + math.sin(a) * 9, c + math.cos(a) * 14, c + math.sin(a) * 14, rng.choice((BRASS, STEEL))))
+    return _svg(w, h, "".join(parts))
+
+
+def lamp_stand(rng):
+    w = h = 56
+    c = 28
+    lit = rng.random() < 0.85
+    parts = [_pool(c, c, 27, strength=0.9)] if lit else []
+    # A tall oil lamp on a turned stand: the round foot, the dish at the top
+    # with its spout, and the flame at the spout's end.
+    parts.append('<circle cx="%d" cy="%d" r="13" fill="%s" opacity="0.25" transform="translate(3 4)"/>' % (c, c, SHADOW))
+    foot = rng.choice((BRASS, CLAY, WOOD_DARK))
+    parts.append('<circle cx="%d" cy="%d" r="13" fill="%s" stroke="%s" stroke-width="1.2"/>' % (c, c, foot, INK))
+    parts.append('<circle cx="%d" cy="%d" r="10" stroke="%s" stroke-width="0.8" opacity="0.6"/>' % (c, c, INK_SOFT))
+    a = math.radians(rng.uniform(0, 360))
+    sx, sy = c + math.cos(a) * 12, c + math.sin(a) * 12
+    body = rng.choice((CLAY_LIGHT, BRASS, "#9a7a5a"))
+    parts.append('<path d="M%.1f,%.1f L%.1f,%.1f" stroke="%s" stroke-width="6"/>' % (c, c, sx, sy, INK))
+    parts.append('<path d="M%.1f,%.1f L%.1f,%.1f" stroke="%s" stroke-width="4"/>' % (c, c, sx, sy, body))
+    parts.append('<circle cx="%d" cy="%d" r="7.5" fill="%s" stroke="%s" stroke-width="1.1"/>' % (c, c, body, INK))
+    parts.append('<circle cx="%d" cy="%d" r="3.2" fill="%s" stroke="%s" stroke-width="0.7"/>' % (c, c, PITCH, INK_SOFT))
+    if lit:
+        parts.append('<circle cx="%.1f" cy="%.1f" r="4.4" fill="%s" opacity="0.4"/>' % (sx, sy, FLAME))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="2.4" fill="%s"/>' % (sx, sy, FLAME))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="1.1" fill="%s"/>' % (sx, sy, FLAME_HOT))
+    return _svg(w, h, "".join(parts))
+
+
+def rushlight(rng):
+    w = h = 48
+    c = 24
+    lit = rng.random() < 0.8
+    parts = [_pool(c, c, 22, strength=0.7)] if lit else []
+    # The poor man's candle: a peeled rush dipped in fat, held slantwise in
+    # the jaws of an iron clip on a wooden block, burning at the top end.
+    body, light, dark = _wood(rng)
+    parts.append('<rect x="13" y="13" width="22" height="22" rx="2" fill="%s" opacity="0.25" transform="translate(2 3)"/>' % SHADOW)
+    parts.append('<rect x="13" y="13" width="22" height="22" rx="2" fill="%s" stroke="%s" stroke-width="1.1"/>' % (body, INK))
+    parts.append('<line x1="15" y1="15" x2="33" y2="15" stroke="%s" stroke-width="1.2" opacity="0.6"/>' % light)
+    a = math.radians(rng.uniform(0, 360))
+    ex, ey = c + math.cos(a) * 18, c + math.sin(a) * 18
+    bx, by = c - math.cos(a) * 6, c - math.sin(a) * 6
+    parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2.2"/>' % (bx, by, ex, ey, "#c9b98a"))
+    parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.6" opacity="0.6"/>' % (bx, by, ex, ey, FAT))
+    # The clip, and the candle socket on its other arm that it doubles as.
+    parts.append('<circle cx="%d" cy="%d" r="3.6" fill="%s" stroke="%s" stroke-width="0.8"/>' % (c, c, IRON, INK))
+    px, py = c + math.cos(a + 2.2) * 8, c + math.sin(a + 2.2) * 8
+    parts.append('<line x1="%d" y1="%d" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2"/>' % (c, c, px, py, IRON))
+    parts.append('<circle cx="%.1f" cy="%.1f" r="2.6" fill="%s" stroke="%s" stroke-width="0.7"/>' % (px, py, IRON, INK))
+    if lit:
+        parts.append('<circle cx="%.1f" cy="%.1f" r="3.6" fill="%s" opacity="0.4"/>' % (ex, ey, FLAME))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="1.8" fill="%s"/>' % (ex, ey, FLAME))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="0.8" fill="%s"/>' % (ex, ey, FLAME_HOT))
+    else:
+        parts.append('<circle cx="%.1f" cy="%.1f" r="1.2" fill="%s"/>' % (ex, ey, SOOT))
+    return _svg(w, h, "".join(parts))
+
+
 CATALOGUE = [
     ("mountain-peak", "Mountain", "terrain", lambda r: mountain(r, False, 1)),
     ("mountain-range", "Mountain Range", "terrain", lambda r: mountain(r, False, 3)),
@@ -8304,6 +8564,14 @@ CATALOGUE = [
     ("hen-coops", "Hen Coops", "hold", hen_coops),
     ("hold-stanchion", "Hold Stanchion", "hold", hold_stanchion),
     ("ballast-pigs", "Pig Iron Ballast", "hold", ballast_pigs),
+    ("chandelier", "Cartwheel Chandelier", "lamps", chandelier),
+    ("hanging-lantern", "Hanging Lantern", "lamps", hanging_lantern),
+    ("candelabrum", "Candelabrum", "lamps", candelabrum),
+    ("cresset", "Cresset", "lamps", cresset),
+    ("votive-rack", "Votive Candle Stand", "lamps", votive_rack),
+    ("light-crystal", "Light Crystal", "lamps", light_crystal),
+    ("lamp-stand", "Standing Oil Lamp", "lamps", lamp_stand),
+    ("rushlight", "Rushlight Holder", "lamps", rushlight),
 ]
 
 # Symbols drawn in three random variants, which the Stamp tool mixes so a
@@ -8311,7 +8579,7 @@ CATALOGUE = [
 VARIED = ("terrain", "flora", "furnishing", "underground", "fittings", "camp", "coast", "farm", "river",
           "town", "workshop", "wilds", "keep", "garden", "harbour", "siege",
           "road", "graveyard", "mine", "shipyard", "kitchen", "market", "fair", "menagerie", "arcane",
-          "cabin", "hold")
+          "cabin", "hold", "lamps")
 
 
 def build(seed):

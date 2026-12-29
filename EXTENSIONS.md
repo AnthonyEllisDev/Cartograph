@@ -209,7 +209,7 @@ api.registerExporter({
 | `api.layers()` | every layer in the open document |
 | `api.settings()` | the settings bag — put your own keys under your id |
 | `api.events` | `{ on, emit }` — `'document'`, `'layers'`, `'tool'`, `'selection'`, `'library'`, `'dirty'`, `'saved'` |
-| `api.render` | the whole render module: `invalidate`, `relight`, `relightAll`, `forgetLayer`, `compositeAll`, `requestDraw`, `flatten` (which takes `rect: { x, y, w, h }` in map pixels for one piece of the map, and `players: true` for the players' copy), `forPlayers(layer)`, `wallSegments(doc, { players })` (the segments that cast shadows; with `players: true`, none from a walls layer marked GM only), `heightField(doc, { players })` and `heightSegments(field, light)` (the raised ground that stops one light; see *Heights that stop the light*), `mapToScreen`, `screenToMap`, `view` |
+| `api.render` | the whole render module: `invalidate`, `relight`, `relightAll`, `forgetLayer`, `compositeAll`, `requestDraw`, `flatten` (which takes `rect: { x, y, w, h }` in map pixels for one piece of the map, and `players: true` for the players' copy), `forPlayers(layer)`, `wallSegments(doc, { players })` (the segments that cast shadows; with `players: true`, none from a walls layer marked GM only), `heightField(doc, { players })` and `heightSegments(field, light)` (the raised ground that stops one light; see *Heights that stop the light*), `lightHeight(light)` (how high a light hangs, in map units), `mapToScreen`, `screenToMap`, `view` |
 | `api.tools` | `{ TOOLS, clearSelection, currentTool, mirrorSelection, selectObject, selectObjects, selectedObject, selectedObjects, setTool, turnSelection }` |
 | `api.assets` | `{ library, image, imageNow, pattern, warm }` — the texture and stamp library |
 | `api.history` | `{ push, snapshot, restore }` — see below |
@@ -364,6 +364,14 @@ light, `{ a, b }` as `wallSegments` gives them. An extension that changes a
 heights layer calls `api.render.invalidate(layer)`, which relights, as it
 does for walls; `castsShadow(layer)` is true for every heights layer, and for
 the grid while some heights layer stops the light.
+
+A light op may carry `height`: how far above the ground of its own square it
+hangs, in map units (absent, zero or not a number is the floor; at most
+`api.map.HEIGHT_LIMIT`). The test above is made from there, so a lantern hung
+10 ft up stands level with the top of a 10 ft pillar beside it and is not
+stopped by it. `api.render.lightHeight(light)` reads the field the way the
+renderer does. An extension that changes it calls `api.invalidate` on the
+lighting layer, as for any other light field.
 
 **Line of sight over the heights.** `api.map.sightBetween(doc, from, to,
 { eye, walls })` is what the Measure tool's *Line of sight* mode reads: a
