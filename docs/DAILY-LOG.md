@@ -5,6 +5,101 @@ starts, so it knows what has already been done and does not do it twice.
 
 ---
 
+## 2026-12-29 -- a measured route kept as a path, and the bathhouse art
+
+Anthony's working copy matched `origin/main` (`7685c35`, "update 12/28"):
+every tracked file the same size, the twelve files the 12/28 run delivered
+staged and compared byte for byte (line endings aside) with the clone, and
+nothing untracked outside what `.gitignore` covers. The 12/28 work was
+committed in that commit. So this was a feature day.
+
+**Baseline: green.** 2,127 of 2,127 across the fifty-two suites, plus
+`battle` and `demo` with no errors, from a pristine clone on 7871 while the
+day's work ran in a separate copy on 7872. No perf flake. Harness notes as
+before: `npm install playwright` in the clone first (a fresh clone has no
+`node_modules`, and every suite fails at the import without it), then
+`CG_CHROME=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`; `pro` and
+`theme` print "N passed, 0 failed". A full round takes about fifty minutes
+on the two-core container, so run it in the background.
+
+**Review.** `node --check` on every module, extension and test,
+`py_compile` on the server and the generators, the non-ASCII scan (nothing
+new outside comments and UI strings; the day's only added non-ASCII is a
+middle dot in a README example). `server/` unchanged since the last review:
+the Origin check and every client path through `safe.py` still in place. No
+direct `layer.visible` or `layer.opacity` in render.js. The 12/28 diff
+re-read: `lightHeight` clamps `Infinity` to the limit and reads NaN, blank
+and negative as the floor; the Light tool writes `height` only above 0; the
+Selected panel can leave `height: 0` in the file after a slider is dragged
+back down, which `lightHeight` reads as the floor, so it is harmless and
+was left. No defects found.
+
+**The feature: keep a measured route as a path.** The README's own limits
+said a route "is not saved and is not drawn on an export (draw it as a
+path)", which means measuring a journey and then drawing it again by hand.
+Research: Owlbear Rodeo's *Path Measure* extension has a *Draw* mode that
+leaves the measured path and its distance on the map, and Foundry's ruler
+keeps waypoints but only for a token's move; Dungeondraft and Inkarnate
+measure nothing. It was on the hand-off's candidate list. Passed over:
+per-end eye heights for line of sight (small, and its own day); heights and
+difficult terrain in the frame legend; a real shadow length from a hung
+light (a bigger invariant change, wants its own day); `registerExporter`.
+
+- Enter, or *Keep the route as a path* in the Measure tool's panel, turns
+  the route into one path op on the paths layer (`targetLayer`, so the
+  active one if it is a paths layer, a locked one skipped), one *Keep
+  route* undo step, and clears the route. Not offered for a line of sight.
+- *Keep it as*: trail (default), road or sea route (`KEEP_KINDS`); a
+  remembered setting naming any other kind falls back to a trail. Width and
+  colour are the Path tool's own remembered ones for that kind.
+- Always `sharp: true`, with the stops as its points: a smoothed course
+  would be shorter than the distance measured, and the Selected panel's
+  *length* line reads `R.pathLength` of the course. The suite checks the two
+  agree to 1e-6 of a cell.
+- *Name it with the distance* (default on) sets the path's existing `name`
+  field to the reading, plus the days when the map has a day's travel
+  (`80.1 mi · 3.3 days`); the legs, going and climb are left out.
+- No new op fields, no renderer change, no extension API change: a kept
+  route is an ordinary path from then on.
+
+**Art version 30 (a bathhouse).** Textures: **duckboards** (floor,
+`_duckboards`: slats across the tile over dark water, battens showing in
+the gaps, a butt joint per slat measured with `_wrap_gap`, damp patches),
+**wet glazed tiles** (floor, `_wettiles`: eight tiles across, each glaze
+picked from its place in the grid, a bevel, a glint, and standing water
+from a warped field; the first glints read as squiggles and were toned
+down), **hot spring** (water, `_hotspring`: contours of a warped field as
+travertine rims, pools deep at the foot of each rim and shallow at the
+next, an orange mat at the lip; first drawn at five levels, where the
+terraces did not read, and redrawn at eleven). Stamps, a new `bathhouse`
+group (in `VARIED`), three variants each: plunge pool, sauna stove, slatted
+bath bench, stone laver, towel rail, wooden soaking tub, rubbing slab,
+buckets and ladle. Helper `_steam_curls`; constants `TOWEL`, `MARBLE_SLAB`,
+`MARBLE_VEIN`, `SAUNA_STONE`. All 834 assets of version 29 bake
+byte-identical at seed `v1`; 861 at version 30 (plus `pack.json`).
+ASSETS.md: 104 textures, 261 symbols. This takes the plunge pool off the
+art ideas list.
+
+**Verification.** New suite `keeproute` (37): `node test/keeproute.mjs
+http://127.0.0.1:7871` (`npm run keeproute`). It makes "Kept Route Check"
+(region). It passed on its first run; one weak check (width and colour
+merely present) was tightened to compare against the Path tool's own
+settings. Then every suite twice, back to back, on the work server:
+2,164 of 2,164 across fifty-three suites both times, identical pass
+sets, plus `battle` and `demo` with no errors. No perf flake. Screenshots looked at: a three-leg route before and after Enter,
+the trail lettered *80.1 mi · 3.3 days* along its middle leg and *Keep
+route* in History; the three textures tiled two by two with the
+twenty-four new symbols placed on them.
+
+**Limits, left honestly.** A kept route takes the name from the moment it
+was kept: reshape the path and its name still says the old distance (the
+Selected panel's length line is the live figure). A hex route's path runs
+straight between hex centres, not hex edge to hex edge. Art ideas left:
+shop signs; a field kitchen; curved mine rails, points and a turntable; a
+wizard's bedchamber or library.
+
+---
+
 ## 2026-12-28 -- lights hung high, and the lamp art
 
 Anthony's working copy matched `origin/main` (`6dbe39e`, "update 12/27"):

@@ -126,6 +126,7 @@ test/heights.mjs      51 more, for heights on a square grid and the wizard's-stu
 test/heightlight.mjs  45 more, for heights that stop the light and the ship's-cabin art
 test/sight.mjs        55 more, for line of sight over the heights and the galley-and-hold art
 test/hanglight.mjs    45 more, for lights hung high and the lamp art
+test/keeproute.mjs    37 more, for a measured route kept as a path and the bathhouse art
 docs/DAILY-LOG.md     what changed, day by day
 EXTENSIONS.md         how to write your own extension
 ASSETS.md             how to add your own art
@@ -433,6 +434,19 @@ map's own units) and every route is read in days as well: *115 mi · 2 legs ·
 Measuring changes nothing on the map, so none of it is in the history; the day
 is saved with the map.
 
+**Keeping a route.** When the route is the one the party will take, press
+Enter (or *Keep the route as a path* in the tool's panel) and it becomes a
+path on the paths layer: a trail by default, or a road or a sea route as
+*Keep it as* says, in the width and colour the Path tool draws that kind in.
+Its corners are the route's stops, drawn sharp, so the path's own length in
+the Selected panel is the distance that was measured; and with *Name it
+with the distance* ticked (the default) it carries the reading as its name,
+*80.1 mi · 3.3 days*, lettered along it like any path's name. It is one
+undo step, the route is cleared once it is kept, and from then on it is an
+ordinary path: reshape it, rename it, give it another kind. A line of sight
+is not a journey, so it cannot be kept, and a locked paths layer leaves the
+route on screen to try again once it is unlocked.
+
 **The length of a path.** Hold a road, river or wall with Select and the panel
 says how long it is, along the line as drawn -- a river from point to point,
 a road round its curves -- and, with a day's travel set, how many days it is
@@ -466,8 +480,8 @@ prices, and only roads and trails count -- a river, a border or a sea route is
 not something to walk along. A road on a hidden layer is not on the map, so it
 is not followed.
 
-Limits: a route is not saved and is not drawn on an export (draw it as a
-path, which then reports its own length). The going is counted on hex maps
+Limits: a route is not saved and is not drawn on an export until it is
+kept as a path (above), which then reports its own length. The going is counted on hex maps
 only, from the hexes Hex paint has filled -- paint laid over a hex with
 another brush does not change what it costs, and a square-grid battle map
 has no difficult terrain yet. A route is not steered onto a road: it goes
@@ -1335,7 +1349,20 @@ settings surviving a restart, presets round-tripping, the history panel winding
 a map back and replaying it to exactly the same pixels, the scale bar, and the
 extension host loading all three examples and rendering a custom layer kind.
 
-There are narrower scripts beside it, 2,082 assertions in all: `sight.mjs`
+There are narrower scripts beside it, 2,164 assertions in all: `keeproute.mjs`
+(a measured route kept as a path: the button and the kind it becomes, Enter
+keeping a route of three legs as one path with a corner at every stop,
+drawn sharp, named with the distance and the days and as long as the route,
+in the Path tool's width and colour, the route cleared, one undo step and
+its redo, a road and a sea route, no name when naming is off, no days on a
+map with no day's travel, a kind nobody travels falling back to a trail,
+nothing kept with no route or from a sight line, a locked paths layer
+keeping the route on screen, a reopened map; and the three textures and
+eight symbols for a bathhouse), `hanglight.mjs` (a light's height above its
+own square: the shadows behind a pillar, outside a pit and beside a ledge
+from the floor and hung at several heights, the Light tool's slider and the
+Selected panel's with their undo, the players' copy, the marker, a reopened
+map; and the eight symbols for lamps and their three textures), `sight.mjs`
 (the Measure tool's line of sight on a battle map: the mode and the eye
 height in the map's units, open ground, a wall stopping it where it crosses
 and a window not, a hidden walls layer, a pillar hiding one creature from

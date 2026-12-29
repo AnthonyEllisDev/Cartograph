@@ -661,6 +661,23 @@ TERRAINS = {
         stops=[(26, 28, 32), (44, 46, 52), (92, 94, 100)],
         brass=(184, 142, 62), shine=(246, 220, 150), brass_dark=(110, 80, 34),
         cells=2, line=3.2),
+    # Three for a bathhouse (art version 30): slatted duckboards over a wet
+    # floor, glazed tiles with the water standing on them, and a hot spring
+    # stepping down its own mineral terraces.
+    "duckboards": dict(
+        group="floor", label="Duckboards", pattern="duckboards",
+        stops=[(122, 90, 58), (152, 116, 78), (184, 148, 104)],
+        gap=(30, 34, 34), batten=(82, 60, 40), slats=8, fill=0.74, battens=2,
+        grain=[(40, (210, 228, 226), 0.18, 0.5, 1.2)]),
+    "wet-tiles": dict(
+        group="floor", label="Wet Glazed Tiles", pattern="wettiles",
+        glazes=[(224, 228, 220), (206, 222, 214), (178, 208, 202), (232, 226, 210)],
+        grout=(120, 128, 124), puddle=(150, 186, 190), tiles=8),
+    "hot-spring": dict(
+        group="water", label="Hot Spring", pattern="hotspring",
+        stops=[(46, 136, 150), (98, 184, 186), (168, 214, 204)],
+        rim=(236, 226, 200), crust=(214, 178, 120), mat=(196, 128, 60), levels=11,
+        grain=[(60, (246, 252, 250), 0.22, 0.5, 1.4)]),
 }
 
 
@@ -4357,6 +4374,145 @@ def _brassinlay(spec, size, rng):
     return px
 
 
+def _duckboards(spec, size, rng):
+    """Slatted boards laid over a wet floor so bare feet stay out of the
+    run-off: the slats run across the tile, a dark gap of standing water
+    between each, and the battens they are nailed to showing in the gaps.
+    Every slat has its own tone and one butt joint, and the grain is a sine
+    a whole number of times down the tile with noise bending it, so it wraps.
+    Damp patches darken the wood where the water has soaked in."""
+    lo, mid, hi = spec["stops"]
+    n = spec["slats"]
+    step = size / float(n)
+    wood = step * spec["fill"]
+    bend = fbm(size, 4, 3, rng)
+    damp = fbm(size, 3, 3, rng)
+    shimmer = fbm(size, 8, 2, rng)
+    tones = [rng.uniform(0.25, 0.85) for _ in range(n)]
+    joints = [rng.uniform(0, size) for _ in range(n)]
+    nb = spec["battens"]
+    bw = size / 22.0
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        k = int(y // step) % n
+        fy = y - k * step - (step - wood) / 2.0
+        for x in range(size):
+            i = y * size + x
+            # The battens, every size/nb across, under the slats.
+            bx = (x % (size / float(nb))) - size / (2.0 * nb)
+            on_batten = abs(bx) < bw
+            if fy < 0 or fy >= wood:
+                if on_batten:
+                    rgb = _shade(spec["batten"], -0.25 + 0.3 * shimmer[i])
+                else:
+                    rgb = mix_rgb(spec["gap"], (70, 96, 100), shimmer[i] * 0.6)
+                _put(px, i, rgb)
+                continue
+            g = 0.5 + 0.5 * math.sin(2 * math.pi * (y * 24.0 / size + (bend[i] - 0.5) * 2.5))
+            v = clamp(tones[k] + (g - 0.5) * 0.35)
+            rgb = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+            # Rounded edges: each slat is darker along both its long sides.
+            edge = min(fy, wood - fy) / (wood * 0.5)
+            if edge < 0.35:
+                rgb = _shade(rgb, -0.3 * (1 - edge / 0.35))
+            if damp[i] > 0.56:
+                rgb = _shade(rgb, -0.35 * min(1.0, (damp[i] - 0.56) * 8))
+            # The butt joint, wrapped so one near the edge carries on round.
+            if _wrap_gap(x, joints[k], size) < 0.8:
+                rgb = _shade(rgb, -0.55)
+            # Two nails into each batten.
+            if abs(bx) < 1.6 and abs(fy - wood * 0.5) < 1.6:
+                rgb = (70, 66, 62)
+            _put(px, i, rgb)
+    return px
+
+
+def _wettiles(spec, size, rng):
+    """Small glazed tiles in a bathhouse: each its own glaze, a bevel lit from
+    the north-west and shadowed to the south-east, and pools of standing
+    water across them that darken the glaze and fill the grout. The tile
+    grid divides the texture exactly, and every tile's colour is drawn from
+    its place in that grid, so the pattern wraps."""
+    n = spec["tiles"]
+    step = size / float(n)
+    glazes = spec["glazes"]
+    picks = [[rng.choice(glazes) for _ in range(n)] for _ in range(n)]
+    shades = [[rng.uniform(-0.05, 0.05) for _ in range(n)] for _ in range(n)]
+    wet = warp(fbm(size, 3, 4, rng), size, fbm(size, 5, 3, rng), fbm(size, 5, 3, rng), size * 0.08)
+    sheen = fbm(size, 10, 2, rng)
+    px = bytearray(size * size * 4)
+    gw = max(1.2, size / 160.0)
+    for y in range(size):
+        ty = int(y // step) % n
+        fy = y - ty * step
+        for x in range(size):
+            i = y * size + x
+            tx = int(x // step) % n
+            fx = x - tx * step
+            if fx < gw or fy < gw:
+                rgb = spec["grout"]
+                if wet[i] > 0.55:
+                    rgb = mix_rgb(rgb, spec["puddle"], 0.5)
+                _put(px, i, rgb)
+                continue
+            rgb = _shade(picks[ty][tx], shades[ty][tx])
+            # The bevel: a lit edge north and west, a dark one south and east.
+            u, v = (fx - gw) / (step - gw), (fy - gw) / (step - gw)
+            if u < 0.1 or v < 0.1:
+                rgb = _shade(rgb, 0.12)
+            elif u > 0.9 or v > 0.9:
+                rgb = _shade(rgb, -0.16)
+            # The glaze's own shine, a soft spot in the upper-left of each.
+            d = math.hypot(u - 0.32, v - 0.3)
+            if d < 0.18:
+                rgb = mix_rgb(rgb, (255, 255, 252), 0.35 * (1 - d / 0.18))
+            if wet[i] > 0.55:
+                k = min(1.0, (wet[i] - 0.55) * 6)
+                rgb = mix_rgb(rgb, spec["puddle"], 0.35 * k)
+                # Light caught on the water's surface, broken by its ripples.
+                if sheen[i] > 0.7:
+                    rgb = mix_rgb(rgb, (248, 254, 255), 0.3 * k * min(1.0, (sheen[i] - 0.7) * 10))
+            _put(px, i, rgb)
+    return px
+
+
+def _hotspring(spec, size, rng):
+    """A hot spring stepping down its own terraces: the water's mineral has
+    built cream rims in rings round the ground, each holding a pool that is
+    shallow and pale at its lip and deeper blue toward the next rim down,
+    with an orange mat of the things that live in hot water where it runs
+    thin. The rims are contours of a warped, wrapping noise field, so the
+    terraces are as seamless as the field is."""
+    lo, mid, hi = spec["stops"]
+    levels = spec["levels"]
+    height = warp(fbm(size, 3, 4, rng), size, fbm(size, 5, 3, rng), fbm(size, 5, 3, rng), size * 0.12)
+    rough = fbm(size, 12, 2, rng)
+    steam = fbm(size, 2, 2, rng)
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        for x in range(size):
+            i = y * size + x
+            h = height[i] * levels + (rough[i] - 0.5) * 0.18
+            f = h - math.floor(h)
+            # Deep water just inside a rim (f near 0), shallow at the next one.
+            rgb = mix_rgb(lo, mid, f * 2.0) if f < 0.5 else mix_rgb(mid, hi, (f - 0.5) * 2.0)
+            if f > 0.8:
+                # The shallows over the crust, then the bare rim on top.
+                t = (f - 0.8) / 0.2
+                rgb = mix_rgb(rgb, spec["mat"], 0.55 * t) if t < 0.55 else mix_rgb(spec["crust"], spec["rim"], (t - 0.55) / 0.45)
+            elif f < 0.06:
+                # The rim's wet lip, a pale line on the pool below it, and
+                # its shadow on the water just beyond.
+                rgb = mix_rgb(rgb, spec["rim"], 0.7 * (1 - f / 0.06))
+            elif f < 0.14:
+                rgb = _shade(rgb, -0.18 * (1 - (f - 0.06) / 0.08))
+            # Steam drifting across, a faint wash of white.
+            if steam[i] > 0.55:
+                rgb = mix_rgb(rgb, (240, 244, 242), min(0.3, (steam[i] - 0.55) * 1.2))
+            _put(px, i, rgb)
+    return px
+
+
 PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava": _lava,
             "brick": _brick, "carpet": _carpet, "marble": _marble,
             "ashlar": _ashlar, "straw": _straw, "ice": _ice,
@@ -4383,7 +4539,8 @@ PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava
             "lapis": _lapis, "runeflags": _runeflags, "blight": _blight,
             "bilge": _bilge, "copperroof": _copperroof, "floorcloth": _floorcloth,
             "ballast": _ballast, "dunnage": _dunnage, "cabletier": _cabletier,
-            "basketweave": _basketweave, "sootflags": _sootflags, "brassinlay": _brassinlay}
+            "basketweave": _basketweave, "sootflags": _sootflags, "brassinlay": _brassinlay,
+            "duckboards": _duckboards, "wettiles": _wettiles, "hotspring": _hotspring}
 
 
 def render(name, size, seed):

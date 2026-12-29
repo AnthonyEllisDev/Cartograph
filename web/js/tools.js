@@ -1820,11 +1820,55 @@ define({
   },
 });
 
+/* ------------------------------------------------------- keeping a route */
+
+/* The kinds a measured journey can become. A wall, a hedge or a border is
+   not somewhere anybody travels, and a river is not drawn by where the party
+   went. */
+const KEEP_KINDS = ['trail', 'road', 'searoute'];
+
+function keepKind() {
+  const kind = S('measure', 'keepAs', 'trail');
+  return KEEP_KINDS.includes(kind) ? kind : 'trail';
+}
+
+/** The path a route becomes, in the Path tool's own style for that kind so a
+ *  kept trail matches one drawn by hand. Always sharp: a route is straight
+ *  legs between stops, and smoothing the corners would make the path's own
+ *  length (the Selected panel reads it) shorter than the distance in its
+ *  name. Stops on top of each other are dropped; null if nothing is left. */
+function routePath(points, kind, name) {
+  const pts = [];
+  for (const p of points) {
+    const last = pts[pts.length - 1];
+    if (!last || Math.hypot(p.x - last.x, p.y - last.y) >= 0.01) pts.push({ x: p.x, y: p.y });
+  }
+  if (pts.length < 2) return null;
+  const preset = PATH_PRESETS[kind];
+  const item = {
+    id: uid('p'), style: kind,
+    width: S('path', 'width_' + kind, preset.width),
+    color: S('path', 'color_' + kind, preset.color),
+    points: pts,
+    sharp: true,
+  };
+  if (name) item.name = name;
+  return item;
+}
+
+/** The name a kept route carries: its distance, and its days when the map
+ *  has a day's travel. The legs and the going are left out -- they describe
+ *  the measuring, and a name is read from the map. */
+function routeName(reading) {
+  return reading.text + (reading.daysText ? ' \u00b7 ' + reading.daysText : '');
+}
+
 /* A measurement is a route: a drag measures one leg as it always did, and a
  * click adds a stop from the last one, so a road with three bends is three
- * clicks rather than three measurements added up in the head. Nothing here
- * goes into the map; the route lives on the tool until it is cleared, which
- * is why none of it is an undo step. */
+ * clicks rather than three measurements added up in the head. Measuring puts
+ * nothing into the map; the route lives on the tool until it is cleared,
+ * which is why none of it is an undo step. Keeping it is the one exception,
+ * and that is the Path tool's kind of step, not the Measure tool's. */
 define({
   id: 'measure',
   snaps: true,
@@ -1841,7 +1885,12 @@ define({
   label: 'Measure',
   icon: 'measure',
   assetKind: null,
-  hint: 'Drag to measure. Click to add stops along a route; Backspace takes the last off, Esc clears. Line of sight: drag or click from one creature to another.',
+  hint: 'Drag to measure. Click to add stops along a route; Backspace takes the last off, Esc clears, Enter keeps it as a path. Line of sight: drag or click from one creature to another.',
+  // A sight line is a question about one moment, not a way anyone walks, so
+  // only a route can be kept.
+  actions() {
+    return this.sight() ? [] : [{ label: 'Keep the route as a path', id: 'keep-route', run: () => this.keep() }];
+  },
   options: () => {
     const scale = (app.doc && app.doc.scale) || {};
     const step = Number(scale.perCell) > 0 ? Number(scale.perCell) : 5;
@@ -1851,6 +1900,13 @@ define({
     ];
     // One cell's worth is a person on a five-foot square, and in step with
     // the Height tool, whose heights this is read against.
+    if (S('measure', 'mode', 'route') !== 'sight') {
+      out.push(
+        { key: 'keepAs', type: 'select', label: 'Keep it as', value: keepKind(),
+          options: KEEP_KINDS.map((id) => [id, R.PATH_STYLES[id].label]) },
+        { key: 'keepName', type: 'toggle', label: 'Name it with the distance',
+          value: !!S('measure', 'keepName', true) });
+    }
     if (S('measure', 'mode', 'route') === 'sight') {
       out.push({ key: 'eye', type: 'number', label: 'Eyes this high above the ground (' + (scale.unit || 'units') + ')',
         min: 0, max: HEIGHT_LIMIT, step: step / 2, value: S('measure', 'eye', step) });
@@ -1896,6 +1952,7 @@ define({
   },
   key(ev) {
     const st = this.state;
+    if (ev.key === 'Enter' && !this.sight() && st.points.length >= 2 && !st.down) { this.keep(); return true; }
     if (ev.key === 'Escape' && st.points.length) { st.points = []; st.down = null; R.requestDraw(); return true; }
     if (ev.key === 'Backspace' && st.points.length && !st.down) {
       // A sight line has no stops to take off one at a time; one end gone is
@@ -1907,6 +1964,32 @@ define({
       return true;
     }
     return false;
+  },
+  /** The route as a path on the paths layer, one undo step, and the route
+   *  cleared: left up, its dashes would sit on top of the path they became. */
+  keep() {
+    const reading = this.sight() ? null : this.reading();
+    if (!reading) return toast('Measure a route first: drag, then click for each stop', 'bad');
+    const layer = targetLayer(['paths']);
+    if (!layer) return toast(noPaths(), 'bad');
+    const item = routePath(this.state.points, keepKind(),
+      S('measure', 'keepName', true) ? routeName(reading) : '');
+    if (!item) return toast('That route has no length to keep', 'bad');
+    const before = layer.ops.slice();
+    layer.ops.push(item);
+    R.invalidate(layer);
+    this.state.points = [];
+    this.state.down = null;
+    // Emitted both ways, as the Path tool does: a road coming or going
+    // changes which boxes the Map panel's Going section offers.
+    pushEntry({
+      label: 'Keep route',
+      undo() { layer.ops = before.slice(); R.invalidate(layer); emit('layers'); },
+      redo() { layer.ops = before.concat([item]); R.invalidate(layer); emit('layers'); },
+    });
+    markDirty(); scheduleAutosave(); emit('layers');
+    toast('Kept as a ' + R.PATH_STYLES[item.style].label.toLowerCase() + ' on ' + layer.name);
+    R.requestDraw();
   },
   /** The line of sight as it stands now, for the overlay and for tests. */
   sightReading() {

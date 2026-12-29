@@ -8318,6 +8318,244 @@ def rushlight(rng):
     return _svg(w, h, "".join(parts))
 
 
+# ------------------------------------------------------------------ bathhouse
+#
+# A bathhouse from above at battle scale: a plunge pool with steps down into
+# it, a sauna stove heaped with stones, a slatted bench, a stone laver with
+# its spout, a towel rail, a wooden soaking tub, a marble rubbing slab and a
+# pair of buckets with a ladle. Added 2026-12-29 (art version 30), with the
+# duckboards, wet tiles and hot spring they stand on.
+
+TOWEL = ["#efe8da", "#d8cfb8", "#b8c8cc", "#c9a8a0"]
+MARBLE_SLAB = "#e4ddd0"
+MARBLE_VEIN = "#a89e90"
+SAUNA_STONE = ["#6a6460", "#7c756e", "#55504c", "#8a8278"]
+
+
+def _steam_curls(cx, cy, n, rng, spread=10):
+    """A few rising wisps, which from above read as soft hooks of white."""
+    out = []
+    for _ in range(n):
+        x, y = cx + rng.uniform(-spread, spread), cy + rng.uniform(-spread, spread)
+        out.append('<path d="M%.1f,%.1f q4,-5 0,-10 q-4,-5 0,-10" stroke="%s" stroke-width="1.6" opacity="0.55"/>'
+                   % (x, y + 10, STEAM))
+    return "".join(out)
+
+
+def plunge_pool(rng):
+    w, h = 150, 104
+    parts = []
+    # A sunken pool: a broad stone kerb, the water inside, and steps going
+    # down into one corner, each one a little bluer for the water over it.
+    parts.append('<rect x="5" y="6" width="144" height="98" rx="4" fill="%s" opacity="0.25"/>' % SHADOW)
+    kerb = rng.choice((STONE, STONE_LIGHT, MARBLE_SLAB))
+    parts.append('<rect x="2" y="2" width="144" height="98" rx="4" fill="%s" stroke="%s" stroke-width="1.5"/>' % (kerb, INK))
+    parts.append('<rect x="14" y="14" width="120" height="74" rx="2" fill="%s" stroke="%s" stroke-width="1.3"/>' % (BATH_WATER, INK))
+    # The tiled floor seen through it.
+    for x in range(24, 134, 10):
+        parts.append('<line x1="%d" y1="15" x2="%d" y2="87" stroke="#6fa8ac" stroke-width="0.6" opacity="0.6"/>' % (x, x))
+    for y in range(24, 88, 10):
+        parts.append('<line x1="15" y1="%d" x2="133" y2="%d" stroke="#6fa8ac" stroke-width="0.6" opacity="0.6"/>' % (y, y))
+    left = rng.random() < 0.5
+    sx = 14 if left else 104
+    for k in range(3):
+        col = _mix_hex(kerb, BATH_WATER, 0.25 + k * 0.22)
+        x = sx if left else sx + k * 10
+        parts.append('<rect x="%d" y="14" width="%d" height="%d" fill="%s" stroke="%s" stroke-width="0.9"/>'
+                     % (x, 30 - k * 10, 30 - k * 10, col, INK_SOFT))
+    # Ripples, and a spout pouring cold water in from the far kerb.
+    for _ in range(rng.randint(2, 4)):
+        cx, cy = rng.uniform(50, 110), rng.uniform(40, 76)
+        parts.append(_ripple(cx, cy, rng.uniform(8, 14), rng.uniform(4, 7), 0.6))
+    if rng.random() < 0.7:
+        x = rng.uniform(50, 100)
+        parts.append('<rect x="%.1f" y="0" width="10" height="9" rx="2" fill="%s" stroke="%s" stroke-width="1"/>' % (x - 5, BRASS, INK))
+        parts.append('<path d="M%.1f,9 v8" stroke="#e8f6f4" stroke-width="2.4" opacity="0.85"/>' % x)
+        parts.append(_ripple(x, 20, 6, 3, 0.9))
+    return _svg(w, h, "".join(parts))
+
+
+def sauna_stove(rng):
+    w = h = 68
+    parts = []
+    # An iron firebox with the stones heaped on top: from above it is the
+    # stones that show, round and grey, with the glow of the fire at the
+    # stoking door and the steam off a ladle of water just thrown.
+    parts.append('<rect x="11" y="12" width="50" height="50" rx="5" fill="%s" opacity="0.28"/>' % SHADOW)
+    parts.append('<rect x="8" y="8" width="50" height="50" rx="5" fill="%s" stroke="%s" stroke-width="1.5"/>' % (IRON, INK))
+    parts.append('<rect x="12" y="12" width="42" height="42" rx="3" fill="%s"/>' % SOOT)
+    for _ in range(rng.randint(16, 22)):
+        x, y = rng.uniform(16, 50), rng.uniform(16, 50)
+        r = rng.uniform(3.2, 5.6)
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="0.8"/>'
+                     % (x, y, r, rng.choice(SAUNA_STONE), INK))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="#a8a098" opacity="0.5"/>' % (x - r * 0.3, y - r * 0.3, r * 0.35))
+    # The stoking door on the side the bather does not sit, glowing.
+    side = rng.choice(("s", "e"))
+    if side == "s":
+        parts.append('<rect x="24" y="56" width="18" height="6" rx="1" fill="%s" stroke="%s" stroke-width="1"/>' % (COAL_GLOW, INK))
+    else:
+        parts.append('<rect x="56" y="24" width="6" height="18" rx="1" fill="%s" stroke="%s" stroke-width="1"/>' % (COAL_GLOW, INK))
+    if rng.random() < 0.75:
+        parts.append(_steam_curls(33, 30, rng.randint(2, 4), rng))
+    return _svg(w, h, "".join(parts))
+
+
+def bath_bench(rng):
+    w, h = 116, 42
+    parts = []
+    body, light, dark = _wood(rng)
+    # Slats run the length of the bench with a finger's gap between, so the
+    # water runs off; the two cross-pieces underneath show at the ends.
+    parts.append('<rect x="5" y="6" width="110" height="36" rx="2" fill="%s" opacity="0.25"/>' % SHADOW)
+    for x in (12, 98):
+        parts.append('<rect x="%d" y="2" width="8" height="36" fill="%s" stroke="%s" stroke-width="0.9"/>' % (x, dark, INK))
+    slats = rng.choice((4, 5))
+    sh = 36.0 / slats
+    for k in range(slats):
+        y = 2 + k * sh + 0.8
+        parts.append('<rect x="2" y="%.1f" width="110" height="%.1f" rx="1.5" fill="%s" stroke="%s" stroke-width="1"/>' % (y, sh - 1.6, body, INK))
+        parts.append('<line x1="6" y1="%.1f" x2="108" y2="%.1f" stroke="%s" stroke-width="0.8" opacity="0.6"/>' % (y + 1.4, y + 1.4, light))
+    # A towel folded on one end, or a bather's sandals beside it.
+    if rng.random() < 0.7:
+        x = rng.choice((10, 70))
+        col = rng.choice(TOWEL)
+        parts.append('<rect x="%d" y="6" width="30" height="28" rx="2" fill="%s" stroke="%s" stroke-width="1"/>' % (x, col, INK))
+        parts.append('<line x1="%d" y1="13" x2="%d" y2="13" stroke="%s" stroke-width="1.2" opacity="0.5"/>' % (x + 2, x + 28, INK_SOFT))
+        parts.append('<line x1="%d" y1="28" x2="%d" y2="28" stroke="%s" stroke-width="2" opacity="0.6"/>' % (x + 2, x + 28, rng.choice(CLOTHS)))
+    return _svg(w, h, "".join(parts))
+
+
+def laver(rng):
+    w = h = 72
+    c = 36
+    parts = []
+    # A round basin of stone on a pedestal, a lip all round, water in it and
+    # the spout above it -- a beast's head, as the Romans had them -- off to
+    # one side where the wall would be.
+    stone = rng.choice((STONE, STONE_LIGHT, MARBLE_SLAB))
+    parts.append('<circle cx="%d" cy="%d" r="27" fill="%s" opacity="0.25" transform="translate(3 4)"/>' % (c, c, SHADOW))
+    parts.append('<circle cx="%d" cy="%d" r="27" fill="%s" stroke="%s" stroke-width="1.5"/>' % (c, c, stone, INK))
+    parts.append('<circle cx="%d" cy="%d" r="23" stroke="%s" stroke-width="1" opacity="0.6"/>' % (c, c, STONE_DARK))
+    parts.append('<circle cx="%d" cy="%d" r="19" fill="%s" stroke="%s" stroke-width="1.2"/>' % (c, c, BATH_WATER, INK))
+    parts.append(_ripple(c, c + 2, 10, 6, 0.7))
+    if rng.random() < 0.8:
+        a = math.radians(rng.choice((270, 270, 0, 180)))
+        hx, hy = c + math.cos(a) * 30, c + math.sin(a) * 30
+        metal = rng.choice((BRASS, COPPER, STONE_DARK))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="6" fill="%s" stroke="%s" stroke-width="1.1"/>' % (hx, hy, metal, INK))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="1.5" fill="%s"/>' % (hx - 2, hy - 1, INK))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="1.5" fill="%s"/>' % (hx + 2, hy - 1, INK))
+        sx, sy = c + math.cos(a) * 21, c + math.sin(a) * 21
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#e8f6f4" stroke-width="2.2" opacity="0.85"/>'
+                     % (hx - math.cos(a) * 5, hy - math.sin(a) * 5, sx, sy))
+        parts.append(_ripple(sx - math.cos(a) * 3, sy - math.sin(a) * 3, 4, 2.5, 0.9))
+    return _svg(w, h, "".join(parts))
+
+
+def towel_rack(rng):
+    w, h = 96, 36
+    parts = []
+    body, light, dark = _wood(rng)
+    # A rail on two feet with the towels thrown over it: from above, the
+    # rail is a line and each towel a bulge hanging off both sides of it.
+    parts.append('<rect x="5" y="8" width="90" height="26" rx="3" fill="%s" opacity="0.22"/>' % SHADOW)
+    for x in (4, 86):
+        parts.append('<rect x="%d" y="4" width="6" height="28" rx="1.5" fill="%s" stroke="%s" stroke-width="1"/>' % (x, dark, INK))
+    parts.append('<rect x="4" y="16" width="88" height="4" rx="2" fill="%s" stroke="%s" stroke-width="1"/>' % (body, INK))
+    x = 14
+    while x < 80:
+        tw = rng.uniform(14, 22)
+        if x + tw > 84:
+            break
+        if rng.random() < 0.85:
+            col = rng.choice(TOWEL)
+            parts.append('<rect x="%.1f" y="6" width="%.1f" height="24" rx="3" fill="%s" stroke="%s" stroke-width="1"/>' % (x, tw, col, INK))
+            parts.append('<line x1="%.1f" y1="18" x2="%.1f" y2="18" stroke="%s" stroke-width="1" opacity="0.45"/>' % (x + 1, x + tw - 1, INK_SOFT))
+            if rng.random() < 0.5:
+                stripe = rng.choice(CLOTHS)
+                for yy in (9, 27):
+                    parts.append('<line x1="%.1f" y1="%d" x2="%.1f" y2="%d" stroke="%s" stroke-width="1.6"/>' % (x + 1.5, yy, x + tw - 1.5, yy, stripe))
+        x += tw + rng.uniform(2, 5)
+    return _svg(w, h, "".join(parts))
+
+
+def soaking_tub(rng):
+    w = h = 88
+    c = 42
+    parts = []
+    body, light, dark = _wood(rng)
+    # A deep round tub of staves bound with hoops, a step up to it, and the
+    # water nearly to the brim, steaming.
+    parts.append('<circle cx="%d" cy="%d" r="36" fill="%s" opacity="0.25" transform="translate(3 4)"/>' % (c, c, SHADOW))
+    cid = "s%d" % rng.randrange(100000)
+    staves = "".join('<line x1="%d" y1="%d" x2="%.1f" y2="%.1f"/>'
+                     % (c, c, c + math.cos(math.radians(k * 12)) * 40, c + math.sin(math.radians(k * 12)) * 40) for k in range(30))
+    parts.append('<clipPath id="%s"><circle cx="%d" cy="%d" r="36"/></clipPath>' % (cid, c, c))
+    parts.append('<circle cx="%d" cy="%d" r="36" fill="%s"/>' % (c, c, body))
+    parts.append('<g clip-path="url(#%s)" stroke="%s" stroke-width="0.9" opacity="0.6">%s</g>' % (cid, dark, staves))
+    parts.append('<circle cx="%d" cy="%d" r="36" stroke="%s" stroke-width="1.5"/>' % (c, c, INK))
+    parts.append('<circle cx="%d" cy="%d" r="34" stroke="%s" stroke-width="2"/>' % (c, c, IRON))
+    parts.append('<circle cx="%d" cy="%d" r="29" fill="%s" stroke="%s" stroke-width="1.2"/>' % (c, c, BATH_WATER, INK))
+    parts.append(_ripple(c - 6, c + 4, 12, 7, 0.6))
+    # A bench round the inside, for sitting in it up to the neck.
+    if rng.random() < 0.6:
+        parts.append('<path d="M%d,%d a27,27 0 0 1 %d,0" stroke="%s" stroke-width="5" opacity="0.75"/>' % (c - 27, c, 54, light))
+    side = rng.choice(((c - 14, 78, 28, 9), (78, c - 14, 9, 28)))
+    parts.append('<rect x="%d" y="%d" width="%d" height="%d" rx="1.5" fill="%s" stroke="%s" stroke-width="1"/>' % (side + (light, INK)))
+    if rng.random() < 0.7:
+        parts.append(_steam_curls(c, c - 4, rng.randint(2, 3), rng, spread=12))
+    return _svg(w, h, "".join(parts))
+
+
+def rubbing_slab(rng):
+    w, h = 112, 62
+    parts = []
+    # A long marble table for the oil and the strigil: veined stone, a
+    # folded cloth at the head, a flask of oil and the curved scraper.
+    parts.append('<rect x="7" y="9" width="104" height="50" rx="4" fill="%s" opacity="0.25"/>' % SHADOW)
+    slab = rng.choice((MARBLE_SLAB, STONE_LIGHT, "#d8d4cc"))
+    parts.append('<rect x="4" y="5" width="104" height="50" rx="4" fill="%s" stroke="%s" stroke-width="1.5"/>' % (slab, INK))
+    for _ in range(rng.randint(3, 5)):
+        x, y = rng.uniform(10, 90), rng.uniform(10, 48)
+        parts.append('<path d="M%.1f,%.1f q%.1f,%.1f %.1f,%.1f t%.1f,%.1f" stroke="%s" stroke-width="0.8" opacity="0.6"/>'
+                     % (x, y, rng.uniform(4, 10), rng.uniform(-6, 6), rng.uniform(10, 18), rng.uniform(-4, 4),
+                        rng.uniform(8, 14), rng.uniform(-4, 4), MARBLE_VEIN))
+    parts.append('<rect x="8" y="9" width="96" height="42" rx="2" stroke="%s" stroke-width="0.8" opacity="0.5"/>' % STONE_DARK)
+    head = rng.random() < 0.5
+    hx = 10 if head else 80
+    parts.append('<rect x="%d" y="14" width="22" height="32" rx="6" fill="%s" stroke="%s" stroke-width="1"/>' % (hx, rng.choice(TOWEL), INK))
+    # The oil flask, round-bellied, and the strigil beside it.
+    fx = 70 if head else 30
+    parts.append('<circle cx="%d" cy="12" r="5" fill="%s" stroke="%s" stroke-width="1"/>' % (fx, rng.choice((CLAY, GLASS, CLAY_LIGHT)), INK))
+    parts.append('<circle cx="%d" cy="12" r="1.6" fill="%s"/>' % (fx, AMBER))
+    parts.append('<path d="M%d,48 q8,-10 16,-4" stroke="%s" stroke-width="2.6"/>' % (fx - 12, INK))
+    parts.append('<path d="M%d,48 q8,-10 16,-4" stroke="%s" stroke-width="1.6"/>' % (fx - 12, rng.choice((BRASS, STEEL))))
+    return _svg(w, h, "".join(parts))
+
+
+def bath_buckets(rng):
+    w, h = 72, 50
+    parts = []
+    body, light, dark = _wood(rng)
+    # Two stave buckets, one full and one nearly empty, and the long-handled
+    # ladle the bath attendant throws water on the stones with.
+    for cx, cy, r, full in ((20, 26, 17, 0.9), (52, 28, 14, rng.uniform(0.2, 0.9))):
+        parts.append('<circle cx="%d" cy="%d" r="%d" fill="%s" opacity="0.25" transform="translate(2 3)"/>' % (cx, cy, r, SHADOW))
+        parts.append('<circle cx="%d" cy="%d" r="%d" fill="%s" stroke="%s" stroke-width="1.3"/>' % (cx, cy, r, body, INK))
+        parts.append('<circle cx="%d" cy="%d" r="%.1f" stroke="%s" stroke-width="1.6"/>' % (cx, cy, r - 1.4, rng.choice((IRON, BRASS, COPPER))))
+        inner = (r - 3.5) * full
+        parts.append('<circle cx="%d" cy="%d" r="%.1f" fill="%s"/>' % (cx, cy, r - 3.5, dark))
+        parts.append('<circle cx="%d" cy="%d" r="%.1f" fill="%s" stroke="%s" stroke-width="0.6"/>' % (cx, cy, inner, BATH_WATER, INK_SOFT))
+    a = rng.uniform(-0.5, 0.5)
+    lx, ly = 20, 26
+    ex, ey = lx + math.cos(a) * 44, ly + math.sin(a) * 18 + 16
+    parts.append('<line x1="%d" y1="%d" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="3.2"/>' % (lx, ly, ex, ey, INK))
+    parts.append('<line x1="%d" y1="%d" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2"/>' % (lx, ly, ex, ey, light))
+    parts.append('<circle cx="%d" cy="%d" r="5" fill="%s" stroke="%s" stroke-width="1"/>' % (lx, ly, light, INK))
+    return _svg(w, h, "".join(parts))
+
+
 CATALOGUE = [
     ("mountain-peak", "Mountain", "terrain", lambda r: mountain(r, False, 1)),
     ("mountain-range", "Mountain Range", "terrain", lambda r: mountain(r, False, 3)),
@@ -8572,6 +8810,14 @@ CATALOGUE = [
     ("light-crystal", "Light Crystal", "lamps", light_crystal),
     ("lamp-stand", "Standing Oil Lamp", "lamps", lamp_stand),
     ("rushlight", "Rushlight Holder", "lamps", rushlight),
+    ("plunge-pool", "Plunge Pool", "bathhouse", plunge_pool),
+    ("sauna-stove", "Sauna Stove", "bathhouse", sauna_stove),
+    ("bath-bench", "Slatted Bath Bench", "bathhouse", bath_bench),
+    ("laver", "Stone Laver", "bathhouse", laver),
+    ("towel-rack", "Towel Rail", "bathhouse", towel_rack),
+    ("soaking-tub", "Wooden Soaking Tub", "bathhouse", soaking_tub),
+    ("rubbing-slab", "Rubbing Slab", "bathhouse", rubbing_slab),
+    ("bath-buckets", "Buckets and Ladle", "bathhouse", bath_buckets),
 ]
 
 # Symbols drawn in three random variants, which the Stamp tool mixes so a
@@ -8579,7 +8825,7 @@ CATALOGUE = [
 VARIED = ("terrain", "flora", "furnishing", "underground", "fittings", "camp", "coast", "farm", "river",
           "town", "workshop", "wilds", "keep", "garden", "harbour", "siege",
           "road", "graveyard", "mine", "shipyard", "kitchen", "market", "fair", "menagerie", "arcane",
-          "cabin", "hold", "lamps")
+          "cabin", "hold", "lamps", "bathhouse")
 
 
 def build(seed):
