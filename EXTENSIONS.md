@@ -374,15 +374,19 @@ renderer does. An extension that changes it calls `api.invalidate` on the
 lighting layer, as for any other light field.
 
 **Line of sight over the heights.** `api.map.sightBetween(doc, from, to,
-{ eye, walls })` is what the Measure tool's *Line of sight* mode reads: a
-straight line from an eye `eye` map units above the ground at `from` to one
-as high above the ground at `to` (default one cell's worth), stopped by any
+{ eye, eyeTo, walls })` is what the Measure tool's *Line of sight* mode reads: a
+straight line from an eye `eye` map units above the ground at `from` (default
+one cell's worth) to one `eyeTo` above the ground at `to` (default `eye`, so
+a call without it answers as it always did), stopped by any
 square between whose height stands above the line -- the open ground too, so
 a deep pit is hidden from far off -- and by any of `walls`, `{ a, b }`
 segments that stop it at every height (pass
 `api.render.wallSegments(doc)`; none when left out). The squares the two
 ends stand in never stop it. Returns `{ clear, t, at, by, square, height,
-squares, eye, fromEye, toEye, text }`: `t` (0 to 1) and `at` are where the
+squares, eye, eyeTo, fromEye, toEye, text }`: `eye` and `eyeTo` the heights
+asked for at each end (null, blank and NaN read as the default, negatives as
+0, anything past `HEIGHT_LIMIT` as the limit), `fromEye` and `toEye` the eyes'
+heights with each end's own ground under them; `t` (0 to 1) and `at` are where the
 line is first stopped, `by` is `'height'` or `'wall'`, `square` and `height`
 the first square in the way, `squares` every square above the line as
 `{ col, row, height }`, and `text` *In sight* or *Out of sight: ground at

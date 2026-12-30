@@ -52,6 +52,7 @@
     "sight": "node test/sight.mjs",
     "hanglight": "node test/hanglight.mjs",
     "keeproute": "node test/keeproute.mjs",
+    "eyes": "node test/eyes.mjs",
     "demo": "node test/demo.mjs"
   },
   "devDependencies": {

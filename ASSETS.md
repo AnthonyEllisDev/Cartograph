@@ -19,7 +19,7 @@ pack's `pack.json`, so a pack you liked can always be rebuilt.
 The generated pack is **CC0 1.0** — public domain. Maps you make with it are
 yours, commercially or otherwise.
 
-A hundred and four terrain tiles: parchment, ocean, shallows, a coral reef, a stony
+A hundred and seven terrain tiles: parchment, ocean, shallows, a coral reef, a stony
 riverbed, grass,
 meadow, broadleaf and pine forest, sand, dunes, rock, highland, snow, tundra,
 marsh, a reed bed, a mudflat, farmland, a vineyard, a wheat field, ashland, a
@@ -52,9 +52,11 @@ bottom of a ship's hold; and basketweave parquet, flagstones blackened by
 soot and wax, and dark stone inlaid with brass for the rooms the lamps
 light; and duckboards over a wet floor, glazed tiles with the water
 standing on them, and a hot spring stepping down its mineral terraces for
-a bathhouse.
+a bathhouse; and a woven kilim laid wall to wall, blue-and-white Delft
+tiles, and a marquetry floor of walnut squares each inlaid with a compass
+star, for a bedchamber.
 
-Two hundred and sixty-one symbols. Drawn side-on, the way an atlas draws them: mountains,
+Two hundred and sixty-nine symbols. Drawn side-on, the way an atlas draws them: mountains,
 hills, volcanoes, caves, standing stones, five kinds of tree, villages, towns,
 cities, castles, towers, ruins, windmills, lighthouses, mines, bridges, ships,
 a sea serpent and a compass rose. Drawn from above, at five feet to seventy
@@ -109,7 +111,11 @@ on its plinth, a standing oil lamp and a rushlight in its clip; and, in
 the bathhouse, a plunge pool with its steps and spout, a sauna stove heaped
 with stones, a slatted bench, a stone laver, a towel rail, a wooden soaking
 tub, a marble rubbing slab with its oil and strigil, and a pair of buckets
-with a ladle.
+with a ladle; and, in a bedchamber, a four-poster bed with its curtains
+gathered at the posts, a clothes press with a door sometimes open, a
+washstand with its basin and ewer, a dressing table with its looking glass
+and stool, a cradle on its rockers, a folding screen with a gown thrown over
+it, a bedside table with a chamberstick and a book, and a prie-dieu.
 Side-on again, for a hex crawl: a barrow, a
 temple, an obelisk, a monster's lair, a mesa, an oasis, a crater, a wayside
 inn, a ziggurat, a great tree, a sinkhole, an old battlefield, a hamlet, a

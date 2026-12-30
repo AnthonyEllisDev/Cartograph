@@ -829,30 +829,42 @@ function crossAt(a, b, c, d) {
   return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? t : -1;
 }
 
+/** An eye height as asked for, in map units. A blank box, a null from a
+ *  saved file and nonsense all mean `fallback`, never a height of 0, which
+ *  is a creature lying flat and would hide it behind a kerb. */
+function eyeHeight(v, fallback) {
+  if (v === null || v === undefined || v === '' || Number.isNaN(Number(v))) return fallback;
+  return Math.max(0, Math.min(HEIGHT_LIMIT, Number(v)));
+}
+
 /** Whether an eye above `from` sees an eye above `to`.
  *
  * `eye` is in map units (default one cell's worth, which is a person on a
- * five-foot square); `walls` is a list of { a, b } segments, as
- * render.js's `wallSegments` gives them, which stop the line at any height.
- * Returns `clear`; where it is first stopped (`at`, a point, and `t`); what
- * stopped it (`by`: 'height' or 'wall', with `square` and its `height` for
- * the first); every square whose ground stands above the line (`squares`,
- * for drawing); the eye heights at both ends; and `text`. */
-export function sightBetween(doc, from, to, { eye, walls = [] } = {}) {
+ * five-foot square); `eyeTo` is the far end's, when the two are not the
+ * same height -- a halfling looking for a giant sees over a wall the giant
+ * stands behind -- and is `eye` when not given. `walls` is a list of
+ * { a, b } segments, as render.js's `wallSegments` gives them, which stop
+ * the line at any height. Returns `clear`; where it is first stopped (`at`,
+ * a point, and `t`); what stopped it (`by`: 'height' or 'wall', with
+ * `square` and its `height` for the first); every square whose ground
+ * stands above the line (`squares`, for drawing); the heights asked for at
+ * each end (`eye`, `eyeTo`), the eyes' heights above the floor of the map
+ * (`fromEye`, `toEye`); and `text`. */
+export function sightBetween(doc, from, to, { eye, eyeTo, walls = [] } = {}) {
   const scale = (doc && doc.scale) || {};
   const unit = scale.unit || 'units';
   const perCell = Number(scale.perCell) > 0 ? Number(scale.perCell) : 1;
-  const tall = eye === null || eye === undefined || eye === '' || Number.isNaN(Number(eye))
-    ? perCell : Math.max(0, Math.min(HEIGHT_LIMIT, Number(eye)));
+  const tall = eyeHeight(eye, perCell);
+  const tallTo = eyeHeight(eyeTo, tall);
   // An end at infinity would walk grid lines for ever.
   if (![from.x, from.y, to.x, to.y].every(Number.isFinite)) {
-    return { clear: true, t: 1, at: null, by: null, square: null, height: null, squares: [], eye: tall, fromEye: tall, toEye: tall, text: 'In sight' };
+    return { clear: true, t: 1, at: null, by: null, square: null, height: null, squares: [], eye: tall, eyeTo: tallTo, fromEye: tall, toEye: tallTo, text: 'In sight' };
   }
   const grid = gridLayer(doc);
   const heights = elevationSquares(doc);
   const ground = (sq) => heights.get(sq.col + ',' + sq.row) || 0;
   const startSq = heights.size ? squareAt(grid, from) : null, endSq = heights.size ? squareAt(grid, to) : null;
-  const za = (startSq ? ground(startSq) : 0) + tall, zb = (endSq ? ground(endSq) : 0) + tall;
+  const za = (startSq ? ground(startSq) : 0) + tall, zb = (endSq ? ground(endSq) : 0) + tallTo;
   let first = null;
   const squares = [];
   if (heights.size && Math.hypot(to.x - from.x, to.y - from.y) > 0.01) {
@@ -884,7 +896,7 @@ export function sightBetween(doc, from, to, { eye, walls = [] } = {}) {
     by: first ? first.by : null,
     square: first && first.square ? first.square : null,
     height: first && first.by === 'height' ? first.height : null,
-    squares, eye: tall, fromEye: za, toEye: zb, text,
+    squares, eye: tall, eyeTo: tallTo, fromEye: za, toEye: zb, text,
   };
 }
 

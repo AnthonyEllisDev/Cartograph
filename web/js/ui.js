@@ -165,7 +165,10 @@ export function renderToolOptions() {
       // extension keeps its own, and just wants to be told.
       if (tool.onOption) tool.onOption(spec.key, value);
       else setToolSetting(tool.id, spec.key, value);
-      if (spec.key === 'size') R.requestDraw();
+      // Any setting can change what a tool's overlay says -- the brush ring's
+      // size, or the answer a line of sight gives at a new eye height -- and
+      // a frame drawn for nothing costs less than a stale answer on screen.
+      R.requestDraw();
       if (spec.rerender) renderToolOptions();
     }));
   }

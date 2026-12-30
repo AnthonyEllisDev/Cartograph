@@ -1888,6 +1888,8 @@ define({
   hint: 'Drag to measure. Click to add stops along a route; Backspace takes the last off, Esc clears, Enter keeps it as a path. Line of sight: drag or click from one creature to another.',
   // A sight line is a question about one moment, not a way anyone walks, so
   // only a route can be kept.
+  // A sight line is a question about one moment, not a way anyone walks, so
+  // only a route can be kept.
   actions() {
     return this.sight() ? [] : [{ label: 'Keep the route as a path', id: 'keep-route', run: () => this.keep() }];
   },
@@ -1908,8 +1910,18 @@ define({
           value: !!S('measure', 'keepName', true) });
     }
     if (S('measure', 'mode', 'route') === 'sight') {
-      out.push({ key: 'eye', type: 'number', label: 'Eyes this high above the ground (' + (scale.unit || 'units') + ')',
-        min: 0, max: HEIGHT_LIMIT, step: step / 2, value: S('measure', 'eye', step) });
+      const unit = ' (' + (scale.unit || 'units') + ')';
+      const same = !!S('measure', 'sameEyes', true);
+      out.push(
+        { key: 'eye', type: 'number', label: (same ? 'Eyes this high above the ground' : 'Near end: eyes this high') + unit,
+          min: 0, max: HEIGHT_LIMIT, step: step / 2, value: S('measure', 'eye', step) },
+        { key: 'sameEyes', type: 'toggle', label: 'The same at the far end', value: same, rerender: true });
+      // The far end starts at the near end's height, so unticking the box
+      // changes nothing until a number is changed.
+      if (!same) {
+        out.push({ key: 'eyeTo', type: 'number', label: 'Far end: this high' + unit,
+          min: 0, max: HEIGHT_LIMIT, step: step / 2, value: S('measure', 'eyeTo', S('measure', 'eye', step)) });
+      }
     }
     return out;
   },
@@ -1999,10 +2011,16 @@ define({
     if (Math.hypot(b.x - a.x, b.y - a.y) < 0.01) return null;
     // A cleared box is NaN in this session and null once saved; both mean
     // the default, never a height of 0.
-    const raw = S('measure', 'eye', null);
-    const eye = raw === null || raw === '' || !Number.isFinite(Number(raw)) ? undefined : Number(raw);
+    const read = (key) => {
+      const raw = S('measure', key, null);
+      return raw === null || raw === '' || !Number.isFinite(Number(raw)) ? undefined : Number(raw);
+    };
+    const eye = read('eye');
+    // Left unset when the box is ticked, so the two ends cannot disagree
+    // through a far height remembered from before it was ticked again.
+    const eyeTo = S('measure', 'sameEyes', true) ? undefined : read('eyeTo');
     // The walls the light is stopped by stop the eye, as the GM sees them.
-    return sightBetween(app.doc, a, b, { eye, walls: R.wallSegments(app.doc) });
+    return sightBetween(app.doc, a, b, { eye, eyeTo, walls: R.wallSegments(app.doc) });
   },
   /** The route as measured now, for the overlay and for tests. */
   reading() {
@@ -2164,6 +2182,27 @@ define({
       ctx.fill();
     }
     if (!sight) { ctx.restore(); return; }
+    // Two heights are two creatures, and which end is the tall one is not
+    // something to remember from the panel: each end says its own.
+    if (Math.abs(sight.eye - sight.eyeTo) > 1e-9) {
+      const unit = ' ' + ((app.doc.scale && app.doc.scale.unit) || 'units');
+      ctx.font = '600 11px ui-monospace, monospace';
+      ctx.textBaseline = 'middle';
+      for (const [q, other, h] of [[sa, sb, sight.eye], [sb, sa, sight.eyeTo]]) {
+        // Set beyond the end, away from the line, so it covers neither.
+        const dx = q.x - other.x, dy = q.y - other.y, len = Math.hypot(dx, dy) || 1;
+        const tx = q.x + dx / len * 16, ty = q.y + dy / len * 16;
+        const tag = Math.round(h * 100) / 100 + unit;
+        const tw = ctx.measureText(tag).width + 10;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(16,18,22,.85)';
+        ctx.beginPath();
+        ctx.roundRect(tx - tw / 2, ty - 8, tw, 16, 4);
+        ctx.fill();
+        ctx.fillStyle = '#e7eaf0';
+        ctx.fillText(tag, tx, ty);
+      }
+    }
     const route = measureRoute(app.doc, [a, b]);
     const text = sight.text + (route && route.legs.length ? '  \u00b7  ' + route.text : '');
     ctx.font = '600 12px ui-monospace, monospace';

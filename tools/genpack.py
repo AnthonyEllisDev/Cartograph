@@ -78,7 +78,9 @@ PACK_ID = "starter"
 #      stone; eight symbols for lamps and lights
 #  30  2026-12-29: duckboards, wet glazed tiles, a hot spring; eight
 #      symbols for a bathhouse
-ART_VERSION = 30
+#  31  2026-12-30: a woven kilim, Delft tiles, a marquetry floor; eight
+#      symbols for a bedchamber
+ART_VERSION = 31
 
 
 def build(out_dir, seed="v1", size=256, log=print):

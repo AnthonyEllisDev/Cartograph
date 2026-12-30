@@ -8556,6 +8556,378 @@ def bath_buckets(rng):
     return _svg(w, h, "".join(parts))
 
 
+# --------------------------------------------------------------- bedchamber
+#
+# The room a wizard, a lord or an innkeeper's best guest sleeps in: a bed
+# with posts and curtains, a press for the clothes, a washstand with its
+# basin and ewer, a dressing table and its stool, a cradle, a folding screen,
+# a table by the bed and a prie-dieu to kneel at. Top-down, the wall along
+# the top for anything that stands against one, at the same scale as the
+# Bed, which a four-poster is meant to stand beside.
+
+LINEN = "#f6efe0"
+PORCELAIN = "#eef0ee"
+PORCELAIN_BLUE = "#4a6a9e"
+
+
+def _quilt(x, y, w, h, colour, step, rng):
+    """A coverlet's quilting: diamonds stitched across it, on its colour."""
+    out = ['<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="3" fill="%s" stroke="%s" stroke-width="1.1"/>'
+           % (x, y, w, h, colour, INK)]
+    cid = "q%d" % rng.randrange(100000)
+    lines = []
+    k = -h
+    while k < w:
+        lines.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f"/>' % (x + k, y, x + k + h, y + h))
+        lines.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f"/>' % (x + k + h, y, x + k, y + h))
+        k += step
+    out.append('<clipPath id="%s"><rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="3"/></clipPath>'
+               '<g clip-path="url(#%s)" stroke="%s" stroke-width="0.7" stroke-dasharray="1.6 1.4" opacity="0.5">%s</g>'
+               % (cid, x, y, w, h, cid, FILL_LIGHT, "".join(lines)))
+    return "".join(out)
+
+
+def _drape(x, y, w, h, colour, folds):
+    """A curtain gathered against a post: a tall rounded bundle with its folds
+    as lines down it, lit on one side."""
+    out = ['<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="%.1f" fill="%s" stroke="%s" stroke-width="1"/>'
+           % (x, y, w, h, min(w, h) / 2.2, colour, INK)]
+    for k in range(1, folds):
+        if w < h:
+            fx = x + w * k / folds
+            out.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.7" opacity="0.5"/>'
+                       % (fx, y + 2, fx, y + h - 2, INK))
+        else:
+            fy = y + h * k / folds
+            out.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.7" opacity="0.5"/>'
+                       % (x + 2, fy, x + w - 2, fy, INK))
+    # The lit side: a third of the bundle, along its length.
+    if w < h:
+        out.append('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="%.1f" fill="#ffffff" opacity="0.18"/>'
+                   % (x + 1, y + 2, w / 3, h - 4, w / 6))
+    else:
+        out.append('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="%.1f" fill="#ffffff" opacity="0.18"/>'
+                   % (x + 2, y + 1, w - 4, h / 3, h / 6))
+    return "".join(out)
+
+
+def four_poster(rng):
+    w, h = 118, 154
+    body, light, dark = _wood(rng)
+    hang = rng.choice(VELVET)
+    cover = rng.choice(CLOTHS + VELVET)
+    parts = ['<rect x="5" y="6" width="%d" height="%d" rx="3" fill="%s" opacity="0.25"/>' % (w - 4, h - 4, SHADOW)]
+    # The frame and the headboard against the wall.
+    parts.append('<rect x="4" y="4" width="%d" height="%d" rx="2" fill="%s" stroke="%s" stroke-width="1.4"/>' % (w - 8, h - 8, dark, INK))
+    parts.append('<rect x="4" y="4" width="%d" height="12" fill="%s" stroke="%s" stroke-width="1.3"/>' % (w - 8, body, INK))
+    parts.append('<line x1="8" y1="8" x2="%d" y2="8" stroke="%s" stroke-width="1" opacity="0.6"/>' % (w - 8, light))
+    # The mattress, two pillows, the sheet turned back over the coverlet.
+    parts.append('<rect x="10" y="18" width="%d" height="%d" rx="4" fill="%s" stroke="%s" stroke-width="1"/>' % (w - 20, h - 28, LINEN, INK))
+    for px in (16, w / 2 + 2):
+        parts.append('<rect x="%.1f" y="22" width="%.1f" height="20" rx="8" fill="#fbf6ea" stroke="%s" stroke-width="1"/>' % (px, w / 2 - 18, INK))
+        parts.append('<path d="M%.1f,32 q%.1f,-3 %.1f,0" stroke="%s" stroke-width="0.7" opacity="0.4"/>' % (px + 6, (w / 2 - 30) / 2, w / 2 - 30, INK_SOFT))
+    fold = rng.uniform(50, 60)
+    parts.append(_quilt(9, fold, w - 18, h - fold - 9, cover, rng.choice((10, 12, 14)), rng))
+    parts.append('<rect x="9" y="%.1f" width="%d" height="7" rx="2" fill="%s" stroke="%s" stroke-width="0.9"/>' % (fold - 6, w - 18, LINEN, INK))
+    # Sometimes the coverlet thrown back at one corner, the sheet showing.
+    if rng.random() < 0.45:
+        cx = rng.choice((w - 30, 30))
+        s = 1 if cx > w / 2 else -1
+        parts.append('<path d="M%.1f,%.1f L%.1f,%.1f L%.1f,%.1f Z" fill="%s" stroke="%s" stroke-width="0.9"/>'
+                     % (cx, fold + 1, cx + s * 21, fold + 1, cx + s * 21, fold + 26, LINEN, INK))
+        parts.append('<path d="M%.1f,%.1f L%.1f,%.1f L%.1f,%.1f Z" fill="%s" stroke="%s" stroke-width="0.9"/>'
+                     % (cx, fold + 1, cx + s * 21, fold + 26, cx + s * 4, fold + 22, cover, INK))
+    # The tester's rails run post to post overhead; drawn thin so the bed
+    # still reads under them.
+    rail = '<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="%s" stroke="%s" stroke-width="0.8" opacity="0.85"/>'
+    parts.append(rail % (8, 6, w - 16, 3.2, light, INK))
+    parts.append(rail % (8, h - 10, w - 16, 3.2, light, INK))
+    parts.append(rail % (6, 8, 3.2, h - 16, light, INK))
+    parts.append(rail % (w - 9, 8, 3.2, h - 16, light, INK))
+    # The curtains, gathered at the posts -- or drawn along one side.
+    drawn = rng.random() < 0.35
+    folds = rng.choice((3, 4))
+    for (x, y) in ((2, 10), (w - 14, 10), (2, h - 44), (w - 14, h - 44)):
+        parts.append(_drape(x, y, 12, 34, hang, folds))
+    if drawn:
+        side = rng.choice((0, 1))
+        x = 2 if side == 0 else w - 13
+        parts.append(_drape(x, 40, 11, h - 82, hang, folds + 4))
+    # The four turned posts, standing above everything.
+    for (x, y) in ((8, 8), (w - 8, 8), (8, h - 8), (w - 8, h - 8)):
+        parts.append('<circle cx="%.1f" cy="%.1f" r="5.6" fill="%s" stroke="%s" stroke-width="1.2"/>' % (x, y, body, INK))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="2.4" fill="%s" stroke="%s" stroke-width="0.7"/>' % (x - 0.6, y - 0.6, light, INK_SOFT))
+    return _svg(w, h, "".join(parts))
+
+
+def clothes_press(rng):
+    w, h = 96, 50
+    body, light, dark = _wood(rng)
+    parts = ['<rect x="4" y="5" width="%d" height="%d" rx="2" fill="%s" opacity="0.25"/>' % (w - 2, h - 4, SHADOW)]
+    # The top, seen from above: a moulded cornice round a plain board.
+    parts.append('<rect x="0" y="0" width="%d" height="%d" rx="2" fill="%s" stroke="%s" stroke-width="1.4"/>' % (w - 2, h - 10, dark, INK))
+    parts.append('<rect x="4" y="3" width="%d" height="%d" rx="1" fill="%s" stroke="%s" stroke-width="0.9"/>' % (w - 10, h - 17, body, INK))
+    parts.append(_boards(4, 3, w - 10, h - 17, 3, True, dark, 0.45))
+    parts.append('<line x1="5" y1="%d" x2="%d" y2="%d" stroke="%s" stroke-width="1.2" opacity="0.6"/>' % (h - 15, w - 7, h - 15, light))
+    # The doors' front edge, and one standing open into the room, or both shut.
+    open_ = rng.random() < 0.5
+    if open_:
+        # One door swung out into the room on its hinge at the outer corner,
+        # the press's dark inside and the clothes hanging in it showing
+        # where the door was.
+        hinge = rng.choice((1, 0))
+        x0 = w / 2 if hinge else 1
+        parts.append('<rect x="%.1f" y="%d" width="%.1f" height="7" fill="#2b211b" stroke="%s" stroke-width="0.8"/>' % (x0, h - 12, w / 2 - 3, INK))
+        for k in range(5):
+            cx = x0 + 5 + k * (w / 2 - 12) / 4.0
+            parts.append('<rect x="%.1f" y="%d" width="3" height="5" rx="1" fill="%s"/>' % (cx, h - 11, rng.choice([LINEN] + CLOTHS)))
+        hx = w - 4 if hinge else 2
+        s = -1 if hinge else 1
+        ln = w / 2 - 4
+        ang = math.radians(rng.uniform(48, 70))
+        tx, ty = hx + s * ln * math.cos(ang), h - 6 + ln * math.sin(ang)
+        parts.append('<line x1="%.1f" y1="%d" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="6" stroke-linecap="butt"/>' % (hx, h - 6, tx, ty, INK))
+        parts.append('<line x1="%.1f" y1="%d" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="4" stroke-linecap="butt"/>' % (hx, h - 6, tx, ty, body))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="1.5" fill="%s" stroke="%s" stroke-width="0.5"/>'
+                     % (hx + s * (ln - 4) * math.cos(ang), h - 6 + (ln - 4) * math.sin(ang), BRASS, INK))
+    else:
+        parts.append('<line x1="%.1f" y1="%d" x2="%.1f" y2="%d" stroke="%s" stroke-width="1"/>' % (w / 2 - 1, h - 10, w / 2 - 1, h - 7, INK))
+        for x in (w / 2 - 5, w / 2 + 3):
+            parts.append('<circle cx="%.1f" cy="%d" r="1.6" fill="%s" stroke="%s" stroke-width="0.6"/>' % (x, h - 8, BRASS, INK))
+    # Something kept on top: a hat box, folded linen, or nothing.
+    pick = rng.random()
+    if pick < 0.4:
+        cx = rng.uniform(22, w - 24)
+        parts.append('<circle cx="%.1f" cy="18" r="11" fill="%s" stroke="%s" stroke-width="1"/>' % (cx, rng.choice(PAPER), INK))
+        parts.append('<circle cx="%.1f" cy="18" r="8.4" stroke="%s" stroke-width="0.7" opacity="0.5"/>' % (cx, INK_SOFT))
+        parts.append('<path d="M%.1f,7 L%.1f,29" stroke="%s" stroke-width="1.2" opacity="0.8"/>' % (cx, cx, rng.choice(CLOTHS)))
+    elif pick < 0.75:
+        x = rng.uniform(10, w - 46)
+        for k in range(rng.randint(2, 3)):
+            parts.append('<rect x="%.1f" y="%.1f" width="32" height="20" rx="2" fill="%s" stroke="%s" stroke-width="0.8"/>'
+                         % (x + k * 1.2, 8 - k * 1.4, rng.choice([LINEN] + CLOTHS), INK))
+    # An open door reaches into the room, and the stamp with it.
+    return _svg(w, h + (int(w / 2) if open_ else 0), "".join(parts))
+
+
+def washstand(rng):
+    w, h = 76, 52
+    body, light, dark = _wood(rng)
+    parts = ['<rect x="4" y="5" width="%d" height="%d" rx="2" fill="%s" opacity="0.25"/>' % (w - 6, h - 8, SHADOW)]
+    parts.append('<rect x="2" y="2" width="%d" height="%d" rx="2" fill="%s" stroke="%s" stroke-width="1.3"/>' % (w - 8, h - 12, body, INK))
+    # The splashback against the wall, and a towel over the side rail.
+    parts.append('<rect x="2" y="0" width="%d" height="6" fill="%s" stroke="%s" stroke-width="1.1"/>' % (w - 8, dark, INK))
+    parts.append('<line x1="%d" y1="6" x2="%d" y2="%d" stroke="%s" stroke-width="2.2"/>' % (w - 4, w - 4, h - 12, dark))
+    towel = rng.choice([LINEN, "#e9e2cf", "#d8e0e4"])
+    parts.append('<rect x="%d" y="12" width="9" height="24" rx="2" fill="%s" stroke="%s" stroke-width="0.9"/>' % (w - 8, towel, INK))
+    parts.append('<line x1="%d" y1="31" x2="%d" y2="31" stroke="%s" stroke-width="1.4" opacity="0.7"/>' % (w - 7, w, rng.choice(CLOTHS)))
+    # The basin sunk in the top, water in it, a blue band round its rim.
+    bx, by, r = 26, 23, 15
+    parts.append('<circle cx="%d" cy="%d" r="%d" fill="%s" stroke="%s" stroke-width="1.2"/>' % (bx, by, r, PORCELAIN, INK))
+    parts.append('<circle cx="%d" cy="%d" r="%.1f" stroke="%s" stroke-width="1.3"/>' % (bx, by, r - 2.4, PORCELAIN_BLUE))
+    if rng.random() < 0.7:
+        parts.append('<circle cx="%d" cy="%d" r="%.1f" fill="%s" opacity="0.6"/>' % (bx, by + 1, r - 5, WATER))
+        parts.append('<path d="M%.1f,%.1f q3,-2 6,0" stroke="#ffffff" stroke-width="0.9" opacity="0.7"/>' % (bx - 5, by - 2))
+    else:
+        parts.append('<circle cx="%d" cy="%d" r="%.1f" fill="#dfe3e2"/>' % (bx, by + 1, r - 5))
+    # The ewer beside it: a round body, the spout one way, the handle the other.
+    ex, ey = 53, 21
+    ang = rng.uniform(-40, 40)
+    parts.append('<g transform="rotate(%.1f %d %d)">' % (ang, ex, ey))
+    parts.append('<path d="M%d,%d q-6,-2 -10,0" stroke="%s" stroke-width="2.4"/>' % (ex - 7, ey, INK))
+    parts.append('<path d="M%d,%d q-6,-2 -10,0" stroke="%s" stroke-width="1.2"/>' % (ex - 7, ey, PORCELAIN))
+    parts.append('<path d="M%d,%d q6,-5 0,-10" transform="translate(7 5)" stroke="%s" stroke-width="1.6"/>' % (ex, ey, INK))
+    parts.append('<circle cx="%d" cy="%d" r="8.5" fill="%s" stroke="%s" stroke-width="1.1"/>' % (ex, ey, PORCELAIN, INK))
+    parts.append('<circle cx="%d" cy="%d" r="4.2" fill="%s" stroke="%s" stroke-width="0.8"/>' % (ex, ey, "#c9d1d2", INK_SOFT))
+    parts.append('<circle cx="%d" cy="%d" r="6.6" stroke="%s" stroke-width="0.9" opacity="0.8"/>' % (ex, ey, PORCELAIN_BLUE))
+    parts.append('</g>')
+    # Soap on its dish.
+    parts.append('<ellipse cx="50" cy="34" rx="5" ry="3" fill="%s" stroke="%s" stroke-width="0.7"/>' % (PORCELAIN, INK))
+    parts.append('<ellipse cx="50" cy="34" rx="2.8" ry="1.7" fill="%s"/>' % rng.choice(["#e8dcb0", "#d9c7e0", "#dfe8c4"]))
+    return _svg(w, h - 8, "".join(parts))
+
+
+def dressing_table(rng):
+    w, h = 104, 78
+    body, light, dark = _wood(rng)
+    parts = ['<rect x="4" y="5" width="%d" height="38" rx="2" fill="%s" opacity="0.25"/>' % (w - 6, SHADOW)]
+    parts.append('<rect x="2" y="2" width="%d" height="38" rx="3" fill="%s" stroke="%s" stroke-width="1.3"/>' % (w - 8, body, INK))
+    parts.append('<line x1="5" y1="37" x2="%d" y2="37" stroke="%s" stroke-width="1.1" opacity="0.6"/>' % (w - 9, light))
+    # The looking glass on its swing stand against the wall, tilted a little.
+    mx = w / 2 - 2
+    parts.append('<rect x="%.1f" y="2" width="4" height="10" fill="%s" stroke="%s" stroke-width="0.8"/>' % (mx - 20, dark, INK))
+    parts.append('<rect x="%.1f" y="2" width="4" height="10" fill="%s" stroke="%s" stroke-width="0.8"/>' % (mx + 16, dark, INK))
+    parts.append('<ellipse cx="%.1f" cy="8" rx="17" ry="5.5" fill="%s" stroke="%s" stroke-width="1.2"/>' % (mx, GILT if rng.random() < 0.5 else dark, INK))
+    parts.append('<ellipse cx="%.1f" cy="8" rx="14" ry="3.6" fill="%s"/>' % (mx, GLASS))
+    parts.append('<path d="M%.1f,7 l8,-1.6" stroke="%s" stroke-width="1" opacity="0.9"/>' % (mx - 8, GLASS_LIGHT))
+    # Pots and bottles, a comb, a brush; a candle at one end.
+    for k in range(rng.randint(2, 4)):
+        x = rng.uniform(12, 30) if k % 2 == 0 else rng.uniform(w - 32, w - 16)
+        y = rng.uniform(18, 30)
+        r = rng.uniform(2.4, 4.2)
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="%s" stroke="%s" stroke-width="0.8"/>'
+                     % (x, y, r, rng.choice([PORCELAIN, GLASS, "#b6d0c0", "#d9b6c4", CLAY_LIGHT]), INK))
+        parts.append('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="#ffffff" opacity="0.6"/>' % (x - r * 0.35, y - r * 0.35, r * 0.3))
+    bx = rng.uniform(40, 56)
+    parts.append('<g transform="rotate(%.1f %.1f 26)">' % (rng.uniform(-25, 25), bx))
+    parts.append('<rect x="%.1f" y="23" width="16" height="7" rx="3.5" fill="%s" stroke="%s" stroke-width="0.8"/>' % (bx, dark, INK))
+    parts.append('<rect x="%.1f" y="24" width="7" height="5" rx="2" fill="%s"/>' % (bx + 1, "#e7dcc4"))
+    parts.append('<line x1="%.1f" y1="26.5" x2="%.1f" y2="26.5" stroke="%s" stroke-width="2"/>' % (bx + 16, bx + 26, dark))
+    parts.append('</g>')
+    cx = rng.uniform(62, 70)
+    parts.append('<rect x="%.1f" y="29" width="12" height="4" fill="%s" stroke="%s" stroke-width="0.6"/>' % (cx, "#e6dcc8", INK))
+    parts.append(''.join('<line x1="%.1f" y1="33" x2="%.1f" y2="35" stroke="%s" stroke-width="0.6"/>' % (cx + 1 + i * 1.4, cx + 1 + i * 1.4, INK_SOFT)
+                         for i in range(8)))
+    if rng.random() < 0.6:
+        parts.append(_candle(w - 14, 12, 3.0, rng.random() < 0.6))
+    # The stool tucked in front, a round cushion on it.
+    sx = w / 2 - 2 + rng.uniform(-10, 10)
+    cushion = rng.choice(VELVET)
+    parts.append('<circle cx="%.1f" cy="%d" r="15" fill="%s" opacity="0.25"/>' % (sx + 2, h - 14, SHADOW))
+    parts.append('<circle cx="%.1f" cy="%d" r="14" fill="%s" stroke="%s" stroke-width="1.2"/>' % (sx, h - 16, body, INK))
+    parts.append('<circle cx="%.1f" cy="%d" r="11" fill="%s" stroke="%s" stroke-width="1"/>' % (sx, h - 16, cushion, INK))
+    parts.append('<circle cx="%.1f" cy="%d" r="1.4" fill="%s"/>' % (sx, h - 16, GILT))
+    for a in range(0, 360, 45):
+        rad = math.radians(a)
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="0.6" opacity="0.45"/>'
+                     % (sx + 2 * math.cos(rad), h - 16 + 2 * math.sin(rad), sx + 10 * math.cos(rad), h - 16 + 10 * math.sin(rad), INK))
+    return _svg(w, h, "".join(parts))
+
+
+def cradle(rng):
+    w, h = 86, 50
+    body, light, dark = _wood(rng)
+    parts = ['<rect x="12" y="6" width="%d" height="%d" rx="6" fill="%s" opacity="0.25"/>' % (w - 20, h - 8, SHADOW)]
+    # The rockers run across under each end and show beyond the sides.
+    for x in (16, w - 18):
+        parts.append('<path d="M%d,1 Q%d,%d %d,%d" stroke="%s" stroke-width="4.2"/>' % (x - 2, x + 3, h / 2, x - 2, h - 1, dark))
+        parts.append('<path d="M%d,1 Q%d,%d %d,%d" stroke="%s" stroke-width="1" opacity="0.7"/>' % (x - 2, x + 3, h / 2, x - 2, h - 1, INK))
+    # The box, the bedding in it, a little pillow at the head.
+    parts.append('<rect x="8" y="5" width="%d" height="%d" rx="6" fill="%s" stroke="%s" stroke-width="1.4"/>' % (w - 16, h - 10, body, INK))
+    parts.append('<rect x="13" y="10" width="%d" height="%d" rx="4" fill="%s" stroke="%s" stroke-width="0.9"/>' % (w - 26, h - 20, LINEN, INK))
+    parts.append('<rect x="16" y="14" width="16" height="%d" rx="5" fill="#fbf6ea" stroke="%s" stroke-width="0.8"/>' % (h - 28, INK))
+    blanket = rng.choice(CLOTHS + ["#c9b48c", "#b9c8d8"])
+    bx = rng.uniform(34, 40)
+    parts.append(_quilt(bx, 11, w - 13 - bx, h - 22, blanket, 7, rng))
+    # Sometimes a hood over the head end, which hides the pillow beneath it.
+    if rng.random() < 0.55:
+        parts.append('<path d="M8,9 Q8,5 13,5 L30,5 Q36,%.1f 30,%d L13,%d Q8,%d 8,%d Z" fill="%s" stroke="%s" stroke-width="1.2"/>'
+                     % (h / 2, h - 5, h - 5, h - 5, h - 9, dark, INK))
+        for k in range(1, 4):
+            parts.append('<path d="M%d,6 Q%d,%.1f %d,%d" stroke="%s" stroke-width="0.7" opacity="0.6"/>'
+                         % (12 + k * 4, 18 + k * 4, h / 2, 12 + k * 4, h - 6, light))
+    # A rag doll or a rattle left in it, now and then.
+    if rng.random() < 0.4:
+        dx, dy = rng.uniform(46, w - 26), rng.uniform(16, h - 18)
+        parts.append('<circle cx="%.1f" cy="%.1f" r="3" fill="%s" stroke="%s" stroke-width="0.6"/>' % (dx, dy, "#e8cfae", INK))
+        parts.append('<rect x="%.1f" y="%.1f" width="6" height="8" rx="2" fill="%s" stroke="%s" stroke-width="0.6"/>' % (dx - 3, dy + 2.4, rng.choice(CLOTHS), INK))
+    return _svg(w, h, "".join(parts))
+
+
+def folding_screen(rng):
+    n = rng.choice((3, 4))
+    pw = 30
+    ang = math.radians(rng.uniform(24, 34))
+    w = int(n * pw * math.cos(ang) + 16)
+    h = int(pw * math.sin(ang) + 30)
+    body, light, dark = _wood(rng)
+    cloth = rng.choice(VELVET + CLOTHS + ["#d8c79c"])
+    parts = []
+    pts = []
+    x, y = 6.0, 8.0
+    pts.append((x, y))
+    for k in range(n):
+        x += pw * math.cos(ang)
+        y += pw * math.sin(ang) * (1 if k % 2 == 0 else -1)
+        pts.append((x, y))
+    shadow = ' '.join('%.1f,%.1f' % (px + 3, py + 4) for px, py in pts)
+    parts.append('<polyline points="%s" stroke="%s" stroke-width="9" opacity="0.25"/>' % (shadow, SHADOW))
+    # Each leaf is a frame with the painted or hung cloth between its rails,
+    # seen edge-on from above as a thick line; the hinges where they meet.
+    for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="8" stroke-linecap="butt"/>' % (ax, ay, bx, by, INK))
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="6" stroke-linecap="butt"/>' % (ax, ay, bx, by, body))
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="3.4" stroke-linecap="butt"/>'
+                     % (ax + (bx - ax) * 0.1, ay + (by - ay) * 0.1, ax + (bx - ax) * 0.9, ay + (by - ay) * 0.9, cloth))
+    for px, py in pts:
+        parts.append('<circle cx="%.1f" cy="%.1f" r="2.8" fill="%s" stroke="%s" stroke-width="0.8"/>' % (px, py, dark, INK))
+    # A gown or a shift thrown over the top of one leaf.
+    if rng.random() < 0.6:
+        k = rng.randrange(n)
+        (ax, ay), (bx, by) = pts[k], pts[k + 1]
+        mx, my = (ax + bx) / 2, (ay + by) / 2
+        g = rng.choice([LINEN] + CLOTHS)
+        # Hung over the top rail, so it falls either side of the leaf: one
+        # long piece across it, wider than the leaf is thick, and a sleeve.
+        rot = math.degrees(math.atan2(by - ay, bx - ax))
+        parts.append('<rect x="%.1f" y="%.1f" width="16" height="15" rx="3" fill="%s" stroke="%s" stroke-width="0.9" transform="rotate(%.1f %.1f %.1f)"/>'
+                     % (mx - 8, my - 7.5, g, INK, rot, mx, my))
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1" opacity="0.5" transform="rotate(%.1f %.1f %.1f)"/>'
+                     % (mx - 8, my, mx + 8, my, INK, rot, mx, my))
+        parts.append('<path d="M%.1f,%.1f q5,3 4,10" stroke="%s" stroke-width="4"/>' % (mx + 6, my + 4, INK))
+        parts.append('<path d="M%.1f,%.1f q5,3 4,10" stroke="%s" stroke-width="2.6"/>' % (mx + 6, my + 4, g))
+    return _svg(w, h, "".join(parts))
+
+
+def night_table(rng):
+    w, h = 44, 44
+    body, light, dark = _wood(rng)
+    parts = ['<rect x="4" y="5" width="38" height="38" rx="3" fill="%s" opacity="0.25"/>' % SHADOW]
+    if rng.random() < 0.5:
+        parts.append('<circle cx="21" cy="21" r="19" fill="%s" stroke="%s" stroke-width="1.3"/>' % (body, INK))
+        parts.append('<circle cx="21" cy="21" r="16" stroke="%s" stroke-width="0.8" opacity="0.5"/>' % light)
+    else:
+        parts.append('<rect x="2" y="2" width="38" height="38" rx="2" fill="%s" stroke="%s" stroke-width="1.3"/>' % (body, INK))
+        parts.append(_boards(2, 2, 38, 38, 2, True, dark, 0.4))
+    # A candle in its chamberstick, its ring handle out to one side.
+    parts.append('<circle cx="14" cy="14" r="7" fill="%s" stroke="%s" stroke-width="0.9"/>' % (BRASS, INK))
+    parts.append('<circle cx="7" cy="18" r="2.2" stroke="%s" stroke-width="1"/>' % INK)
+    parts.append(_candle(14, 14, 2.6, rng.random() < 0.65))
+    # A book, shut or face down open; a cup or a glass.
+    if rng.random() < 0.6:
+        parts.append('<rect x="20" y="20" width="15" height="11" rx="1" fill="%s" stroke="%s" stroke-width="0.8" transform="rotate(%.1f 27 25)"/>'
+                     % (rng.choice(VELVET + [WOOD_DARK]), INK, rng.uniform(-30, 30)))
+    else:
+        parts.append('<path d="M18,22 L27,20 L36,22 L36,32 L27,30 L18,32 Z" fill="%s" stroke="%s" stroke-width="0.8"/>' % (rng.choice(VELVET), INK))
+        parts.append('<line x1="27" y1="20" x2="27" y2="30" stroke="%s" stroke-width="0.8"/>' % INK)
+    cx, cy = rng.choice(((30, 10), (12, 31)))
+    parts.append('<circle cx="%d" cy="%d" r="3.6" fill="%s" stroke="%s" stroke-width="0.8"/>' % (cx, cy, rng.choice([PORCELAIN, CLAY, GLASS]), INK))
+    parts.append('<circle cx="%d" cy="%d" r="2.2" fill="%s" opacity="0.8"/>' % (cx, cy, rng.choice(["#7a3a2c", "#cfd9d8", "#8b6a3a"])))
+    return _svg(w, h, "".join(parts))
+
+
+def prie_dieu(rng):
+    w, h = 54, 62
+    body, light, dark = _wood(rng)
+    parts = ['<rect x="5" y="6" width="%d" height="%d" rx="2" fill="%s" opacity="0.25"/>' % (w - 6, h - 6, SHADOW)]
+    # The desk at the top, its sloped board for the book, against the wall.
+    parts.append('<rect x="3" y="2" width="%d" height="24" rx="2" fill="%s" stroke="%s" stroke-width="1.3"/>' % (w - 8, body, INK))
+    parts.append('<rect x="3" y="2" width="%d" height="5" fill="%s" stroke="%s" stroke-width="1"/>' % (w - 8, dark, INK))
+    parts.append('<line x1="5" y1="24" x2="%d" y2="24" stroke="%s" stroke-width="1.2" opacity="0.6"/>' % (w - 7, light))
+    # The book open on it, a ribbon hanging from it.
+    page = rng.choice(PAPER)
+    parts.append('<path d="M10,9 L%.1f,11 L%.1f,22 L10,20 Z" fill="%s" stroke="%s" stroke-width="0.8"/>' % (w / 2 - 2, w / 2 - 2, page, INK))
+    parts.append('<path d="M%.1f,9 L%.1f,11 L%.1f,22 L%.1f,20 Z" fill="%s" stroke="%s" stroke-width="0.8"/>' % (w - 14, w / 2 - 2, w / 2 - 2, w - 14, page, INK))
+    rows = "".join('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f"/>' % (12, y, w / 2 - 5, y + 0.4) for y in (13, 15.5, 18))
+    rows += "".join('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f"/>' % (w / 2 + 1, y + 0.4, w - 16, y) for y in (13, 15.5, 18))
+    parts.append('<g stroke="%s" stroke-width="0.6" opacity="0.6">%s</g>' % (INK_SOFT, rows))
+    if rng.random() < 0.5:
+        parts.append('<path d="M%.1f,21 l1,10" stroke="%s" stroke-width="1.4"/>' % (w / 2 - 2, rng.choice(VELVET)))
+    # The kneeler below it, a cushion on the step.
+    parts.append('<rect x="6" y="%d" width="%d" height="22" rx="2" fill="%s" stroke="%s" stroke-width="1.2"/>' % (h - 26, w - 14, dark, INK))
+    cushion = rng.choice(VELVET)
+    parts.append('<rect x="9" y="%d" width="%d" height="16" rx="6" fill="%s" stroke="%s" stroke-width="1"/>' % (h - 23, w - 20, cushion, INK))
+    parts.append('<path d="M13,%d q%.1f,-3 %d,0" stroke="#ffffff" stroke-width="0.9" opacity="0.35"/>' % (h - 18, (w - 28) / 2, w - 28))
+    for x in (11, w - 13):
+        parts.append('<circle cx="%d" cy="%d" r="1.6" fill="%s"/>' % (x, h - 21, GILT))
+        parts.append('<circle cx="%d" cy="%d" r="1.6" fill="%s"/>' % (x, h - 9, GILT))
+    # A rosary or a candle on the ledge, sometimes.
+    if rng.random() < 0.5:
+        beads = "".join('<circle cx="%.1f" cy="%.1f" r="0.9"/>' % (w - 12 + 4 * math.cos(a / 3.0), 15 + 5 * math.sin(a / 3.0)) for a in range(0, 18))
+        parts.append('<g fill="%s">%s</g>' % (rng.choice([WOOD_DARK, "#e8e2d4", "#7a2a2a"]), beads))
+    return _svg(w, h, "".join(parts))
+
+
 CATALOGUE = [
     ("mountain-peak", "Mountain", "terrain", lambda r: mountain(r, False, 1)),
     ("mountain-range", "Mountain Range", "terrain", lambda r: mountain(r, False, 3)),
@@ -8818,6 +9190,14 @@ CATALOGUE = [
     ("soaking-tub", "Wooden Soaking Tub", "bathhouse", soaking_tub),
     ("rubbing-slab", "Rubbing Slab", "bathhouse", rubbing_slab),
     ("bath-buckets", "Buckets and Ladle", "bathhouse", bath_buckets),
+    ("four-poster", "Four-Poster Bed", "bedchamber", four_poster),
+    ("clothes-press", "Clothes Press", "bedchamber", clothes_press),
+    ("washstand", "Washstand", "bedchamber", washstand),
+    ("dressing-table", "Dressing Table", "bedchamber", dressing_table),
+    ("cradle", "Cradle", "bedchamber", cradle),
+    ("folding-screen", "Folding Screen", "bedchamber", folding_screen),
+    ("night-table", "Bedside Table", "bedchamber", night_table),
+    ("prie-dieu", "Prie-Dieu", "bedchamber", prie_dieu),
 ]
 
 # Symbols drawn in three random variants, which the Stamp tool mixes so a
@@ -8825,7 +9205,7 @@ CATALOGUE = [
 VARIED = ("terrain", "flora", "furnishing", "underground", "fittings", "camp", "coast", "farm", "river",
           "town", "workshop", "wilds", "keep", "garden", "harbour", "siege",
           "road", "graveyard", "mine", "shipyard", "kitchen", "market", "fair", "menagerie", "arcane",
-          "cabin", "hold", "lamps", "bathhouse")
+          "cabin", "hold", "lamps", "bathhouse", "bedchamber")
 
 
 def build(seed):

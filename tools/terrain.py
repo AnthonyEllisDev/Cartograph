@@ -678,6 +678,21 @@ TERRAINS = {
         stops=[(46, 136, 150), (98, 184, 186), (168, 214, 204)],
         rim=(236, 226, 200), crust=(214, 178, 120), mat=(196, 128, 60), levels=11,
         grain=[(60, (246, 252, 250), 0.22, 0.5, 1.4)]),
+    # Three for a bedchamber (art version 31): a flat-woven kilim laid wall
+    # to wall, blue-and-white painted tiles, and an inlaid floor of walnut
+    # squares with a compass star in each.
+    "kilim": dict(
+        group="floor", label="Woven Kilim", pattern="kilim", knots=64,
+        palette=[(150, 48, 38), (176, 120, 58), (58, 72, 112), (228, 214, 184), (60, 42, 34), (104, 120, 72)],
+        worn=(206, 186, 158)),
+    "delft-tiles": dict(
+        group="floor", label="Delft Tiles", pattern="delft", tiles=4,
+        glaze=(240, 238, 228), glaze_warm=(232, 226, 206), blue=(34, 58, 124), wash=(110, 140, 192),
+        grout=(176, 172, 160)),
+    "marquetry": dict(
+        group="floor", label="Marquetry Floor", pattern="marquetry", squares=2,
+        stops=[(78, 50, 32), (104, 70, 44), (132, 94, 60)],
+        light=(214, 186, 136), dark=(58, 36, 24), line=(30, 22, 18)),
 }
 
 
@@ -4513,6 +4528,243 @@ def _hotspring(spec, size, rng):
     return px
 
 
+def _kilim(spec, size, rng):
+    """A flat-woven wool rug laid wall to wall: bands across it of stepped
+    lozenges, zigzags and rows of dots between plain stripes, all built on a
+    grid of knots so the edges step the way a weave makes them. The bands
+    fill the tile's height exactly and every motif repeats a whole number of
+    times across it, so the rug wraps. Each weft row has its own faint shift
+    of colour (abrash, from dyeing the wool in batches), the warp shows as a
+    fine ribbing, and the wool is worn paler where it is walked on most."""
+    k = spec["knots"]
+    cell = size / float(k)
+    pal = spec["palette"]
+    ground = rng.sample(pal[:2], 2)
+    # Band layout in knots, summing to k: (kind, height).
+    bands = [("stripe", 2), ("zig", 6), ("stripe", 2), ("lozenge", 16), ("stripe", 2), ("dots", 4),
+             ("stripe", 2), ("zig", 6), ("stripe", 2), ("lozenge", 16), ("stripe", 2), ("dots", 4)]
+    assert sum(hh for _, hh in bands) == k
+    looks = []
+    lz = 0
+    for kind, hh in bands:
+        a, b, c = rng.sample(pal, 3)
+        looks.append((a, b, c, lz))
+        if kind == "lozenge":
+            lz += 1
+    row_of = []
+    for bi, (kind, hh) in enumerate(bands):
+        for r in range(hh):
+            row_of.append((bi, r))
+    abrash = [rng.uniform(-0.06, 0.06) for _ in range(k)]
+    wear = fbm(size, 3, 3, rng)
+    fuzz = fbm(size, 16, 2, rng)
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        # One knot down, so the tile's top and bottom edges both fall inside
+        # the first stripe: wrapped, the seam is a stripe and not a hard
+        # line between two bands.
+        ky = (min(k - 1, int(y / cell)) + 1) % k
+        bi, r = row_of[ky]
+        kind, hh = bands[bi]
+        a, b, c, which = looks[bi]
+        for x in range(size):
+            i = y * size + x
+            kx = int(x / cell) % k
+            if kind == "stripe":
+                rgb = a
+            elif kind == "dots":
+                rgb = c if (r in (1, 2) and kx % 4 in (1, 2)) else a
+            elif kind == "zig":
+                # Teeth eight knots wide: below the line one colour, above it
+                # another, a knot-thick line of the third between.
+                t = kx % 8
+                edge = t if t < 4 else 8 - t
+                edge = edge + 1
+                rgb = b if r > edge else (c if r == edge else a)
+            else:
+                # Stepped lozenges sixteen knots across, the second band of
+                # them half a lozenge along, in rings of colour, a hooked
+                # cross at the heart.
+                t = (kx + (8 if which % 2 else 0)) % 16
+                d = abs(t - 7.5) + abs(r - 7.5)
+                ring = int(d / 2)
+                if ring >= 4:
+                    rgb = ground[which % 2]
+                elif ring == 3:
+                    rgb = a
+                elif ring == 2:
+                    rgb = b
+                elif ring == 1:
+                    rgb = c
+                else:
+                    rgb = a
+            rgb = _shade(rgb, abrash[ky])
+            # The warp's ribbing, one thread a pixel or two wide.
+            if x % 3 == 0:
+                rgb = _shade(rgb, -0.07)
+            if wear[i] > 0.6:
+                rgb = mix_rgb(rgb, spec["worn"], min(0.16, (wear[i] - 0.6) * 0.8))
+            rgb = _shade(rgb, (fuzz[i] - 0.5) * 0.12)
+            _put(px, i, rgb)
+    return px
+
+
+def _delft(spec, size, rng):
+    """Tin-glazed tiles painted in cobalt: a flower, a star or a ring in the
+    middle of each, and a quarter of a corner ornament in every corner, so
+    where four tiles meet the quarters join up into one -- which is how
+    these were painted, and why a floor of them reads as more than squares.
+    The painting is a brush's, heavier in some strokes than others; the
+    glaze is a warm white with a fine craze and a sheen. The tiles divide
+    the texture exactly and each picks its motif from its place, so it
+    wraps."""
+    n = spec["tiles"]
+    step = size / float(n)
+    motifs = [[rng.randrange(4) for _ in range(n)] for _ in range(n)]
+    turns = [[rng.uniform(0, math.pi / 4) for _ in range(n)] for _ in range(n)]
+    brush = fbm(size, 10, 3, rng)
+    craze = ridged(size, 14, 2, rng)
+    tint = fbm(size, 4, 2, rng)
+    blue, wash, glaze, grout = spec["blue"], spec["wash"], spec["glaze"], spec["grout"]
+    gw = max(1.2, size / 170.0)
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        ty = int(y // step) % n
+        fy = y - ty * step
+        for x in range(size):
+            i = y * size + x
+            tx = int(x // step) % n
+            fx = x - tx * step
+            if fx < gw or fy < gw:
+                _put(px, i, grout)
+                continue
+            u, v = (fx - gw) / (step - gw), (fy - gw) / (step - gw)
+            rgb = mix_rgb(glaze, spec["glaze_warm"], tint[i])
+            paint = 0.0
+            # The corner ornament: a quarter of a four-leaved spray.
+            cu, cv = min(u, 1 - u), min(v, 1 - v)
+            cr = math.hypot(cu, cv)
+            ca = math.atan2(cv, cu)
+            leaf = 0.16 * abs(math.sin(2 * ca)) ** 0.7
+            if cr < 0.05 or (cr < leaf and cr > 0.02):
+                paint = 1.0
+            # The middle.
+            du, dv = u - 0.5, v - 0.5
+            r = math.hypot(du, dv)
+            a = math.atan2(dv, du) + turns[ty][tx]
+            m = motifs[ty][tx]
+            if m == 0:
+                # A four-petalled flower with a white heart.
+                if r < 0.24 * abs(math.cos(2 * a)) ** 0.5 + 0.03 and r > 0.045:
+                    paint = 1.0 if r > 0.09 else 0.55
+            elif m == 1:
+                # An eight-pointed star in a ring.
+                if r < 0.07 + 0.15 * abs(math.cos(4 * a)) ** 3:
+                    paint = 0.7 if r > 0.06 else 1.0
+                elif 0.25 < r < 0.28:
+                    paint = 1.0
+            elif m == 2:
+                # A ring with dots on the diagonals and one in the middle.
+                if 0.19 < r < 0.235 or r < 0.06:
+                    paint = 1.0
+                for k in range(4):
+                    ang = turns[ty][tx] + math.pi / 4 + k * math.pi / 2
+                    if math.hypot(du - 0.32 * math.cos(ang), dv - 0.32 * math.sin(ang)) < 0.035:
+                        paint = 1.0
+            else:
+                # A tulip on its stem, two leaves.
+                if abs(du) < 0.014 and 0.0 < dv < 0.26:
+                    paint = 1.0
+                if ((du / 0.1) ** 2 + ((dv + 0.1) / 0.12) ** 2) < 1 and not (dv < -0.17 and abs(du) < 0.03):
+                    paint = 0.8
+                for s in (-1, 1):
+                    lu, lv = du - s * 0.08, dv - 0.14
+                    ru = lu * 0.7 - lv * 0.7 * s
+                    rv = lu * 0.7 * s + lv * 0.7
+                    if (ru / 0.09) ** 2 + (rv / 0.03) ** 2 < 1:
+                        paint = 1.0
+            if paint:
+                # Heavier where the brush was loaded, thinner where it ran dry.
+                k = paint * (0.62 + 0.38 * brush[i])
+                rgb = mix_rgb(rgb, wash, min(1.0, k * 1.2))
+                if k > 0.7:
+                    rgb = mix_rgb(rgb, blue, (k - 0.7) / 0.3)
+            # The bevel, and the craze lines in the glaze.
+            if u < 0.05 or v < 0.05:
+                rgb = _shade(rgb, 0.08)
+            elif u > 0.95 or v > 0.95:
+                rgb = _shade(rgb, -0.12)
+            if craze[i] > 0.975:
+                rgb = _shade(rgb, -0.05)
+            d = math.hypot(u - 0.3, v - 0.28)
+            if d < 0.2:
+                rgb = mix_rgb(rgb, (255, 255, 252), 0.18 * (1 - d / 0.2))
+            _put(px, i, rgb)
+    return px
+
+
+def _marquetry(spec, size, rng):
+    """A floor of inlaid squares for a rich man's bedchamber: each a walnut
+    ground with a compass star of light and dark veneers in the middle, a
+    dark ring round it, a band of pale holly round the square with an ebony
+    line inside it, and a lozenge where four corners meet. Every veneer has
+    its own grain -- the ground's runs along the square, the band's across
+    it, each point of the star along its own length -- and the floor has a
+    waxed sheen across it. The squares divide the texture exactly."""
+    n = spec["squares"]
+    step = size / float(n)
+    lo, mid, hi = spec["stops"]
+    light, dark, line = spec["light"], spec["dark"], spec["line"]
+    wave = fbm(size, 6, 3, rng)
+    sheen = fbm(size, 3, 3, rng)
+    tones = [[rng.uniform(0.3, 0.7) for _ in range(n)] for _ in range(n)]
+    px = bytearray(size * size * 4)
+    band = 0.075
+    for y in range(size):
+        sy = int(y // step) % n
+        fy = (y - sy * step) / step
+        for x in range(size):
+            i = y * size + x
+            sx = int(x // step) % n
+            fx = (x - sx * step) / step
+            g = math.sin(2 * math.pi * ((y * 14.0 / size) + (wave[i] - 0.5) * 1.6))
+            gx = math.sin(2 * math.pi * ((x * 14.0 / size) + (wave[i] - 0.5) * 1.6))
+            v = clamp(tones[sy][sx] + g * 0.12 + (wave[i] - 0.5) * 0.3)
+            rgb = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+            edge = min(fx, fy, 1 - fx, 1 - fy)
+            du, dv = fx - 0.5, fy - 0.5
+            r = math.hypot(du, dv)
+            cu, cv = min(fx, 1 - fx), min(fy, 1 - fy)
+            if edge < 0.008:
+                rgb = _shade(line, 0.1)
+            elif cu + cv < 0.17:
+                # The corner lozenge, a quarter of it in each square.
+                rgb = _shade(dark if cu + cv < 0.09 else light, gx * 0.05)
+            elif edge < band:
+                rgb = _shade(light, gx * 0.06 + (wave[i] - 0.5) * 0.1)
+            elif edge < band + 0.016:
+                rgb = line
+            elif r < 0.36:
+                a = math.atan2(dv, du)
+                seg = a / (math.pi / 4)
+                f = seg - math.floor(seg)
+                star = 0.1 + 0.25 * (1 - abs(f - 0.5) * 2)
+                if r < star:
+                    # Each point is split down its length, one half lit.
+                    half = light if (f < 0.5) == (int(math.floor(seg)) % 2 == 0) else dark
+                    along = math.sin(2 * math.pi * (r * 22 + (wave[i] - 0.5)))
+                    rgb = _shade(half, along * 0.05)
+                elif 0.33 < r < 0.36:
+                    rgb = dark
+                elif r < 0.07:
+                    rgb = line
+            # The wax: a broad soft sheen, brighter where the light falls.
+            if sheen[i] > 0.58:
+                rgb = mix_rgb(rgb, (255, 246, 224), min(0.14, (sheen[i] - 0.58) * 0.6))
+            _put(px, i, rgb)
+    return px
+
+
 PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava": _lava,
             "brick": _brick, "carpet": _carpet, "marble": _marble,
             "ashlar": _ashlar, "straw": _straw, "ice": _ice,
@@ -4540,7 +4792,8 @@ PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava
             "bilge": _bilge, "copperroof": _copperroof, "floorcloth": _floorcloth,
             "ballast": _ballast, "dunnage": _dunnage, "cabletier": _cabletier,
             "basketweave": _basketweave, "sootflags": _sootflags, "brassinlay": _brassinlay,
-            "duckboards": _duckboards, "wettiles": _wettiles, "hotspring": _hotspring}
+            "duckboards": _duckboards, "wettiles": _wettiles, "hotspring": _hotspring,
+            "kilim": _kilim, "delft": _delft, "marquetry": _marquetry}
 
 
 def render(name, size, seed):

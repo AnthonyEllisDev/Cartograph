@@ -5,6 +5,114 @@ starts, so it knows what has already been done and does not do it twice.
 
 ---
 
+## 2026-12-30 -- a far end at its own height, and the bedchamber art
+
+Anthony's working copy matched `origin/main` (`159ba75`, "update 12/29"):
+all 142 tracked files staged and compared byte for byte with the clone, none
+different, and nothing untracked outside what `.gitignore` covers. The 12/29
+work was committed in that commit. So this was a feature day.
+
+**Baseline: green.** 2,164 of 2,164 across the fifty-three suites, plus
+`battle` and `demo` with no errors, from a pristine clone on 7871 while the
+day's work ran in a separate copy on 7872. No perf flake. A harness note:
+`package.json` has no script for `generate`, `dungeon`, `guards`,
+`regress`, `labels`, `lighting` or `props`, so a runner that takes its list
+from the scripts misses seven suites (this run's first pass did, and ran
+them afterwards). Take the list from `test/*.mjs`, less `browser.mjs`.
+
+**Review.** `node --check` on every module, extension and test,
+`py_compile` on the server and the generators, the non-ASCII scan of the
+diff (none added), and an AST check that no module-level name is defined
+twice in either generator. `server/` unchanged since the last review. The
+12/29 diff (keeping a route as a path) re-read: no defects. One pre-existing
+defect found and fixed, reproduced first on a pristine copy: **changing a
+tool's setting did not redraw the overlay**, only `size` did, so with a line
+of sight on screen, typing a new eye height changed the tool's answer
+(`sightReading()` said clear) while the line stayed red and dashed until the
+pointer next moved. `renderToolOptions` now requests a frame after any
+setting changes (requests are coalesced, so a slider drag costs nothing
+extra). The suite checks the line turns green with no pointer movement.
+
+**The feature: a far end at its own height.** 12/26's limits said one eye
+height served both ends of a line of sight, so "a rider and a halfling are
+the same height to it"; the hand-off listed per-end eye heights first among
+the candidates for three days running. Research: Foundry's *Wall Height*
+gives each token a height from its size, *Alt Token Visibility* lets the
+viewer's vision height and the target's points be set separately, and
+*Terrain Height Tools*' ruler, which Cartograph's follows, measures between
+tokens of their own heights. Passed over: heights and difficult terrain in
+the frame legend; a real shadow length from a hung light (an invariant
+change, wants its own day); a kept route's name that follows its length;
+`registerExporter`.
+
+- `sightBetween(doc, from, to, { eye, eyeTo, walls })`: `eyeTo` is the far
+  end's height above its own ground, defaulting to `eye`, so every caller
+  that does not pass it answers exactly as before (checked: the same
+  result object with and without `eyeTo` equal to `eye`). Both read by one
+  helper, `eyeHeight`: null, blank and NaN mean the default, negatives 0,
+  Infinity the `HEIGHT_LIMIT`. The result gains `eyeTo`.
+- Measure tool, line of sight: *The same at the far end* (ticked by
+  default). Unticked, the first box becomes *Near end: eyes this high* and
+  *Far end: this high* appears, starting at the near end's value. While it
+  is ticked a remembered `eyeTo` is not passed at all, so the panel and the
+  answer cannot disagree. Each end of the line carries a small tag with its
+  height when the two differ.
+- A first draft had a *Swap the two ends* button, meant to show "the
+  giant's view". The separate reviewer pointed out that a sight line is one
+  straight line between the two eyes, so it is symmetric: swapping the
+  points with the heights tied to the near and far boxes only moved the
+  heights onto each other's squares, a different scene, and the README's
+  sentence that the giant sees the halfling the halfling cannot see was
+  false. The button is gone, the README says the line is the same from
+  either end, and the suite checks the backward measurement gives the same
+  answer. The reviewer found nothing else.
+- Not in the map and not an undo step, like the rest of the Measure tool.
+  Extension API additive (`API_VERSION` stays 1): the `eyeTo` option and
+  field, documented in EXTENSIONS.md.
+
+**Art version 31 (a bedchamber).** Textures, all floors: **woven kilim**
+(`_kilim`: bands of stepped lozenges, zigzags and dots on a 64-knot grid,
+abrash per weft row, warp ribbing, wear; first bake's wear read as fog and
+was toned down, and the suite's seam check caught the tile's top and bottom
+meeting at a hard band edge, so the weave is shifted one knot to put the
+wrap inside a stripe), **Delft tiles** (`_delft`: four motifs, a quarter
+corner ornament per corner so four tiles make one; the craze first read as
+marble veins and was cut back), **marquetry floor** (`_marquetry`: walnut
+squares with a split-point compass star, holly band, ebony line, corner
+lozenges, wax). Stamps, a new `bedchamber` group (in `VARIED`), three
+variants each: four-poster bed (helpers `_quilt`, `_drape`), clothes press
+(sometimes a door open, which grows the stamp downward), washstand,
+dressing table with its stool, cradle, folding screen, bedside table
+(`night-table`), prie-dieu. Constants `LINEN`, `PORCELAIN`,
+`PORCELAIN_BLUE`. The first contact sheet had the open door as a sliver
+and the screen too thin with a gown like a balloon; both redrawn. All 861
+assets of version 30 bake byte-identical at seed `v1`; 888 at version 31.
+ASSETS.md: 107 textures, 269 symbols.
+
+**Verification.** New suite `eyes` (47): `node test/eyes.mjs
+http://127.0.0.1:7871` (`npm run eyes`). It makes "Eye Heights Check"
+(battle) and puts the Measure tool's settings back at the end, since they
+are kept on disk and `sight` reads them. It failed its first run on the kilim's seam (above) and nothing else. Then
+every suite twice, back to back, on the work server, the list taken from
+`test/*.mjs`: 2,211 of 2,211 across fifty-four suites both times, the same
+checks passing in both, plus `battle` and `demo` with no errors. No perf
+flake. The swap button's removal was made before the two rounds, which ran
+on the final code. Screenshot looked at:
+a 20 ft giant behind a 10 ft pillar half way, tagged *5 ft* and *20 ft* at
+the ends, the reading *In sight* at 50 ft; contact sheets of the three textures tiled
+two by two and the twenty-four new symbols.
+
+**Limits, left honestly.** One point per end, not a body: the line runs
+from one height to the other, so whether any part of a creature shows over a
+wall (Foundry's modules sample several points on a token for cover) is not
+asked. Squares only, like the heights.
+Tool settings are global, so a far height set on a map in feet is still
+there on a map in metres. Art ideas left: shop signs; a field kitchen;
+curved mine rails, points and a turntable; a library to go with the
+bedchamber.
+
+---
+
 ## 2026-12-29 -- a measured route kept as a path, and the bathhouse art
 
 Anthony's working copy matched `origin/main` (`7685c35`, "update 12/28"):

@@ -127,6 +127,7 @@ test/heightlight.mjs  45 more, for heights that stop the light and the ship's-ca
 test/sight.mjs        55 more, for line of sight over the heights and the galley-and-hold art
 test/hanglight.mjs    45 more, for lights hung high and the lamp art
 test/keeproute.mjs    37 more, for a measured route kept as a path and the bathhouse art
+test/eyes.mjs         47 more, for a far end at its own height and the bedchamber art
 docs/DAILY-LOG.md     what changed, day by day
 EXTENSIONS.md         how to write your own extension
 ASSETS.md             how to add your own art
@@ -594,6 +595,20 @@ between them. Walls, doors and the hedges and walls drawn as paths that stop
 the light stop the eye too, at any height; a window does not. A third click
 starts a new line; Backspace or Esc clears it. Like a route, it is not saved
 in the map and is not an undo step.
+
+Two creatures are not always the same height. Untick *The same at the far
+end* and a second box, *Far end: this high*, sets the far end's height on
+its own (it starts at the near end's, so unticking changes nothing until it
+is changed); each end of the line then carries a tag with its height. A
+20 ft giant behind a 10 ft pillar half way across the room is seen over it
+by a halfling on the other side, where a creature of the halfling's own
+height would not be; but a halfling standing close behind the pillar is
+still hidden from the giant six squares beyond it, because the line rises
+from 5 ft to 20 ft and is still under the pillar's top where it passes it.
+The line is the same line from either end, so if one sees the other, the
+other sees it, and which creature is clicked first does not matter. Tick
+the box again and both ends stand at the first
+height, as before; the far height is remembered for next time.
 
 **Wall** draws walls, doors, secret doors and windows along the grid. They are
 drawn on the map *and* written into the export as data: tick *Also write a
@@ -1349,7 +1364,15 @@ settings surviving a restart, presets round-tripping, the history panel winding
 a map back and replaying it to exactly the same pixels, the scale bar, and the
 extension host loading all three examples and rendering a custom layer kind.
 
-There are narrower scripts beside it, 2,164 assertions in all: `keeproute.mjs`
+There are narrower scripts beside it, 2,211 assertions in all: `eyes.mjs` (a
+line of sight between creatures of different heights: the far end's box and
+the tick that hides it, a halfling close behind a pillar not seeing a giant
+beyond it, the answer the same measured from either end, a
+giant seen over a pillar half way and a shorter one not, the line redrawn
+when a box changes, each end's tag, the far height remembered while ticked
+and ignored, the values a saved file can hold, a far end on a ledge, the
+answer with one height unchanged; and the three textures and eight symbols
+for a bedchamber), `keeproute.mjs`
 (a measured route kept as a path: the button and the kind it becomes, Enter
 keeping a route of three legs as one path with a corner at every stop,
 drawn sharp, named with the distance and the days and as long as the route,
