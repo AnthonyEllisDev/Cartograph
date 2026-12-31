@@ -900,6 +900,85 @@ export function sightBetween(doc, from, to, { eye, eyeTo, walls = [] } = {}) {
   };
 }
 
+/* Cover, by the four-corner rule.
+ *
+ * A line of sight says whether a creature can be seen at all; the question
+ * asked every round after it is how much of it can be hit. The fifth
+ * edition DMG's rule for a grid: the attacker picks a corner of its square
+ * and draws a line to each corner of the target's; one or two of the four
+ * blocked is half cover, three is three-quarters. The DMG makes four
+ * three-quarters too when the attack can still get through (an arrow slit),
+ * and total cover a matter of the target being wholly hidden; a map's walls
+ * are lines, with no slit to draw, so four here is total, as Simple Cover
+ * 5e reads it. Foundry's cover modules (Simbul's "Four Corner" mode, Simple
+ * Cover 5e) take the attacker corner that leaves the target the least
+ * cover, as a player choosing would, and so does this. Each line is a sight line, so
+ * the walls and the heights stop it exactly as they stop `sightBetween`. */
+
+/** The grades, in order of how much they protect: the label, the bonus to
+ *  AC and Dexterity saves, and the most blocked lines that grade allows. */
+export const COVER_GRADES = [
+  { id: 'none', label: 'No cover', bonus: 0, upTo: 0 },
+  { id: 'half', label: 'Half cover', bonus: 2, upTo: 2 },
+  { id: 'three-quarters', label: 'Three-quarters cover', bonus: 5, upTo: 3 },
+  { id: 'total', label: 'Total cover', bonus: null, upTo: 4 },
+];
+
+/** How far inside its own square a corner is taken from, as a share of the
+ *  square. On the corner itself a line would lie along a wall that runs on
+ *  the grid line -- the edge of the target's own square, say -- and whether
+ *  that counts as crossing it would be decided by rounding, not by the map. */
+const CORNER_INSET = 0.02;
+
+/** The cover a creature in the square `to` is in has from one in the square
+ *  `from` is in, on a square grid.
+ *
+ * Takes the same `{ eye, eyeTo, walls }` as `sightBetween`, the eyes now at
+ * the corners. Returns `grade` (one of COVER_GRADES' ids), `label`, `bonus`
+ * (null for total), `blocked` (0..4, from the best corner), the attacker's
+ * chosen `corner` (a point), `lines` (four of { a, b, clear, at, by }), both
+ * squares (`fromSquare`, `toSquare`), `corners` (how many attacker corners
+ * give that same count, so a table can see whether it was a choice) and
+ * `text`. Null on a hex grid or with no grid, where the rule has no corners,
+ * and for one square to itself. */
+export function coverBetween(doc, from, to, { eye, eyeTo, walls = [] } = {}) {
+  const grid = gridLayer(doc);
+  if (!grid || grid.type !== 'square') return null;
+  if (![from.x, from.y, to.x, to.y].every(Number.isFinite)) return null;
+  const sa = squareAt(grid, from), sb = squareAt(grid, to);
+  if (sa.col === sb.col && sa.row === sb.row) return null;
+  const size = grid.size || 64, ox = grid.offsetX || 0, oy = grid.offsetY || 0;
+  const inset = size * CORNER_INSET;
+  const cornersOf = (sq) => {
+    const x0 = ox + sq.col * size, y0 = oy + sq.row * size;
+    return [[0, 0], [1, 0], [1, 1], [0, 1]].map(([i, j]) => ({
+      x: x0 + i * size + (i ? -inset : inset), y: y0 + j * size + (j ? -inset : inset),
+    }));
+  };
+  const targets = cornersOf(sb);
+  const mid = { x: ox + (sb.col + 0.5) * size, y: oy + (sb.row + 0.5) * size };
+  const tried = cornersOf(sa).map((c) => {
+    const lines = targets.map((t) => {
+      const s = sightBetween(doc, c, t, { eye, eyeTo, walls });
+      return { a: c, b: t, clear: s.clear, at: s.at, by: s.by };
+    });
+    return { corner: c, lines, blocked: lines.filter((l) => !l.clear).length, near: Math.hypot(c.x - mid.x, c.y - mid.y) };
+  });
+  const least = Math.min(...tried.map((k) => k.blocked));
+  const ties = tried.filter((k) => k.blocked === least).length;
+  // Of the corners that leave the least cover, the one nearer the target:
+  // the one a player would point at, and whose lines read best on screen.
+  const best = tried.filter((k) => k.blocked === least).sort((p, q) => p.near - q.near)[0];
+  const grade = COVER_GRADES.find((g) => best.blocked <= g.upTo);
+  const text = grade.label + (grade.bonus ? ' (+' + grade.bonus + ' AC)' : grade.id === 'total' ? ' (cannot be targeted)' : '')
+    + '  \u00b7  ' + best.blocked + ' of 4 lines blocked';
+  return {
+    grade: grade.id, label: grade.label, bonus: grade.bonus, blocked: best.blocked,
+    corner: best.corner, lines: best.lines, corners: ties,
+    fromSquare: sa, toSquare: sb, text,
+  };
+}
+
 /** "climbs 10 ft, drops 5 ft", or nothing for a route on the level. */
 export function climbText(climb, drop, unit) {
   const u = ' ' + (unit || 'units');

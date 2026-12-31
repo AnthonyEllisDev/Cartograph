@@ -80,7 +80,9 @@ PACK_ID = "starter"
 #      symbols for a bathhouse
 #  31  2026-12-30: a woven kilim, Delft tiles, a marquetry floor; eight
 #      symbols for a bedchamber
-ART_VERSION = 31
+#  32  2026-12-31: end-grain wood blocks, a Cosmati pavement, scree; eight
+#      symbols for a library
+ART_VERSION = 32
 
 
 def build(out_dir, seed="v1", size=256, log=print):

@@ -216,7 +216,7 @@ api.registerExporter({
 | `api.server` | the local HTTP API: `state`, `packs`, `importAsset`, `projects`, `createProject`, `readProject`, `writeProject`, `deleteProject`, `writeLayer`, `writeThumb`, `exportImage`, `openFolder` |
 | `api.ui` | `{ el, modal, toast, icon }` |
 | `api.util` | `{ clamp, rng, uid, hashString }` — `rng` is seeded, for repeatable noise |
-| `api.map` | `{ makeLayer, snapPoint, distanceLabel, measureBetween, measureRoute, sightBetween, travelPerDay, terrainCosts, roadCosts, roadHexes, gridStepPx, diagonalRule, squareSteps, DIAGONAL_RULES, difficultSquares, DIFFICULT_COSTS, elevationSquares, HEIGHT_LIMIT, hex, LAYER_KINDS }` — see *Grids* below |
+| `api.map` | `{ makeLayer, snapPoint, distanceLabel, measureBetween, measureRoute, sightBetween, coverBetween, COVER_GRADES, travelPerDay, terrainCosts, roadCosts, roadHexes, gridStepPx, diagonalRule, squareSteps, DIAGONAL_RULES, difficultSquares, DIFFICULT_COSTS, elevationSquares, HEIGHT_LIMIT, hex, LAYER_KINDS }` — see *Grids* below |
 | `api.onUnload(fn)` | run `fn` when the extension is turned off — see *Unloading* |
 | `api.markDirty()` | mark the document changed |
 | `api.scheduleAutosave()` | poke the autosave timer |
@@ -391,6 +391,23 @@ line is first stopped, `by` is `'height'` or `'wall'`, `square` and `height`
 the first square in the way, `squares` every square above the line as
 `{ col, row, height }`, and `text` *In sight* or *Out of sight: ground at
 10 ft in the way*. Heights count only on a square grid, as everywhere else.
+
+**Cover.** `api.map.coverBetween(doc, from, to, { eye, eyeTo, walls })` is
+the Measure tool's *Cover* mode: the fifth edition DMG's four-corner rule on
+a square grid, for a target in the square `to` is in, attacked from the
+square `from` is in. It takes the same options as `sightBetween` and draws
+each of its lines with it, so walls and heights stop them the same way. From
+every corner of the attacker's square (each taken a fiftieth of a square
+inside it) it counts how many of the four lines to the target's corners are
+blocked, and keeps the corner that leaves the least, the nearer to the
+target on a tie. Returns `{ grade, label, bonus, blocked, corner, lines,
+corners, fromSquare, toSquare, text }`: `grade` one of `'none'`, `'half'`,
+`'three-quarters'`, `'total'`; `bonus` 0, 2 or 5, or null for total cover;
+`blocked` 0 to 4; `corner` the point the lines were drawn from; `lines` four
+`{ a, b, clear, at, by }`; `corners` how many attacker corners gave that same
+answer. Null on a hex grid, with no grid, from a square to itself, or with an
+end at infinity. `api.map.COVER_GRADES` lists the grades in order as
+`{ id, label, bonus, upTo }`, `upTo` the most blocked lines each allows.
 
 `api.map.measureRoute(doc, points)` measures a route through any number of
 points, leg by leg, as the Measure tool does: `{ text, cells, pixels, distance,

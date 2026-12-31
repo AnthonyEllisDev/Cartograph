@@ -693,6 +693,22 @@ TERRAINS = {
         group="floor", label="Marquetry Floor", pattern="marquetry", squares=2,
         stops=[(78, 50, 32), (104, 70, 44), (132, 94, 60)],
         light=(214, 186, 136), dark=(58, 36, 24), line=(30, 22, 18)),
+    # Three for a library and the hills round it (art version 32): a floor of
+    # end-grain wood blocks, which is quiet underfoot; a Cosmati pavement of
+    # inlaid marble roundels; and a slope of loose scree.
+    "end-grain": dict(
+        group="floor", label="End-Grain Blocks", pattern="endgrain", rows=6, cols=4,
+        stops=[(150, 108, 66), (178, 136, 88), (204, 164, 112)],
+        ring=(118, 80, 46), joint=(54, 38, 26)),
+    "cosmati": dict(
+        group="floor", label="Cosmati Pavement", pattern="cosmati", squares=2,
+        marble=(236, 230, 216), porphyry=(132, 40, 44), serpentine=(48, 92, 62),
+        gold=(202, 160, 70), joint=(98, 92, 84)),
+    "scree": dict(
+        group="land", label="Scree", pattern="scree", cells=9,
+        stones=[(156, 150, 140), (132, 126, 118), (176, 168, 154), (118, 112, 106), (160, 146, 124)],
+        grit=(104, 96, 86), lichen=(170, 176, 118),
+        grain=[(240, (70, 64, 58), 0.5, 0.4, 1.0)]),
 }
 
 
@@ -4765,6 +4781,213 @@ def _marquetry(spec, size, rng):
     return px
 
 
+def _endgrain(spec, size, rng):
+    """A floor of wood blocks set on end, the way a library or a workshop is
+    floored where the tread must be quiet: each block shows its growth rings
+    round a heart that is seldom in the block itself, a check or two split
+    out from the heart, and a dark joint of pitch round it. The courses are
+    laid in bond, half a block over on every other row; rows and columns
+    divide the tile exactly and the rows are even, so the bond wraps."""
+    rows, cols = spec["rows"], spec["cols"]
+    bh, bw = size / float(rows), size / float(cols)
+    lo, mid, hi = spec["stops"]
+    ring, joint = spec["ring"], spec["joint"]
+    wave = fbm(size, 8, 3, rng)
+    blocks = {}
+    for r in range(rows):
+        for c in range(cols):
+            # The heart: anywhere from the middle of the block to well off
+            # one side of it, which is how blocks come out of a log.
+            hx = rng.uniform(-0.9, 1.9) * bw
+            hy = rng.uniform(-0.9, 1.9) * bh
+            checks = [rng.uniform(0, 2 * math.pi) for _ in range(rng.choice((0, 1, 1, 2)))]
+            blocks[(r, c)] = (hx, hy, rng.uniform(0.3, 0.75), rng.uniform(3.2, 5.0), checks)
+    px = bytearray(size * size * 4)
+    for y in range(size):
+        r = int(y // bh) % rows
+        fy = y - r * bh
+        shift = (bw / 2.0) if r % 2 else 0.0
+        for x in range(size):
+            i = y * size + x
+            xs = (x + shift) % size
+            c = int(xs // bw) % cols
+            fx = xs - c * bw
+            if fx < 1.2 or fy < 1.2 or fx > bw - 1.0 or fy > bh - 1.0:
+                _put(px, i, _shade(joint, (wave[i] - 0.5) * 0.3))
+                continue
+            hx, hy, tone, step, checks = blocks[(r, c)]
+            dx, dy = fx - hx, fy - hy
+            d = math.hypot(dx, dy)
+            # A year's ring every few pixels, the latewood a thin dark line,
+            # bent only a little: a log's rings are near enough circles.
+            k = math.sin(2 * math.pi * (d / step + (wave[i] - 0.5) * 0.45))
+            v = clamp(tone + (wave[i] - 0.5) * 0.35)
+            rgb = mix_rgb(lo, mid, v * 2.0) if v < 0.5 else mix_rgb(mid, hi, (v - 0.5) * 2.0)
+            if k > 0.6:
+                rgb = mix_rgb(rgb, ring, min(0.65, (k - 0.6) * 2.0))
+            # Rays: the faint lines running out from the heart across the rings.
+            a = math.atan2(dy, dx)
+            if math.sin(a * 41) > 0.985:
+                rgb = _shade(rgb, -0.07)
+            for ca in checks:
+                gap = abs(math.atan2(math.sin(a - ca), math.cos(a - ca)))
+                if gap * d < 0.9 and d < bw * 1.6:
+                    rgb = _shade(joint, 0.15)
+            # Worn paler where the feet go, and the sawn face's fine tear-out.
+            rgb = _shade(rgb, ((x * 7 + y * 13) % 5 - 2) * 0.012)
+            _put(px, i, rgb)
+    return px
+
+
+def _cosmati(spec, size, rng):
+    """A Cosmati pavement, as in a great church or a scholar's chapel: in
+    each square a big roundel of red porphyry with four small green ones
+    round it, joined by bands of white marble, and every space between
+    filled with tiny triangles of red, green, white and gilt glass set in a
+    pattern. The squares divide the tile and every figure is placed inside
+    its own square, so the pavement repeats with no seam."""
+    n = spec["squares"]
+    step = size / float(n)
+    marble, por, ser, gold, joint = spec["marble"], spec["porphyry"], spec["serpentine"], spec["gold"], spec["joint"]
+    stain = fbm(size, 4, 4, rng)
+    veins = fbm(size, 10, 3, rng)
+    tess = step / 16.0
+    px = bytearray(size * size * 4)
+    big, small, band = 0.29, 0.105, 0.045
+    corners = ((0.17, 0.17), (0.83, 0.17), (0.17, 0.83), (0.83, 0.83))
+
+    def stone(base, i, k=0.08):
+        # Every stone has veins; marble's are grey, the others' paler.
+        v = veins[i]
+        out = _shade(base, (stain[i] - 0.5) * 0.18)
+        if abs(v - 0.5) < 0.02:
+            out = mix_rgb(out, (150, 146, 140) if base == marble else _shade(base, 0.35), k * 5)
+        return out
+
+    for y in range(size):
+        sy = int(y // step) % n
+        fy = (y - sy * step) / step
+        for x in range(size):
+            i = y * size + x
+            sx = int(x // step) % n
+            fx = (x - sx * step) / step
+            edge = min(fx, fy, 1 - fx, 1 - fy)
+            rc = math.hypot(fx - 0.5, fy - 0.5)
+            rs = min(math.hypot(fx - cx, fy - cy) for cx, cy in corners)
+            # The bands that bind the roundels: a ring round each, and the
+            # straight bands from the big one out to the small ones.
+            diag = min(abs((fx - 0.5) - (fy - 0.5)), abs((fx - 0.5) + (fy - 0.5))) / math.sqrt(2)
+            if edge < 0.012:
+                rgb = joint
+            elif edge < 0.045:
+                rgb = stone(marble, i)
+            elif rc < big - band:
+                rgb = stone(por, i)
+                if abs(rc - (big - band) * 0.62) < 0.008:
+                    rgb = stone(marble, i)
+            elif rc < big:
+                rgb = stone(marble, i)
+            elif rs < small - band * 0.8:
+                rgb = stone(ser, i)
+            elif rs < small:
+                rgb = stone(marble, i)
+            elif diag < band / 2 and rc < 0.62:
+                rgb = stone(marble, i)
+            else:
+                # The tesserae: a fine grid split into triangles, coloured in
+                # a repeating figure, with grey mortar showing between.
+                tx, ty = (x - sx * step) / tess, (y - sy * step) / tess
+                gx, gy = int(tx), int(ty)
+                ux, uy = tx - gx, ty - gy
+                if ux < 0.1 or uy < 0.1 or abs(ux - uy) < 0.07:
+                    rgb = _shade(joint, 0.2)
+                else:
+                    upper = ux > uy
+                    pick = (gx + gy * 2 + (1 if upper else 0)) % 4
+                    rgb = (por, ser, marble, gold)[pick if (gx // 2 + gy // 2) % 2 else (3 - pick)]
+                    rgb = stone(rgb, i, 0.04)
+            # Centuries of feet: a soft polish, and the wear darker at the joins.
+            rgb = mix_rgb(rgb, (60, 54, 46), clamp((stain[i] - 0.62) * 0.8))
+            _put(px, i, rgb)
+    return px
+
+
+def _scree(spec, size, rng):
+    """A slope of scree: broken stone fallen from the crag above, every
+    piece angular and faceted, big ones lying among small, with grit between
+    and a few lichen stains on the oldest. Each stone is a jagged polygon
+    with its facets lit from the north-west, one to a cell of a wrapping grid
+    and a smaller sort scattered over them, all drawn modulo the tile."""
+    n = spec["cells"]
+    cell = size / float(n)
+    grit = fbm(size, 16, 3, rng)
+    px = bytearray(size * size * 4)
+    for i in range(size * size):
+        _put(px, i, _shade(spec["grit"], (grit[i] - 0.5) * 0.5))
+    stones = []
+    for gy in range(n):
+        for gx in range(n):
+            stones.append((cell * rng.uniform(0.45, 0.72), (gx + rng.uniform(0.2, 0.8)) * cell,
+                           (gy + rng.uniform(0.2, 0.8)) * cell))
+    for _ in range(n * n * 3 // 2):
+        stones.append((cell * rng.uniform(0.14, 0.3), rng.random() * size, rng.random() * size))
+    stones.sort(key=lambda s: -s[0])
+    lx, ly = -0.7071, -0.7071
+    for r, cx, cy in stones:
+        sides = rng.randint(5, 7)
+        base = rng.uniform(0, 2 * math.pi)
+        angs = sorted(base + 2 * math.pi * (k + rng.uniform(-0.3, 0.3)) / sides for k in range(sides))
+        rads = [r * rng.uniform(0.7, 1.15) for _ in range(sides)]
+        rgb = rng.choice(spec["stones"])
+        lichen = rng.random() < 0.18
+        lich = (rng.uniform(-0.4, 0.4) * r, rng.uniform(-0.4, 0.4) * r, r * rng.uniform(0.2, 0.4))
+        # The top face: a flat facet inside, its size the stone's own.
+        top = rng.uniform(0.35, 0.6)
+        ext = int(r * 1.2) + 3
+        for shadow in (True, False):
+            off = r * 0.25 if shadow else 0.0
+            for dy in range(-ext, ext + 1):
+                for dx in range(-ext, ext + 1):
+                    sx, sy = dx - off, dy - off
+                    a = math.atan2(sy, sx)
+                    # Which pair of corners this angle lies between, and the
+                    # straight edge between them at this angle.
+                    k = 0
+                    while k < sides and ((a - angs[k]) % (2 * math.pi)) > ((angs[(k + 1) % sides] - angs[k]) % (2 * math.pi)):
+                        k += 1
+                    k %= sides
+                    a0, a1 = angs[k], angs[(k + 1) % sides]
+                    p0 = (rads[k] * math.cos(a0), rads[k] * math.sin(a0))
+                    p1 = (rads[(k + 1) % sides] * math.cos(a1), rads[(k + 1) % sides] * math.sin(a1))
+                    ex, ey = p1[0] - p0[0], p1[1] - p0[1]
+                    den = math.cos(a) * ey - math.sin(a) * ex
+                    if abs(den) < 1e-9:
+                        continue
+                    reach = (p0[0] * ey - p0[1] * ex) / den
+                    d = math.hypot(sx, sy)
+                    if d > reach:
+                        continue
+                    wx, wy = int(math.floor(cx + dx)) % size, int(math.floor(cy + dy)) % size
+                    j = (wy * size + wx) * 4
+                    if shadow:
+                        px[j] = int(px[j] * 0.6); px[j + 1] = int(px[j + 1] * 0.6); px[j + 2] = int(px[j + 2] * 0.6)
+                        continue
+                    if d < reach * top:
+                        lit = 0.08
+                    else:
+                        # A side facet faces outward along its edge's normal.
+                        nx, ny = ey, -ex
+                        ln = math.hypot(nx, ny) or 1.0
+                        lit = 0.32 * (nx * lx + ny * ly) / ln - 0.05
+                    c = _shade(rgb, lit + (grit[wy * size + wx] - 0.5) * 0.12)
+                    if lichen and math.hypot(sx - lich[0], sy - lich[1]) < lich[2]:
+                        c = mix_rgb(c, spec["lichen"], 0.55)
+                    if reach - d < 1.0:
+                        c = _shade(c, -0.35)
+                    px[j], px[j + 1], px[j + 2] = c
+    return px
+
+
 PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava": _lava,
             "brick": _brick, "carpet": _carpet, "marble": _marble,
             "ashlar": _ashlar, "straw": _straw, "ice": _ice,
@@ -4793,7 +5016,8 @@ PATTERNS = {"flagstone": _flagstone, "planks": _planks, "cobble": _cobble, "lava
             "ballast": _ballast, "dunnage": _dunnage, "cabletier": _cabletier,
             "basketweave": _basketweave, "sootflags": _sootflags, "brassinlay": _brassinlay,
             "duckboards": _duckboards, "wettiles": _wettiles, "hotspring": _hotspring,
-            "kilim": _kilim, "delft": _delft, "marquetry": _marquetry}
+            "kilim": _kilim, "delft": _delft, "marquetry": _marquetry,
+            "endgrain": _endgrain, "cosmati": _cosmati, "scree": _scree}
 
 
 def render(name, size, seed):

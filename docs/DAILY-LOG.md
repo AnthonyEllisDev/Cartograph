@@ -5,6 +5,115 @@ starts, so it knows what has already been done and does not do it twice.
 
 ---
 
+## 2026-12-31 -- cover by the four-corner rule, and the library art
+
+Anthony's working copy matched `origin/main` (`f2deec6`, "update 12/30"):
+all 143 tracked files the same size, the twelve files the 12/30 run
+delivered plus `render.js`, `server/http.py`, `server/safe.py` and `app.py`
+staged and compared byte for byte (line endings aside) with the clone, and
+nothing untracked outside what `.gitignore` covers. The 12/30 work was
+committed in that commit. So this was a feature day.
+
+**Baseline: green.** 2,211 of 2,211 across the fifty-three suites, plus
+`battle` and `demo` with no errors, from a pristine clone on 7871 while the
+day's work ran in a separate copy on 7872. No perf flake. The suite list
+taken from `test/*.mjs` less `browser.mjs`, as the 12/30 entry advises.
+
+**Review.** `node --check` on every module, extension and test,
+`py_compile` on the server and the generators, the non-ASCII scan of the
+diff (none added in code). `server/` unchanged since October: the Origin
+check and every client path through `safe.py` still in place. No direct
+`layer.visible` or `layer.opacity` in render.js. The 12/30 diff re-read
+(`eyeHeight`, `eyeTo`, the per-end tags, the redraw on any setting): no
+defects. One nit fixed: the comment over the Measure tool's `actions()`
+was there twice.
+
+**The feature: cover.** The Measure tool answered whether one creature
+could see another, but not the question asked straight after it every
+round: how much of the target can be hit. Foundry has several modules for
+exactly this (Simbul's Cover Calculator, whose "Four Corner" mode is the
+DMG's rule; Simple Cover 5e; Alternative Token Cover), and nothing in
+Cartograph did it -- grepped, not just read in the log. Passed over: heights
+and difficult terrain in the frame legend; a real shadow length from a hung
+light (an invariant change, wants its own day); a kept route's name that
+follows its length; `registerExporter`.
+
+- `coverBetween(doc, from, to, { eye, eyeTo, walls })` in doc.js, with
+  `COVER_GRADES`. The DMG's grid rule: from a corner of the attacker's
+  square, a line to each corner of the target's; one or two blocked is half
+  cover (+2), three three-quarters (+5), four total. The attacker gets the
+  corner that leaves the least cover, nearer the target on a tie, as the
+  Foundry modules do. Every line is a `sightBetween` line, so walls, blocking
+  paths and raised ground stop it as they stop the eye, and the eye heights
+  (the far end's too) apply. Corners are taken 2% inside each square, so a
+  wall along a grid line counts only from the side it faces rather than by
+  rounding. Null on a hex grid, with no grid, from a square to itself, or
+  with an end at infinity.
+- Measure tool: a third mode, *Cover (four-corner rule)*, with the line of
+  sight's eye-height boxes and nothing to keep. `sight()` now means "two
+  ended" (sight or cover), `cover()` the new mode, `eyes()` the shared
+  options, `coverReading()` the answer, `coverOverlay` the picture: the
+  chosen corner marked, the four lines green and then red and dashed past
+  what stopped them, the target's square tinted by grade, the reading above.
+  Not in the map and not an undo step, like the rest of the tool.
+- Extension API additive (`API_VERSION` stays 1): `api.map.coverBetween`
+  and `api.map.COVER_GRADES`, documented in EXTENSIONS.md.
+- A separate reviewer read the diff cold and found nothing serious. Taken
+  from it: the DMG actually calls four blocked lines three-quarters when the
+  attack can still get through (an arrow slit) and makes total cover a
+  matter of being wholly hidden, so the comment, the README and the test now
+  say that four is total *here*, as Simple Cover 5e reads it, rather than
+  crediting the DMG; the overlay no longer says "attacker and target need
+  squares of their own" between the first click and the second; the
+  `corners` docstring now says what it counts; the answer box is held on the
+  canvas vertically; and the tint check compares against the square below
+  instead of passing by one level of red.
+
+**Art version 32 (a library).** Textures: **end-grain blocks** (floor,
+`_endgrain`: blocks in bond, rings round a heart usually outside the block,
+checks and rays; the first bake's rings were wide wavy stripes and were
+tightened), **Cosmati pavement** (floor, `_cosmati`: porphyry roundel, four
+serpentine ones, marble bands, triangle tesserae), **scree** (land,
+`_scree`: faceted angular stones lit from the north-west, a smaller sort,
+grit and lichen; the first draft lit the facets from the wrong side).
+Stamps, a new `library` group (in `VARIED`), three variants each: library
+ladder (or library steps), globe, book stacks, wing chair with footstool,
+chained book desk, plan chest (drawer sometimes out, growing the stamp
+downward), book press, library table. Helper `_closed_book`; constants
+`GLOBE_SEA`, `GLOBE_LAND`. The first contact sheet's chains were invisible
+and two open books could overlap on the desk; both fixed. All 888 assets of
+version 31 bake byte-identical at seed `v1`; 915 at version 32. ASSETS.md:
+110 textures, 277 symbols.
+
+**Verification.** New suite `cover` (46): `node test/cover.mjs
+http://127.0.0.1:7871` (`npm run cover`). It makes "Cover Check" (battle)
+and puts the Measure tool back to a route at the end. Its first run failed three checks, all the
+test's own design (a scene where every attacker corner saw the same, and a
+red-line sample that fell in the dashes' gaps); the scene became a peek
+round the end of a wall, which tells the corners apart (4, 0 and between).
+Then every suite twice, back to back, on the work server, the list from
+`test/*.mjs`: 2,257 of 2,257 across fifty-four suites both times, the same
+checks passing in both, plus `battle` and `demo` with no errors. No perf
+flake. The reviewer's changes were made before the two rounds, which ran on
+the final code. Screenshot looked at: a wall across a target's face, the
+attacker's corner marked, four lines green to the wall and red past it, the
+target's square red, *Total cover (cannot be targeted) · 4 of 4 lines
+blocked · 40 ft*; contact sheets of the three textures tiled two by two and
+the twenty-four new symbols.
+
+**Limits, left honestly.** One square each end: a large creature is
+measured to the one of its squares the attacker sees best, by hand.
+Creatures in the way are not counted (the map has none). An arrow slit reads
+as total cover (above). The 2% inset can turn a line that would only graze
+the corner of a raised square into one that crosses it, which shows only
+when two ledges pinch diagonally between adjacent creatures -- the reviewer
+found a half-cover answer there where the exact corners would say none; the
+best-corner choice hid it in every longer case tried. Squares only, like the
+heights. Art ideas left: shop signs; a field kitchen; curved mine rails,
+points and a turntable; a scriptorium to go with the library.
+
+---
+
 ## 2026-12-30 -- a far end at its own height, and the bedchamber art
 
 Anthony's working copy matched `origin/main` (`159ba75`, "update 12/29"):

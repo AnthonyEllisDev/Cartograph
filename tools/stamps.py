@@ -8928,6 +8928,304 @@ def prie_dieu(rng):
     return _svg(w, h, "".join(parts))
 
 
+
+# ------------------------------------------------------------------ library
+#
+# The room the bookshelves and the lectern were waiting for: a ladder to the
+# top shelves, a globe, books in piles on the floor, a wing chair to read in,
+# a desk the books are chained to, a plan chest for the maps, a binder's
+# press and a long table to work at. Top-down, the wall along the top, at the
+# Bookshelf's scale, which most of them are meant to stand beside.
+
+GLOBE_SEA = "#7fa6a8"
+GLOBE_LAND = "#d8c38e"
+
+
+def _closed_book(cx, cy, w, h, cover, ang, rng):
+    """A closed book lying flat, seen from above: its board, the page edges
+    showing pale along three sides, and the spine darker along the fourth."""
+    spine = rng.choice((0, 1))
+    return ('<g transform="translate(%.1f,%.1f) rotate(%.1f)">'
+            '<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="1.2" fill="%s" stroke="%s" stroke-width="0.9"/>'
+            '<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="%s" opacity="0.9"/>'
+            '<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="#000000" opacity="0.22"/>'
+            '<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="0.8" stroke="%s" stroke-width="0.5" opacity="0.5"/>'
+            '</g>') % (cx, cy, ang, -w / 2, -h / 2, w, h, cover, INK,
+                       (w / 2 - 2.2) if spine == 0 else (-w / 2 + 0.6), -h / 2 + 1.2, 1.6, h - 2.4, PAGE,
+                       (-w / 2) if spine == 0 else (w / 2 - 3), -h / 2, 3, h,
+                       -w / 2 + 4, -h / 2 + 3, w - 8, h - 6, GILT_LIGHT)
+
+
+def library_ladder(rng):
+    body, light, dark = _wood(rng)
+    if rng.random() < 0.4:
+        # Library steps: a short stair on castors, three treads and a rail.
+        w, h = 46, 56
+        parts = ['<rect x="4" y="6" width="%d" height="%d" rx="2" fill="%s" opacity="0.25"/>' % (w - 4, h - 6, SHADOW)]
+        parts.append('<rect x="3" y="3" width="%d" height="%d" rx="2" fill="%s" stroke="%s" stroke-width="1.3"/>' % (w - 8, h - 8, dark, INK))
+        for k in range(3):
+            y = 4 + k * (h - 10) / 3.0
+            parts.append('<rect x="4" y="%.1f" width="%d" height="%.1f" fill="%s" stroke="%s" stroke-width="0.9"/>'
+                         % (y, w - 10, (h - 10) / 3.0 - 1, body if k % 2 == 0 else light, INK))
+            parts.append('<line x1="6" y1="%.1f" x2="%d" y2="%.1f" stroke="%s" stroke-width="0.8" opacity="0.6"/>' % (y + 2, w - 8, y + 2, light))
+        rail = rng.choice((3, w - 7))
+        parts.append('<rect x="%d" y="2" width="4" height="%d" rx="2" fill="%s" stroke="%s" stroke-width="0.9"/>' % (rail, h - 20, light, INK))
+        for x, y in ((6, h - 5), (w - 9, h - 5)):
+            parts.append('<circle cx="%d" cy="%d" r="2.4" fill="%s" stroke="%s" stroke-width="0.7"/>' % (x, y, BRASS, INK))
+        return _svg(w, h, "".join(parts))
+    # A ladder hooked to the brass rail along the shelves, its foot out in the
+    # room on two wheels: seen from above it is foreshortened, its rungs
+    # closer together towards the top.
+    w, h = 40, 78
+    parts = ['<path d="M8,%d L32,%d L36,8 L4,8 Z" fill="%s" opacity="0.22"/>' % (h - 2, h - 2, SHADOW)]
+    parts.append('<rect x="0" y="0" width="%d" height="5" rx="2" fill="%s" stroke="%s" stroke-width="1"/>' % (w, BRASS, INK))
+    for x0, x1 in ((7, 4), (w - 7, w - 4)):
+        parts.append('<path d="M%d,%d L%d,6" stroke="%s" stroke-width="5"/>' % (x0, h - 6, x1, INK))
+        parts.append('<path d="M%d,%d L%d,6" stroke="%s" stroke-width="3.4"/>' % (x0, h - 6, x1, body))
+    y, gap = h - 12, 11.0
+    while y > 8:
+        f = (y - 6) / (h - 12.0)
+        xa, xb = 4 + 3 * f, w - 4 - 3 * f
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="3"/>' % (xa, y, xb, y, INK))
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="1.8"/>' % (xa, y, xb, y, light))
+        y -= gap
+        gap *= 0.86
+    for x in (4, w - 4):
+        parts.append('<path d="M%d,6 q0,-5 %d,-5" stroke="%s" stroke-width="1.6"/>' % (x, 3 if x < w / 2 else -3, BRASS))
+    for x in (7, w - 7):
+        parts.append('<circle cx="%d" cy="%d" r="3.4" fill="%s" stroke="%s" stroke-width="0.9"/>' % (x, h - 4, IRON, INK))
+    if rng.random() < 0.35:
+        parts.append(_closed_book(w / 2, h - 20, 15, 11, rng.choice(CLOTHS), rng.uniform(-14, 14), rng))
+    return _svg(w, h, "".join(parts))
+
+
+def globe(rng):
+    w = h = 70
+    body, light, dark = _wood(rng)
+    cx = cy = 35
+    parts = ['<circle cx="38" cy="38" r="31" fill="%s" opacity="0.25"/>' % SHADOW]
+    # The stand: three legs splayed out from under the horizon ring.
+    for k in range(3):
+        a = math.radians(90 + k * 120 + rng.uniform(-8, 8))
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="4.4"/>'
+                     % (cx, cy, cx + 33 * math.cos(a), cy + 33 * math.sin(a), INK))
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2.8"/>'
+                     % (cx, cy, cx + 32 * math.cos(a), cy + 32 * math.sin(a), body))
+    # The horizon ring, wooden and wide, with its degrees marked.
+    parts.append('<circle cx="%d" cy="%d" r="28" fill="%s" stroke="%s" stroke-width="1.3"/>' % (cx, cy, light, INK))
+    ticks = "".join('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f"/>'
+                    % (cx + 25 * math.cos(math.radians(a)), cy + 25 * math.sin(math.radians(a)),
+                       cx + 28 * math.cos(math.radians(a)), cy + 28 * math.sin(math.radians(a))) for a in range(0, 360, 15))
+    parts.append('<g stroke="%s" stroke-width="0.6" opacity="0.6">%s</g>' % (INK_SOFT, ticks))
+    # The globe itself: sea, and a few made-up lands clipped to it.
+    sea = rng.choice((GLOBE_SEA, "#e6d8b4", "#8fa3b8"))
+    land = GLOBE_LAND if sea != "#e6d8b4" else "#b88a5a"
+    cid = "g%d" % rng.randrange(100000)
+    parts.append('<clipPath id="%s"><circle cx="%d" cy="%d" r="22"/></clipPath>' % (cid, cx, cy))
+    parts.append('<circle cx="%d" cy="%d" r="22" fill="%s" stroke="%s" stroke-width="1.1"/>' % (cx, cy, sea, INK))
+    blobs = []
+    for _ in range(rng.randint(3, 5)):
+        bx, by, br = rng.uniform(15, 55), rng.uniform(15, 55), rng.uniform(5, 11)
+        pts = [(bx + br * rng.uniform(0.6, 1.3) * math.cos(t * math.pi / 4), by + br * rng.uniform(0.6, 1.3) * math.sin(t * math.pi / 4)) for t in range(8)]
+        blobs.append('<polygon points="%s"/>' % _pts(pts))
+    parts.append('<g clip-path="url(#%s)" fill="%s" stroke="%s" stroke-width="0.7">%s</g>' % (cid, land, INK_SOFT, "".join(blobs)))
+    # Lines of latitude and the brass meridian over the pole.
+    parts.append('<g clip-path="url(#%s)" stroke="%s" stroke-width="0.5" opacity="0.45">'
+                 '<ellipse cx="%d" cy="%d" rx="22" ry="8"/><ellipse cx="%d" cy="%d" rx="8" ry="22"/><ellipse cx="%d" cy="%d" rx="16" ry="22"/></g>'
+                 % (cid, INK, cx, cy, cx, cy, cx, cy))
+    tilt = rng.uniform(-30, 30)
+    parts.append('<ellipse cx="%d" cy="%d" rx="24" ry="5" transform="rotate(%.1f %d %d)" stroke="%s" stroke-width="2.4"/>' % (cx, cy, tilt + 90, cx, cy, INK))
+    parts.append('<ellipse cx="%d" cy="%d" rx="24" ry="5" transform="rotate(%.1f %d %d)" stroke="%s" stroke-width="1.4"/>' % (cx, cy, tilt + 90, cx, cy, BRASS))
+    parts.append('<circle cx="29" cy="28" r="9" fill="#ffffff" opacity="0.16"/>')
+    return _svg(w, h, "".join(parts))
+
+
+def book_stack(rng):
+    w, h = 74, 58
+    parts = []
+    piles = rng.randint(2, 4)
+    spots = [(rng.uniform(16, w - 16), rng.uniform(14, h - 14)) for _ in range(piles)]
+    for x, y in spots:
+        parts.append('<rect x="%.1f" y="%.1f" width="26" height="22" rx="3" fill="%s" opacity="0.22"/>' % (x - 10, y - 8, SHADOW))
+    for x, y in spots:
+        n = rng.randint(2, 5)
+        bw, bh = rng.uniform(20, 26), rng.uniform(15, 19)
+        ang = rng.uniform(-30, 30)
+        for k in range(n):
+            # Each book on the pile a little smaller and turned a little,
+            # the way a pile is never squared up.
+            parts.append(_closed_book(x + rng.uniform(-1.5, 1.5), y - k * 1.2 + rng.uniform(-1.5, 1.5),
+                                      bw - k * 1.4, bh - k * 1.0, rng.choice(CLOTHS + [LEATHER, "#5a3a26"]),
+                                      ang + rng.uniform(-12, 12), rng))
+    if rng.random() < 0.4:
+        # One left open on the floor, face down or face up.
+        parts.append(_book(rng.uniform(6, w - 34), rng.uniform(4, h - 22), 28, 17, rng.choice(VELVET)))
+    return _svg(w, h, "".join(parts))
+
+
+def reading_chair(rng):
+    w, h = 62, 84
+    cloth = rng.choice(VELVET + [LEATHER])
+    body, light, dark = _wood(rng)
+    parts = ['<rect x="5" y="6" width="%d" height="56" rx="10" fill="%s" opacity="0.25"/>' % (w - 6, SHADOW)]
+    # A wing chair: the high back against the wall, its wings coming
+    # forward either side, the arms rolled, a deep cushion.
+    parts.append('<path d="M4,16 Q4,2 18,2 L44,2 Q58,2 58,16 L58,52 Q58,58 52,58 L10,58 Q4,58 4,52 Z" fill="%s" stroke="%s" stroke-width="1.4"/>' % (cloth, INK))
+    parts.append('<path d="M8,8 L8,30 M54,8 L54,30" stroke="#000000" stroke-width="5" opacity="0.18"/>')
+    parts.append('<rect x="14" y="14" width="34" height="38" rx="7" fill="%s" stroke="%s" stroke-width="1.1"/>' % (cloth, INK))
+    parts.append('<rect x="16" y="16" width="30" height="13" rx="5" fill="#ffffff" opacity="0.12"/>')
+    for x in (5, 45):
+        parts.append('<rect x="%d" y="26" width="12" height="32" rx="6" fill="%s" stroke="%s" stroke-width="1.1"/>' % (x, cloth, INK))
+        parts.append('<circle cx="%d" cy="54" r="4.5" fill="%s" stroke="%s" stroke-width="0.8"/>' % (x + 6, cloth, INK_SOFT))
+    # Buttoning on the back.
+    for x in (20, 31, 42):
+        parts.append('<circle cx="%d" cy="8" r="1" fill="%s"/>' % (x, INK))
+    # A footstool in front, and sometimes a book left on an arm or the seat.
+    parts.append('<rect x="17" y="64" width="28" height="18" rx="5" fill="%s" stroke="%s" stroke-width="1.1"/>' % (cloth, INK))
+    for x, y in ((19, 66), (43, 66), (19, 80), (43, 80)):
+        parts.append('<circle cx="%d" cy="%d" r="1.6" fill="%s"/>' % (x, y, dark))
+    pick = rng.random()
+    if pick < 0.4:
+        parts.append(_closed_book(rng.choice((11, 51)), 40, 12, 16, rng.choice(CLOTHS), rng.uniform(-10, 10), rng))
+    elif pick < 0.7:
+        parts.append(_book(20, 30, 22, 14, rng.choice(CLOTHS)))
+    return _svg(w, h, "".join(parts))
+
+
+def chained_desk(rng):
+    w, h = 132, 64
+    body, light, dark = _wood(rng)
+    parts = ['<rect x="4" y="6" width="%d" height="%d" rx="2" fill="%s" opacity="0.25"/>' % (w - 4, h - 6, SHADOW)]
+    # A long desk sloping both ways from a ridge down its middle, where the
+    # iron rod runs that every book is chained to. Free-standing, so read
+    # from both sides, with a bench along each.
+    parts.append('<rect x="2" y="2" width="%d" height="%d" rx="2" fill="%s" stroke="%s" stroke-width="1.3"/>' % (w - 6, h - 6, body, INK))
+    parts.append('<rect x="2" y="2" width="%d" height="%d" fill="%s" opacity="0.35"/>' % (w - 6, (h - 6) / 2, light))
+    mid = (h - 4) / 2.0
+    parts.append('<rect x="2" y="%.1f" width="%d" height="5" fill="%s" stroke="%s" stroke-width="1"/>' % (mid - 2.5, w - 6, dark, INK))
+    parts.append('<line x1="4" y1="%.1f" x2="%d" y2="%.1f" stroke="%s" stroke-width="1.6"/>' % (mid, w - 6, mid, IRON))
+    # Five places a side at most, so two books left open never overlap.
+    slots = rng.randint(4, 5)
+    for side in (0, 1):
+        for k in range(slots):
+            if rng.random() < 0.25:
+                continue
+            bx = 10 + (w - 26) * (k + 0.5) / slots + rng.uniform(-3, 3)
+            by = mid - 15 if side == 0 else mid + 15
+            open_ = rng.random() < 0.3
+            if open_:
+                parts.append(_book(bx - 10, by - 7, 20, 14, rng.choice(VELVET + [LEATHER])))
+                ey = by - 7 if side == 1 else by + 7
+            else:
+                parts.append(_closed_book(bx, by, 16, 20, rng.choice(CLOTHS + [LEATHER]), rng.uniform(-6, 6), rng))
+                ey = by - 10 if side == 1 else by + 10
+            # The chain, link by link, from the book's board to the rod.
+            y0, y1 = (ey, mid) if side == 0 else (mid, ey)
+            links = "".join('<ellipse cx="%.1f" cy="%.1f" rx="%.1f" ry="1.7"/>' % (bx, y0 + j * 2.6, 1.3 if j % 2 else 0.5)
+                            for j in range(int(abs(y1 - y0) / 2.6) + 1))
+            parts.append('<g stroke="%s" stroke-width="0.9">%s</g>' % (INK, links))
+    return _svg(w, h, "".join(parts))
+
+
+def plan_chest(rng):
+    w, h = 116, 54
+    body, light, dark = _wood(rng)
+    parts = ['<rect x="4" y="5" width="%d" height="%d" rx="2" fill="%s" opacity="0.25"/>' % (w - 2, h - 4, SHADOW)]
+    parts.append('<rect x="0" y="0" width="%d" height="%d" rx="2" fill="%s" stroke="%s" stroke-width="1.4"/>' % (w - 2, h - 8, dark, INK))
+    parts.append('<rect x="3" y="3" width="%d" height="%d" rx="1" fill="%s" stroke="%s" stroke-width="0.9"/>' % (w - 8, h - 15, body, INK))
+    parts.append(_boards(3, 3, w - 8, h - 15, 3, True, dark, 0.35))
+    # The front: wide shallow drawers seen only as their front edge.
+    parts.append('<rect x="0" y="%d" width="%d" height="8" fill="%s" stroke="%s" stroke-width="1"/>' % (h - 8, w - 2, light, INK))
+    for x in (w / 4.0, w * 3 / 4.0):
+        parts.append('<rect x="%.1f" y="%d" width="10" height="2.4" rx="1" fill="%s" stroke="%s" stroke-width="0.5"/>' % (x - 5, h - 5, BRASS, INK))
+    extra = 0
+    if rng.random() < 0.55:
+        # One drawer pulled out into the room, maps lying flat in it.
+        extra = 30
+        parts.append('<rect x="4" y="%d" width="%d" height="30" fill="%s" stroke="%s" stroke-width="1.1"/>' % (h - 2, w - 10, body, INK))
+        parts.append('<rect x="7" y="%d" width="%d" height="24" fill="%s" stroke="%s" stroke-width="0.8"/>' % (h + 1, w - 16, rng.choice(PAPER), INK))
+        for k in range(rng.randint(2, 4)):
+            x, y = rng.uniform(12, w - 40), rng.uniform(h + 4, h + 16)
+            pts = [(x + rng.uniform(0, 26), y + rng.uniform(0, 8)) for _ in range(5)]
+            parts.append('<polyline points="%s" stroke="%s" stroke-width="0.8" opacity="0.6"/>' % (_pts(sorted(pts)), INK_SOFT))
+        parts.append('<circle cx="%.1f" cy="%d" r="3" stroke="%s" stroke-width="0.6" opacity="0.6"/>' % (w - 24, h + 12, ROOF))
+        parts.append('<rect x="4" y="%d" width="%d" height="4" fill="%s" stroke="%s" stroke-width="0.9"/>' % (h + 26, w - 10, light, INK))
+    # On top: a map rolled up, a map spread with weights on it, or nothing.
+    pick = rng.random()
+    if pick < 0.4:
+        x = rng.uniform(10, w - 60)
+        parts.append('<rect x="%.1f" y="12" width="48" height="10" rx="5" fill="%s" stroke="%s" stroke-width="0.9"/>' % (x, rng.choice(PAPER), INK))
+        parts.append('<ellipse cx="%.1f" cy="17" rx="2.5" ry="5" fill="%s" stroke="%s" stroke-width="0.7"/>' % (x + 46, PAGE, INK))
+        parts.append('<path d="M%.1f,12 v10" stroke="%s" stroke-width="1.2"/>' % (x + 22, rng.choice(CLOTHS)))
+    elif pick < 0.75:
+        x = rng.uniform(8, w - 58)
+        parts.append('<rect x="%.1f" y="7" width="50" height="30" fill="%s" stroke="%s" stroke-width="0.9"/>' % (x, rng.choice(PAPER), INK))
+        parts.append('<path d="M%.1f,26 q8,-10 18,-4 t18,-6" stroke="%s" stroke-width="0.8" opacity="0.6"/>' % (x + 6, INK_SOFT))
+        for cx, cy in ((x + 3, 10), (x + 47, 34)):
+            parts.append('<circle cx="%.1f" cy="%d" r="3" fill="%s" stroke="%s" stroke-width="0.7"/>' % (cx, cy, IRON, INK))
+    return _svg(w, h + extra, "".join(parts))
+
+
+def book_press(rng):
+    w, h = 72, 60
+    body, light, dark = _wood(rng)
+    parts = ['<rect x="4" y="6" width="%d" height="%d" rx="2" fill="%s" opacity="0.25"/>' % (w - 4, h - 6, SHADOW)]
+    # A binder's standing press: a heavy bed, two cheeks, the books squeezed
+    # between boards in the middle, and the great screw over them turned by
+    # an iron bar through its head.
+    parts.append('<rect x="2" y="2" width="%d" height="%d" rx="2" fill="%s" stroke="%s" stroke-width="1.4"/>' % (w - 6, h - 6, dark, INK))
+    for x in (4, w - 18):
+        parts.append('<rect x="%d" y="4" width="12" height="%d" fill="%s" stroke="%s" stroke-width="1"/>' % (x, h - 10, body, INK))
+        parts.append('<line x1="%d" y1="6" x2="%d" y2="%d" stroke="%s" stroke-width="1" opacity="0.6"/>' % (x + 2, x + 2, h - 8, light))
+    parts.append('<rect x="17" y="10" width="%d" height="%d" fill="%s" stroke="%s" stroke-width="1"/>' % (w - 38, h - 22, light, INK))
+    # The books in the press, their spines out to one side.
+    y = 13.0
+    while y < h - 16:
+        bh = rng.uniform(3, 5.5)
+        parts.append('<rect x="19" y="%.1f" width="%d" height="%.1f" fill="%s" stroke="%s" stroke-width="0.5"/>' % (y, w - 42, bh, rng.choice(CLOTHS + [LEATHER, PAGE]), INK))
+        y += bh + 0.4
+    cx, cy = w / 2.0 - 1, h / 2.0 - 2
+    parts.append('<circle cx="%.1f" cy="%.1f" r="9" fill="%s" stroke="%s" stroke-width="1.2"/>' % (cx, cy, IRON, INK))
+    parts.append('<circle cx="%.1f" cy="%.1f" r="5" stroke="%s" stroke-width="0.8" opacity="0.6"/>' % (cx, cy, STEEL_LIGHT))
+    a = math.radians(rng.uniform(0, 180))
+    for s in (1, -1):
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="4"/>' % (cx, cy, cx + s * 30 * math.cos(a), cy + s * 30 * math.sin(a), INK))
+        parts.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="2.4"/>' % (cx, cy, cx + s * 29 * math.cos(a), cy + s * 29 * math.sin(a), STEEL))
+    return _svg(w, h, "".join(parts))
+
+
+def library_table(rng):
+    w, h = 150, 70
+    body, light, dark = _wood(rng)
+    parts = ['<rect x="5" y="7" width="%d" height="%d" rx="3" fill="%s" opacity="0.25"/>' % (w - 6, h - 8, SHADOW)]
+    parts.append('<rect x="2" y="2" width="%d" height="%d" rx="3" fill="%s" stroke="%s" stroke-width="1.4"/>' % (w - 6, h - 8, body, INK))
+    parts.append(_boards(2, 2, w - 6, h - 8, 4, True, dark, 0.4))
+    parts.append('<rect x="5" y="5" width="%d" height="%d" rx="2" stroke="%s" stroke-width="1" opacity="0.5"/>' % (w - 12, h - 14, light))
+    # A green baize panel down the middle, where the open books lie.
+    if rng.random() < 0.6:
+        parts.append('<rect x="14" y="12" width="%d" height="%d" rx="2" fill="#3f5f3a" stroke="%s" stroke-width="0.9"/>' % (w - 34, h - 30, INK))
+    places = sorted(rng.sample(range(4), rng.randint(2, 3)))
+    for k in places:
+        x = 14 + k * (w - 34) / 4.0
+        if rng.random() < 0.6:
+            parts.append(_book(x + 2, 18 + rng.uniform(-3, 6), 28, 18, rng.choice(VELVET + [LEATHER])))
+        else:
+            parts.append(_closed_book(x + 16, 30, 18, 22, rng.choice(CLOTHS), rng.uniform(-20, 20), rng))
+        if rng.random() < 0.5:
+            px, py = x + rng.uniform(4, 22), rng.uniform(40, 48)
+            parts.append('<rect x="%.1f" y="%.1f" width="14" height="10" fill="%s" stroke="%s" stroke-width="0.6" transform="rotate(%.1f %.1f %.1f)"/>'
+                         % (px, py, rng.choice(PAPER), INK, rng.uniform(-15, 15), px + 7, py + 5))
+    # An inkwell with its quill, and a lamp or a candlestick to read by.
+    ix = rng.uniform(w - 32, w - 22)
+    parts.append('<circle cx="%.1f" cy="16" r="4" fill="%s" stroke="%s" stroke-width="0.9"/>' % (ix, SOOT, INK))
+    parts.append('<path d="M%.1f,16 l12,-10" stroke="%s" stroke-width="1.4"/>' % (ix, rng.choice(FEATHER)))
+    lx = rng.uniform(w * 0.4, w * 0.6)
+    parts.append('<circle cx="%.1f" cy="%d" r="12" fill="%s" opacity="0.28"/>' % (lx, h - 16, LAMPLIGHT))
+    parts.append('<circle cx="%.1f" cy="%d" r="5" fill="%s" stroke="%s" stroke-width="0.9"/>' % (lx, h - 16, BRASS, INK))
+    parts.append('<circle cx="%.1f" cy="%d" r="1.8" fill="%s"/>' % (lx, h - 16, FLAME))
+    return _svg(w, h, "".join(parts))
+
+
 CATALOGUE = [
     ("mountain-peak", "Mountain", "terrain", lambda r: mountain(r, False, 1)),
     ("mountain-range", "Mountain Range", "terrain", lambda r: mountain(r, False, 3)),
@@ -9198,6 +9496,14 @@ CATALOGUE = [
     ("folding-screen", "Folding Screen", "bedchamber", folding_screen),
     ("night-table", "Bedside Table", "bedchamber", night_table),
     ("prie-dieu", "Prie-Dieu", "bedchamber", prie_dieu),
+    ("library-ladder", "Library Ladder", "library", library_ladder),
+    ("globe", "Globe", "library", globe),
+    ("book-stack", "Book Stacks", "library", book_stack),
+    ("reading-chair", "Wing Chair", "library", reading_chair),
+    ("chained-desk", "Chained Book Desk", "library", chained_desk),
+    ("plan-chest", "Plan Chest", "library", plan_chest),
+    ("book-press", "Book Press", "library", book_press),
+    ("library-table", "Library Table", "library", library_table),
 ]
 
 # Symbols drawn in three random variants, which the Stamp tool mixes so a
@@ -9205,7 +9511,7 @@ CATALOGUE = [
 VARIED = ("terrain", "flora", "furnishing", "underground", "fittings", "camp", "coast", "farm", "river",
           "town", "workshop", "wilds", "keep", "garden", "harbour", "siege",
           "road", "graveyard", "mine", "shipyard", "kitchen", "market", "fair", "menagerie", "arcane",
-          "cabin", "hold", "lamps", "bathhouse", "bedchamber")
+          "cabin", "hold", "lamps", "bathhouse", "bedchamber", "library")
 
 
 def build(seed):

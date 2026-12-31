@@ -128,6 +128,7 @@ test/sight.mjs        55 more, for line of sight over the heights and the galley
 test/hanglight.mjs    45 more, for lights hung high and the lamp art
 test/keeproute.mjs    37 more, for a measured route kept as a path and the bathhouse art
 test/eyes.mjs         47 more, for a far end at its own height and the bedchamber art
+test/cover.mjs        46 more, for cover by the four-corner rule and the library art
 docs/DAILY-LOG.md     what changed, day by day
 EXTENSIONS.md         how to write your own extension
 ASSETS.md             how to add your own art
@@ -609,6 +610,34 @@ The line is the same line from either end, so if one sees the other, the
 other sees it, and which creature is clicked first does not matter. Tick
 the box again and both ends stand at the first
 height, as before; the far height is remembered for next time.
+
+**Cover.** Set *Measure* to **Cover (four-corner rule)** and drag from the
+attacker to the target: the answer is the fifth edition DMG's rule for a
+grid. The attacker picks a corner of its square and a line is drawn from it
+to each corner of the target's; one or two of the four blocked is *Half
+cover (+2 AC)*, three is *Three-quarters cover (+5 AC)*, and all four is
+*Total cover*. (The DMG itself calls four blocked lines three-quarters
+cover when the attack can still get through, as through an arrow slit; a
+wall on the map is a line with no slit in it, so here four is total, as
+Foundry's Simple Cover 5e reads it. At an arrow slit, read three-quarters.)
+The attacker gets the corner that leaves the target the least
+cover, as a player choosing would and as Foundry's cover modules do, so a
+creature peeking round the end of a wall from the corner of its square
+that sees past it gets the shot. On the map, that corner is marked, the
+four lines are green as far as they go and red and dashed past whatever
+stopped them, and the target's square is tinted by the answer -- green,
+yellow, orange or red -- with the reading above it: *Half cover (+2 AC) · 2
+of 4 lines blocked · 40 ft*. Each line is a line of sight, so walls, doors,
+blocking paths and raised ground stop it exactly as they stop the eye, and
+the same eye heights apply, the far end's box included: a giant behind a
+bank that hides a person entirely may have no cover at all. The corners are
+taken a hair inside each square, so a wall running along the edge of the
+target's own square counts only from the side it faces. Only a square grid
+has the corners the rule needs; on a hex map, or from a square to itself,
+the reading says so instead. Creatures in the way are not counted (the map
+has no creatures), nor is a creature bigger than one square: for a large one,
+measure to the square of it the attacker can see best. Like the rest of the
+Measure tool it is not saved in the map and is not an undo step.
 
 **Wall** draws walls, doors, secret doors and windows along the grid. They are
 drawn on the map *and* written into the export as data: tick *Also write a
@@ -1364,7 +1393,14 @@ settings surviving a restart, presets round-tripping, the history panel winding
 a map back and replaying it to exactly the same pixels, the scale bar, and the
 extension host loading all three examples and rendering a custom layer kind.
 
-There are narrower scripts beside it, 2,211 assertions in all: `eyes.mjs` (a
+There are narrower scripts beside it, 2,257 assertions in all: `cover.mjs`
+(cover by the four-corner rule: the mode and its panel, open ground, a wall
+across the whole of a target's face and across half of it, one corner
+showing past the end of a wall, peeking round a corner from the one corner
+that sees, raised ground and a giant's eye height over it, the target's
+square and the red lines on screen, one square to itself, a hex grid,
+nothing in the history, the extension API; and the three textures and eight
+symbols for a library), `eyes.mjs` (a
 line of sight between creatures of different heights: the far end's box and
 the tick that hides it, a halfling close behind a pillar not seeing a giant
 beyond it, the answer the same measured from either end, a

@@ -8,7 +8,7 @@
 
 import { imageNow, library, warm } from './assets.js';
 import { app, activeLayer, emit, markDirty, on, scheduleAutosave, setToolSetting, toolSetting } from './app.js';
-import { DIFFICULT_COSTS, HEIGHT_LIMIT, LAYER_KINDS, NOTE_DEFAULTS, diagonalRule, elevationSquares, gridLayer, gridStepPx, layerVisible, measureRoute, sightBetween, squareAt } from './doc.js';
+import { DIFFICULT_COSTS, HEIGHT_LIMIT, LAYER_KINDS, NOTE_DEFAULTS, diagonalRule, elevationSquares, gridLayer, gridStepPx, layerVisible, measureRoute, sightBetween, coverBetween, squareAt } from './doc.js';
 import { brushSquares, planSquares, squareGrid, squareLine, squaresOnMap } from './difficult.js';
 import { cleanHeight, planHeights } from './elevation.js';
 import * as hex from './hex.js';
@@ -1885,9 +1885,7 @@ define({
   label: 'Measure',
   icon: 'measure',
   assetKind: null,
-  hint: 'Drag to measure. Click to add stops along a route; Backspace takes the last off, Esc clears, Enter keeps it as a path. Line of sight: drag or click from one creature to another.',
-  // A sight line is a question about one moment, not a way anyone walks, so
-  // only a route can be kept.
+  hint: 'Drag to measure. Click to add stops along a route; Backspace takes the last off, Esc clears, Enter keeps it as a path. Line of sight and cover: drag or click from one creature to another.',
   // A sight line is a question about one moment, not a way anyone walks, so
   // only a route can be kept.
   actions() {
@@ -1898,18 +1896,20 @@ define({
     const step = Number(scale.perCell) > 0 ? Number(scale.perCell) : 5;
     const out = [
       { key: 'mode', type: 'select', label: 'Measure', value: S('measure', 'mode', 'route'), rerender: true,
-        options: [['route', 'Distance along a route'], ['sight', 'Line of sight']] },
+        options: [['route', 'Distance along a route'], ['sight', 'Line of sight'], ['cover', 'Cover (four-corner rule)']] },
     ];
     // One cell's worth is a person on a five-foot square, and in step with
     // the Height tool, whose heights this is read against.
-    if (S('measure', 'mode', 'route') !== 'sight') {
+    // Cover is counted along sight lines, so it reads the same eye heights.
+    const twoEnded = ['sight', 'cover'].includes(S('measure', 'mode', 'route'));
+    if (!twoEnded) {
       out.push(
         { key: 'keepAs', type: 'select', label: 'Keep it as', value: keepKind(),
           options: KEEP_KINDS.map((id) => [id, R.PATH_STYLES[id].label]) },
         { key: 'keepName', type: 'toggle', label: 'Name it with the distance',
           value: !!S('measure', 'keepName', true) });
     }
-    if (S('measure', 'mode', 'route') === 'sight') {
+    if (twoEnded) {
       const unit = ' (' + (scale.unit || 'units') + ')';
       const same = !!S('measure', 'sameEyes', true);
       out.push(
@@ -1925,8 +1925,12 @@ define({
     }
     return out;
   },
-  /** Line of sight rather than a route: two ends and no stops between. */
-  sight() { return S('measure', 'mode', 'route') === 'sight'; },
+  /** Line of sight or cover rather than a route: two ends and no stops
+   *  between. */
+  sight() { return ['sight', 'cover'].includes(S('measure', 'mode', 'route')); },
+  /** Cover by the four-corner rule: the two ends are an attacker's square and
+   *  a target's. */
+  cover() { return S('measure', 'mode', 'route') === 'cover'; },
   state: { points: [], down: null, dragged: false },
   down(pt) {
     const st = this.state;
@@ -2009,18 +2013,29 @@ define({
     if (!this.sight() || pts.length < 2) return null;
     const a = pts[0], b = pts[pts.length - 1];
     if (Math.hypot(b.x - a.x, b.y - a.y) < 0.01) return null;
+    // The walls the light is stopped by stop the eye, as the GM sees them.
+    return sightBetween(app.doc, a, b, this.eyes());
+  },
+  /** The eye heights and walls a sight line or a cover count is asked with. */
+  eyes() {
     // A cleared box is NaN in this session and null once saved; both mean
     // the default, never a height of 0.
     const read = (key) => {
       const raw = S('measure', key, null);
       return raw === null || raw === '' || !Number.isFinite(Number(raw)) ? undefined : Number(raw);
     };
-    const eye = read('eye');
-    // Left unset when the box is ticked, so the two ends cannot disagree
-    // through a far height remembered from before it was ticked again.
-    const eyeTo = S('measure', 'sameEyes', true) ? undefined : read('eyeTo');
-    // The walls the light is stopped by stop the eye, as the GM sees them.
-    return sightBetween(app.doc, a, b, { eye, eyeTo, walls: R.wallSegments(app.doc) });
+    // The far end left unset when the box is ticked, so the two ends cannot
+    // disagree through a far height remembered from before it was ticked again.
+    return { eye: read('eye'), eyeTo: S('measure', 'sameEyes', true) ? undefined : read('eyeTo'),
+      walls: R.wallSegments(app.doc) };
+  },
+  /** The cover the far end has from the near one, for the overlay and for
+   *  tests: null outside cover mode, and on a grid the rule has no corners
+   *  on, which the overlay says in words. */
+  coverReading() {
+    const pts = this.state.points;
+    if (!this.cover() || pts.length < 2) return null;
+    return coverBetween(app.doc, pts[0], pts[pts.length - 1], this.eyes());
   },
   /** The route as measured now, for the overlay and for tests. */
   reading() {
@@ -2032,6 +2047,7 @@ define({
   overlay(ctx) {
     const pts = this.state.points;
     if (!pts.length) return;
+    if (this.cover()) { this.coverOverlay(ctx); return; }
     if (this.sight()) { this.sightOverlay(ctx); return; }
     const reading = this.reading();
     const scr = pts.map((q) => R.mapToScreen(q.x, q.y));
@@ -2133,6 +2149,113 @@ define({
         + (reading.daysText ? '  \u00b7  ' + reading.daysText : '');
       tag(text, end.x, end.y - 18, true);
     }
+    ctx.restore();
+  },
+  coverOverlay(ctx) {
+    const pts = this.state.points;
+    const a = pts[0], b = pts[pts.length - 1];
+    const sa = R.mapToScreen(a.x, a.y), sb = R.mapToScreen(b.x, b.y);
+    // Half way through a click-click measurement there is only the attacker,
+    // and nothing yet to say about squares: a dot, as a sight line shows.
+    if (pts.length < 2 || Math.hypot(b.x - a.x, b.y - a.y) < 0.01) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(sa.x, sa.y, 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#9fd48f';
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+    const cover = this.coverReading();
+    const grid = gridLayer(app.doc);
+    ctx.save();
+    ctx.font = '600 12px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const box = (text, x, y, edge) => {
+      const w = ctx.measureText(text).width + 14;
+      const room = ctx.canvas.clientWidth || ctx.canvas.width;
+      if (room > w + 8) x = Math.min(Math.max(x, w / 2 + 4), room - w / 2 - 4);
+      // Held on the canvas downward too: two squares at the top of the view
+      // would put an answer set above them off it.
+      y = Math.max(y, 14);
+      ctx.fillStyle = 'rgba(16,18,22,.9)';
+      ctx.strokeStyle = edge;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(x - w / 2, y - 10, w, 20, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#e7eaf0';
+      ctx.fillText(text, x, y);
+    };
+    if (!cover) {
+      // Said rather than drawn as a sight line, so nobody reads a sight line's
+      // green as "no cover".
+      ctx.strokeStyle = '#d9a441';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath(); ctx.moveTo(sa.x, sa.y); ctx.lineTo(sb.x, sb.y); ctx.stroke();
+      ctx.setLineDash([]);
+      const why = !grid || grid.type !== 'square' ? 'Cover is counted on a square grid'
+        : 'Attacker and target need squares of their own';
+      box(why, (sa.x + sb.x) / 2, (sa.y + sb.y) / 2 - 12, '#3d4450');
+      ctx.restore();
+      return;
+    }
+    // One colour per grade, used for the target's square and the answer's
+    // border, so the grade reads at a glance before the words do.
+    const colour = { none: '#9fd48f', half: '#d9c441', 'three-quarters': '#d9873f', total: '#d0503f' }[cover.grade];
+    const size = grid.size || 64, ox = grid.offsetX || 0, oy = grid.offsetY || 0;
+    const square = (sq, fill, edge) => {
+      const p = R.mapToScreen(ox + sq.col * size, oy + sq.row * size);
+      const q = R.mapToScreen(ox + (sq.col + 1) * size, oy + (sq.row + 1) * size);
+      ctx.fillStyle = fill;
+      ctx.fillRect(p.x, p.y, q.x - p.x, q.y - p.y);
+      ctx.strokeStyle = edge;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(p.x + 0.75, p.y + 0.75, q.x - p.x - 1.5, q.y - p.y - 1.5);
+      return { p, q };
+    };
+    square(cover.fromSquare, 'rgba(159,212,143,.12)', 'rgba(159,212,143,.75)');
+    const target = square(cover.toSquare, colour + '33', colour);
+    // Each of the four lines clear as far as it goes, then dashed red past
+    // what stopped it, as a single sight line reads.
+    ctx.lineWidth = 1.5;
+    for (const line of cover.lines) {
+      const p = R.mapToScreen(line.a.x, line.a.y), q = R.mapToScreen(line.b.x, line.b.y);
+      const m = line.clear ? q : R.mapToScreen(line.at.x, line.at.y);
+      ctx.strokeStyle = '#9fd48f';
+      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(m.x, m.y); ctx.stroke();
+      if (!line.clear) {
+        ctx.strokeStyle = '#d0503f';
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(m.x - 4, m.y - 4); ctx.lineTo(m.x + 4, m.y + 4);
+        ctx.moveTo(m.x + 4, m.y - 4); ctx.lineTo(m.x - 4, m.y + 4);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(q.x, q.y, 3, 0, Math.PI * 2);
+      ctx.fillStyle = line.clear ? '#9fd48f' : '#d0503f';
+      ctx.fill();
+    }
+    // The corner the count was taken from: the attacker's choice, so marked.
+    const c = R.mapToScreen(cover.corner.x, cover.corner.y);
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, 5, 0, Math.PI * 2);
+    ctx.fillStyle = '#9fd48f';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(16,18,22,.9)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    const route = measureRoute(app.doc, [a, b]);
+    const text = cover.text + (route && route.legs.length ? '  \u00b7  ' + route.text : '');
+    // Above whichever of the two squares is higher, clear of all four lines.
+    const from = R.mapToScreen(ox + cover.fromSquare.col * size, oy + cover.fromSquare.row * size);
+    box(text, (sa.x + sb.x) / 2, Math.min(target.p.y, from.y) - 18, colour);
     ctx.restore();
   },
   sightOverlay(ctx) {

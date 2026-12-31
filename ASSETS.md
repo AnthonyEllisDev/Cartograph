@@ -19,7 +19,7 @@ pack's `pack.json`, so a pack you liked can always be rebuilt.
 The generated pack is **CC0 1.0** — public domain. Maps you make with it are
 yours, commercially or otherwise.
 
-A hundred and seven terrain tiles: parchment, ocean, shallows, a coral reef, a stony
+A hundred and ten terrain tiles: parchment, ocean, shallows, a coral reef, a stony
 riverbed, grass,
 meadow, broadleaf and pine forest, sand, dunes, rock, highland, snow, tundra,
 marsh, a reed bed, a mudflat, farmland, a vineyard, a wheat field, ashland, a
@@ -54,9 +54,13 @@ light; and duckboards over a wet floor, glazed tiles with the water
 standing on them, and a hot spring stepping down its mineral terraces for
 a bathhouse; and a woven kilim laid wall to wall, blue-and-white Delft
 tiles, and a marquetry floor of walnut squares each inlaid with a compass
-star, for a bedchamber.
+star, for a bedchamber; and end-grain wood blocks set in bond, each
+showing its rings round a heart that is seldom in the block itself, a
+Cosmati pavement of porphyry and serpentine roundels bound in white marble
+with glass tesserae between, and a slope of loose angular scree, for a
+library and the hills round it.
 
-Two hundred and sixty-nine symbols. Drawn side-on, the way an atlas draws them: mountains,
+Two hundred and seventy-seven symbols. Drawn side-on, the way an atlas draws them: mountains,
 hills, volcanoes, caves, standing stones, five kinds of tree, villages, towns,
 cities, castles, towers, ruins, windmills, lighthouses, mines, bridges, ships,
 a sea serpent and a compass rose. Drawn from above, at five feet to seventy
@@ -115,7 +119,12 @@ with a ladle; and, in a bedchamber, a four-poster bed with its curtains
 gathered at the posts, a clothes press with a door sometimes open, a
 washstand with its basin and ewer, a dressing table with its looking glass
 and stool, a cradle on its rockers, a folding screen with a gown thrown over
-it, a bedside table with a chamberstick and a book, and a prie-dieu.
+it, a bedside table with a chamberstick and a book, and a prie-dieu; and,
+in a library, a ladder hooked to the shelf rail (or a set of library steps),
+a globe in its horizon ring, piles of books on the floor, a wing chair with
+its footstool, a desk the books are chained to, a plan chest with a drawer of
+maps sometimes pulled out, a binder's press, and a long table with open
+books, an inkwell and a lamp.
 Side-on again, for a hex crawl: a barrow, a
 temple, an obelisk, a monster's lair, a mesa, an oasis, a crater, a wayside
 inn, a ziggurat, a great tree, a sinkhole, an old battlefield, a hamlet, a
